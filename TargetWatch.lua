@@ -1,0 +1,2931 @@
+local addonName, addon = ...
+local maxRows, rowPitch, panelWidth = addon.MaxRows, addon.RowPitch, addon.PanelWidth
+local rowPoint = addon.RowPoint
+local rowHeight = rowPitch - 3
+local headerHeight = addon.HeaderHeight
+local _, lastRowY = rowPoint(maxRows)
+local columnHeight = rowHeight - lastRowY
+local settings
+local nearby = {}
+local tracked = {}
+local maxTags = 99
+local usedTags, nextTag = {}, 1
+local heldPlayers = {}
+local lastResortAt = 0
+local lockedPlate, lockedPosition
+
+local function clearHeldPlayers()
+    for name, g in pairs(heldPlayers) do
+        if g.id then usedTags[g.id] = nil end
+        heldPlayers[name] = nil
+    end
+end
+addon.ClearHeldPlayers = clearHeldPlayers
+
+local function pruneHeldPlayers(now)
+    for name, g in pairs(heldPlayers) do
+        if now >= g.expiresAt then
+            if g.id then usedTags[g.id] = nil end
+            heldPlayers[name] = nil
+        end
+    end
+end
+local refresh, refreshPending
+
+local function togglePin(plate, position)
+    lastResortAt = 0
+    if lockedPlate == plate then
+        lockedPlate, lockedPosition = nil, nil
+    else
+        lockedPlate, lockedPosition = plate, position
+    end
+    refresh()
+end
+
+local anchor = CreateFrame("Frame", nil, UIParent)
+-- Keep the title draggable anywhere on-screen, even when rows extend below it.
+anchor:SetSize(panelWidth, headerHeight)
+anchor:SetMovable(true)
+anchor:SetClampedToScreen(true)
+local panel = CreateFrame("Frame", "GoblinEyeTargetWatchFrame", anchor, "BackdropTemplate")
+panel:SetSize(panelWidth, headerHeight)
+panel:SetPoint("TOPLEFT", anchor, "TOPLEFT")
+panel:EnableMouse(true)
+panel:RegisterForDrag("LeftButton")
+panel:SetBackdrop({
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
+})
+panel:SetBackdropColor(0.02, 0.03, 0.035, 0.94)
+panel:SetBackdropBorderColor(0.18, 0.55, 0.38, 0.9)
+panel:Hide()
+
+-- Title strip: a steady "live" dot and a neon accent line along the bottom.
+-- Nothing moves at rest; motion is kept for changes that matter.
+local goblinGreen = { 0.55, 1, 0.38 }
+local accent = panel:CreateTexture(nil, "ARTWORK")
+accent:SetPoint("BOTTOMLEFT", 1, 1)
+accent:SetPoint("BOTTOMRIGHT", -1, 1)
+accent:SetHeight(1)
+addon.Gradient(accent, "HORIZONTAL", goblinGreen[1], goblinGreen[2], goblinGreen[3], 0.9,
+    goblinGreen[1], goblinGreen[2], goblinGreen[3], 0)
+local liveDot = panel:CreateTexture(nil, "OVERLAY")
+liveDot:SetSize(6, 6)
+liveDot:SetPoint("LEFT", 10, 0)
+liveDot:SetColorTexture(goblinGreen[1], goblinGreen[2], goblinGreen[3], 1)
+liveDot:SetBlendMode("ADD")
+
+local function textAt(parent, font, point, x, y, width, align)
+    local label = parent:CreateFontString(nil, "OVERLAY", font)
+    label:SetPoint(point, parent, point, x, y)
+    label:SetWidth(width)
+    label:SetJustifyH(align)
+    label:SetMaxLines(1)
+    label:SetShadowColor(0, 0, 0, 1)
+    label:SetShadowOffset(1, -1)
+    return label
+end
+
+local title = textAt(panel, "GameFontNormal", "TOPLEFT", 22, -9, 130, "LEFT")
+title:SetText("GOBLIN EYE")
+title:SetTextColor(goblinGreen[1], goblinGreen[2], goblinGreen[3])
+-- Enemy count, plus "1v3", "+3 incoming" and "2 on healer" while they stand.
+local status = textAt(panel, "GameFontHighlightSmall", "TOPRIGHT", -8, -30, panelWidth - 16, "RIGHT")
+status:SetTextColor(0.78, 0.9, 0.82)
+
+local function addBar(parent, x, y, width, height)
+    local bar = CreateFrame("StatusBar", nil, parent)
+    bar:SetPoint("TOPLEFT", x, y)
+    bar:SetSize(width, height)
+    bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    local background = bar:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints()
+    background:SetColorTexture(0.16, 0.20, 0.21, 1)
+    return bar
+end
+
+-- Alert strip, just above the title: a red ON YOU block while enemy players
+-- target you, and for four seconds the words the voice last said.
+local alertStrip = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+alertStrip:SetSize(panelWidth, 20)
+alertStrip:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", 0, 2)
+alertStrip:SetClampedToScreen(true)
+alertStrip:EnableMouse(false)
+alertStrip:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+alertStrip:SetBackdropColor(0.02, 0.03, 0.035, 0.94)
+alertStrip:SetBackdropBorderColor(0.18, 0.55, 0.38, 0.9)
+alertStrip.block = alertStrip:CreateTexture(nil, "ARTWORK")
+alertStrip.block:SetPoint("TOPLEFT", 1, -1)
+alertStrip.block:SetPoint("BOTTOMLEFT", 1, 1)
+alertStrip.block:SetWidth(78)
+alertStrip.block:SetColorTexture(0.80, 0.08, 0.06, 1)
+alertStrip.count = alertStrip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+alertStrip.count:SetPoint("CENTER", alertStrip.block, "CENTER")
+alertStrip.count:SetTextColor(1, 1, 1)
+alertStrip.caption = textAt(alertStrip, "GameFontHighlightSmall", "LEFT", 88, 0, panelWidth - 98, "LEFT")
+alertStrip:Hide()
+local caption = {text = nil, untilTime = 0}
+local burstText, burstUntil = nil, 0
+
+-- The voice reports each line it speaks, with the row it is about.
+function addon.ShowCaption(phrase, tier, label)
+    local color = tier == "warning" and "ff5a4a" or "ffb050"
+    caption.text = ("|cff%s%s|r%s"):format(color, phrase, label and ("  |cff9aa6a8#" .. label .. "|r") or "")
+    caption.untilTime = GetTime() + 4
+end
+
+local function updateAlertStrip(onYou)
+    local now = GetTime()
+    local bursting = now < burstUntil and burstText ~= nil
+    local text = bursting and burstText or (now < caption.untilTime and caption.text or nil)
+    if onYou == 0 and not text then
+        alertStrip:Hide()
+        return
+    end
+    if bursting then
+        alertStrip:SetBackdropBorderColor(1, 0.14, 0.12, 1)
+    else
+        alertStrip:SetBackdropBorderColor(0.18, 0.55, 0.38, 0.9)
+    end
+    alertStrip.block:SetShown(onYou > 0)
+    alertStrip.count:SetShown(onYou > 0)
+    alertStrip.count:SetText("ON YOU " .. onYou)
+    alertStrip.caption:ClearAllPoints()
+    alertStrip.caption:SetPoint("LEFT", alertStrip, "LEFT", onYou > 0 and 88 or 10, 0)
+    alertStrip.caption:SetText(text or "")
+    alertStrip:Show()
+end
+
+-- Your target when every row is taken (a full list in combat): its name,
+-- health and cast sit just above the title strip until it gets a row.
+local offList = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+offList:SetSize(panelWidth, 36)
+offList:SetPoint("BOTTOMLEFT", alertStrip, "TOPLEFT", 0, 2)
+offList:SetClampedToScreen(true)
+offList:EnableMouse(false)
+offList:SetBackdrop({
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2,
+})
+offList:SetBackdropColor(0.10, 0.07, 0.01, 0.94)
+offList:SetBackdropBorderColor(1, 0.80, 0.16, 1)
+offList.name = textAt(offList, "GameFontNormal", "TOPLEFT", 10, -5, 230, "LEFT")
+offList.name:SetTextColor(1, 0.82, 0.22)
+offList.range = textAt(offList, "GameFontHighlightSmall", "TOPRIGHT", -10, -6, 110, "RIGHT")
+offList.health = addBar(offList, 10, -19, panelWidth - 20, 3)
+offList.health:SetStatusBarColor(0.30, 0.85, 0.35)
+offList.cast = addBar(offList, 10, -23, panelWidth - 20, 10)
+offList.cast:SetStatusBarColor(0.85, 0.45, 0.12)
+offList.castText = textAt(offList.cast, "GameFontHighlightSmall", "LEFT", 4, 0, 175, "LEFT")
+offList.castYou = textAt(offList.cast, "GameFontHighlightSmall", "RIGHT", -4, 0, 48, "RIGHT")
+offList.castYou:SetText("→ YOU")
+offList.castYou:SetTextColor(1, 0.25, 0.2)
+offList.castYou:Hide()
+offList.kick = CreateFrame("Frame", nil, offList.cast)
+offList.kick:SetSize(34, 10)
+offList.kick:SetPoint("RIGHT", offList.cast, "RIGHT", -3, 0)
+offList.kick.bg = offList.kick:CreateTexture(nil, "BACKGROUND")
+offList.kick.bg:SetAllPoints()
+offList.kick.bg:SetColorTexture(0.92, 0.52, 0.06, 0.95)
+offList.kickBar = CreateFrame("StatusBar", nil, offList.kick)
+offList.kickBar:SetAllPoints()
+offList.kickBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+offList.kickBar:SetStatusBarColor(0.18, 0.18, 0.22, 0.88)
+offList.kickBar:SetMinMaxValues(0, 1)
+offList.kickBar:SetValue(0)
+offList.kickBar:Hide()
+offList.kick.label = offList.kick:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+offList.kick.label:SetPoint("CENTER", 0, 0)
+offList.kick.label:SetText("KICK")
+offList.kick.label:SetTextColor(0.05, 0.05, 0.05)
+offList.kick:Hide()
+offList.cast:Hide()
+offList:Hide()
+
+-- Dedicated Focus strip: tracks your enemy focus (health, range, cast bar,
+-- and KICK chip) above the radar whenever it isn't your current target.
+local focusStrip = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+focusStrip:SetSize(panelWidth, 36)
+focusStrip:SetPoint("BOTTOMLEFT", offList, "TOPLEFT", 0, 2)
+focusStrip:SetClampedToScreen(true)
+focusStrip:EnableMouse(false)
+focusStrip:SetBackdrop({
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2,
+})
+focusStrip:SetBackdropColor(0.02, 0.08, 0.11, 0.94)
+focusStrip:SetBackdropBorderColor(0.25, 0.78, 0.95, 1)
+focusStrip.name = textAt(focusStrip, "GameFontNormal", "TOPLEFT", 10, -5, 230, "LEFT")
+focusStrip.name:SetTextColor(0.55, 0.92, 1.0)
+focusStrip.range = textAt(focusStrip, "GameFontHighlightSmall", "TOPRIGHT", -10, -6, 110, "RIGHT")
+focusStrip.health = addBar(focusStrip, 10, -19, panelWidth - 20, 3)
+focusStrip.health:SetStatusBarColor(0.30, 0.85, 0.35)
+focusStrip.cast = addBar(focusStrip, 10, -23, panelWidth - 20, 10)
+focusStrip.cast:SetStatusBarColor(0.85, 0.45, 0.12)
+focusStrip.castText = textAt(focusStrip.cast, "GameFontHighlightSmall", "LEFT", 4, 0, 175, "LEFT")
+focusStrip.castYou = textAt(focusStrip.cast, "GameFontHighlightSmall", "RIGHT", -4, 0, 48, "RIGHT")
+focusStrip.castYou:SetText("→ YOU")
+focusStrip.castYou:SetTextColor(1, 0.25, 0.2)
+focusStrip.castYou:Hide()
+focusStrip.kick = CreateFrame("Frame", nil, focusStrip.cast)
+focusStrip.kick:SetSize(32, 10)
+focusStrip.kick:SetPoint("RIGHT", focusStrip.cast, "RIGHT", -3, 0)
+focusStrip.kick:EnableMouse(false)
+local fKickFill = focusStrip.kick:CreateTexture(nil, "ARTWORK")
+fKickFill:SetAllPoints()
+fKickFill:SetColorTexture(0.86, 0.56, 0.08, 0.96)
+local fKickText = focusStrip.kick:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+fKickText:SetPoint("CENTER", 0, 0)
+fKickText:SetText("KICK")
+fKickText:SetTextColor(0.08, 0.05, 0.01)
+fKickText:SetShadowOffset(0, 0)
+focusStrip.kickBar = CreateFrame("StatusBar", nil, focusStrip.kick)
+focusStrip.kickBar:SetPoint("BOTTOMLEFT", 0, 0)
+focusStrip.kickBar:SetPoint("BOTTOMRIGHT", 0, 0)
+focusStrip.kickBar:SetHeight(2)
+focusStrip.kickBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+focusStrip.kickBar:SetStatusBarColor(0.15, 0.09, 0.02, 0.95)
+focusStrip.kickBar:Hide()
+focusStrip.kick:Hide()
+focusStrip.cast:Hide()
+focusStrip:Hide()
+
+-- Stack active strips cleanly above the title: alertStrip -> offList -> focusStrip.
+local function stackStrips()
+    local top = alertStrip:IsShown() and alertStrip or panel
+    if offList.below ~= top then
+        offList.below = top
+        offList:ClearAllPoints()
+        offList:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 2)
+    end
+    if offList:IsShown() then top = offList end
+    if focusStrip.below ~= top then
+        focusStrip.below = top
+        focusStrip:ClearAllPoints()
+        focusStrip:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 2)
+    end
+end
+
+local function makeRow()
+    local row = CreateFrame("Button", nil, panel)
+    row:SetSize(panelWidth - 16, rowHeight)
+    row.surface = row:CreateTexture(nil, "BACKGROUND")
+    row.surface:SetAllPoints()
+    row.health = addBar(row, 35, -17, 309, 3)
+    -- Mana, energy or rage: a thin strip directly under health.
+    row.power = addBar(row, 35, -20, 309, 2)
+    row.power:Hide()
+    row.name = textAt(row, "GameFontHighlight", "TOPLEFT", 35, -3, 178, "LEFT")
+    row.marker = row:CreateTexture(nil, "OVERLAY")
+    row.marker:SetSize(14, 14)
+    row.marker:SetPoint("TOPLEFT", 216, -3)
+    row.marker:Hide()
+    row.range = textAt(row, "GameFontHighlightSmall", "TOPRIGHT", -12, -5, 109, "RIGHT")
+    -- Range trend: down while the gap closes, up while it opens.
+    row.trend = row:CreateTexture(nil, "OVERLAY")
+    row.trend:SetTexture("Interface\\Buttons\\UI-MicroStream-Yellow")
+    row.trend:SetDesaturated(true)
+    row.trend:SetSize(10, 10)
+    row.trend:SetPoint("LEFT", row.range, "RIGHT", 1, 0)
+    row.trend:Hide()
+    row.identity = textAt(row, "GameFontHighlightSmall", "TOPLEFT", 35, -23, 183, "LEFT")
+    row.identity:SetTextColor(0.75, 0.80, 0.81)
+    row.cast = addBar(row, 35, -36, 183, 11)
+    row.cast:SetStatusBarColor(0.85, 0.45, 0.12)
+    row.castText = textAt(row.cast, "GameFontHighlightSmall", "LEFT", 4, 0, 175, "LEFT")
+    -- The cast's own target is you (not the enemy's selected target).
+    row.castYou = textAt(row.cast, "GameFontHighlightSmall", "RIGHT", -4, 0, 48, "RIGHT")
+    row.castYou:SetText("→ YOU")
+    row.castYou:SetTextColor(1, 0.25, 0.2)
+    row.castYou:Hide()
+    -- Interrupt ready + in range chip on the cast bar (with optional CD strip fallback).
+    row.kick = CreateFrame("Frame", nil, row.cast)
+    row.kick:SetSize(32, 10)
+    row.kick:SetPoint("RIGHT", row.cast, "RIGHT", -3, 0)
+    row.kick:EnableMouse(false)
+    local kickFill = row.kick:CreateTexture(nil, "ARTWORK")
+    kickFill:SetAllPoints()
+    kickFill:SetColorTexture(0.86, 0.56, 0.08, 0.96)
+    local kickText = row.kick:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    kickText:SetPoint("CENTER", 0, 0)
+    kickText:SetText("KICK")
+    kickText:SetTextColor(0.08, 0.05, 0.01)
+    kickText:SetShadowOffset(0, 0)
+    row.kickBar = CreateFrame("StatusBar", nil, row.kick)
+    row.kickBar:SetPoint("BOTTOMLEFT", 0, 0)
+    row.kickBar:SetPoint("BOTTOMRIGHT", 0, 0)
+    row.kickBar:SetHeight(2)
+    row.kickBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    row.kickBar:SetStatusBarColor(0.15, 0.09, 0.02, 0.95)
+    row.kickBar:Hide()
+    row.kick:Hide()
+    row.detail = textAt(row, "GameFontHighlightSmall", "TOPRIGHT", -12, -23, 122, "RIGHT")
+    row.detail:SetTextColor(0.87, 0.91, 0.91)
+    row.contacts = textAt(row, "GameFontHighlightSmall", "BOTTOMRIGHT", -12, 2, 309, "RIGHT")
+    -- Targeting you: a red edge down the left and a red ON YOU badge.
+    row.onYouEdge = row:CreateTexture(nil, "OVERLAY")
+    row.onYouEdge:SetPoint("TOPLEFT", row.surface, "TOPLEFT", 5, 0)
+    row.onYouEdge:SetPoint("BOTTOMLEFT", row.surface, "BOTTOMLEFT", 5, 0)
+    row.onYouEdge:SetWidth(3)
+    row.onYouEdge:SetColorTexture(1, 0.16, 0.12, 1)
+    row.onYouEdge:Hide()
+    row.onYou = CreateFrame("Frame", nil, row)
+    row.onYou:SetSize(48, 12)
+    row.onYou:EnableMouse(false)
+    row.onYouFill = row.onYou:CreateTexture(nil, "ARTWORK")
+    row.onYouFill:SetAllPoints()
+    row.onYouFill:SetColorTexture(0.80, 0.08, 0.06, 1)
+    row.onYouText = row.onYou:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    row.onYouText:SetPoint("CENTER")
+    row.onYouText:SetText("ON YOU")
+    row.onYouText:SetTextColor(1, 1, 1)
+    row.onYou:Hide()
+    row.current = CreateFrame("Frame", nil, row, "BackdropTemplate")
+    row.current:SetAllPoints(row.surface)
+    row.current:EnableMouse(false)
+    row.current:SetBackdrop({edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2})
+    row.current:SetBackdropBorderColor(1, 0.80, 0.16, 1)
+    local badge = row.current:CreateTexture(nil, "ARTWORK")
+    badge:SetSize(80, 14)
+    badge:SetPoint("LEFT", row.identity, "LEFT", 100, 0)
+    badge:SetColorTexture(1, 0.80, 0.16, 1)
+    local caption = row.current:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    caption:SetPoint("CENTER", badge, "CENTER")
+    caption:SetText("YOUR TARGET")
+    caption:SetTextColor(0.10, 0.06, 0.01)
+    caption:SetShadowOffset(0, 0)
+    row.current:Hide()
+    row:Hide()
+    return row
+end
+
+local rows = {}
+local visibleRows = 0
+for index = 1, maxRows do
+    rows[index] = makeRow()
+    rows[index].position = index
+    addon.CreateLink(rows[index])
+    -- Above the click buttons, so an invisible button underneath never takes the click.
+    rows[index]:SetFrameStrata("DIALOG")
+    rows[index]:SetScript("OnMouseDown", function(row)
+        row.pressedContact = tracked[row.plateToken] or false
+    end)
+    rows[index]:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    rows[index]:SetScript("OnClick", function(row, button)
+        if button == "LeftButton" then
+            if row.isGhost then return end
+            if settings.radarOnly then
+                print("Goblin Eye: this view is display-only. Type /gewatch targets to click enemies into your target.")
+            elseif InCombatLockdown() then
+                print("Goblin Eye: this row is track only during combat. Click the enemy's world nameplate to target it.")
+            elseif row.shownUnit ~= "target" then
+                print("Goblin Eye: WoW gives no clickable unit for this contact. Click its world nameplate.")
+            end
+            return
+        end
+        local pressed = row.pressedContact
+        row.pressedContact = nil
+        if pressed ~= nil and pressed ~= tracked[row.plateToken] then return end
+        if row.plateToken and tracked[row.plateToken] then
+            togglePin(row.plateToken, row.position)
+        end
+    end)
+    -- The visible rows and the protected click buttons share the same anchors.
+    rows[index]:SetPoint("TOPLEFT", anchor, "TOPLEFT", rowPoint(index))
+    -- A frozen targeting button can remain active after its row disappears.
+    -- Catch clicks without painting anything or taking mouse motion.
+    local guard = CreateFrame("Frame", nil, panel)
+    guard:SetAllPoints(rows[index])
+    guard:SetFrameStrata("DIALOG")
+    guard:SetMouseMotionEnabled(false)
+    guard:SetMouseClickEnabled(true)
+    guard:Hide()
+    rows[index].emptyGuard = guard
+end
+
+-- A card contains the actual member rows. Its heading fits inside the
+-- first slot, so secure click rectangles retain their native coordinates.
+local packCards = {}
+local function rowAnchor(region, row, point, x, y)
+    region:ClearAllPoints()
+    region:SetPoint(point, row, point, x, y)
+end
+
+local function styleMember(row, card, head)
+    if row.card == card and row.cardHead == head then return end
+    row.card, row.cardHead = card, head
+    row:SetParent(card or panel)
+    row.name:SetShown(not card)
+    local y = card and (head and -18 or -7) or -3
+    rowAnchor(row.key, row, "TOPLEFT", card and 12 or 7, y - 2)
+    rowAnchor(row.identity, row, "TOPLEFT", card and 44 or 35, card and y or -23)
+    rowAnchor(row.range, row, "TOPRIGHT", -12, y - 2)
+    rowAnchor(row.health, row, "TOPLEFT", card and 44 or 35, y - 14)
+    row.health:SetWidth(card and 299 or 309)
+    rowAnchor(row.power, row, "TOPLEFT", card and 44 or 35, y - 17)
+    row.power:SetWidth(card and 299 or 309)
+    rowAnchor(row.cast, row, "TOPLEFT", card and 44 or 35, card and y - 20 or -36)
+    row.cast:SetHeight(card and 9 or 11)
+    row.detailY = card and y - 19 or -23
+    rowAnchor(row.detail, row, "TOPRIGHT", -12, row.detailY)
+    row.onYouState = nil
+    row.surface:ClearAllPoints()
+    row.surface:SetPoint("TOPLEFT", row, "TOPLEFT", card and 8 or 0, head and -15 or 0)
+    row.surface:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", card and -3 or 0, 0)
+end
+
+local function layoutGroups(displayed)
+    local i, used = 1, 0
+    while i <= maxRows do
+        local first = displayed[i]
+        if first and first.packSize and first.packSize > 1 then
+            local last = i
+            while last < maxRows and displayed[last + 1]
+                and displayed[last + 1].mobName == first.mobName do last = last + 1 end
+            used = used + 1
+            local card = packCards[used]
+            if not card then
+                card = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+                card:EnableMouse(false)
+                card:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+                card:SetBackdropColor(0.04, 0.14, 0.11, 0.98)
+                card:SetBackdropBorderColor(0.28, 0.63, 0.45, 1)
+                -- The heading is above the row artwork and passes clicks through.
+                local strip = CreateFrame("Frame", nil, card)
+                strip:SetFrameStrata("DIALOG")
+                strip:SetFrameLevel(100)
+                strip:EnableMouse(false)
+                strip:SetPoint("TOPLEFT", 2, -1)
+                strip:SetPoint("TOPRIGHT", -2, -1)
+                strip:SetHeight(14)
+                local fill = strip:CreateTexture(nil, "BACKGROUND")
+                fill:SetAllPoints()
+                fill:SetColorTexture(0.06, 0.20, 0.14, 1)
+                card.title = textAt(strip, "GameFontHighlightSmall", "TOPLEFT", 8, 0, panelWidth - 44, "LEFT")
+                packCards[used] = card
+            end
+            local x, y = rowPoint(i)
+            if card.x ~= x or card.y ~= y then
+                card:ClearAllPoints()
+                card:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, y)
+                card.x, card.y = x, y
+            end
+            card:SetSize(panelWidth - 16, (last - i) * rowPitch + rowHeight)
+            card.title:SetText(first.mobName)
+            card:Show()
+            for j = i, last do styleMember(rows[j], card, j == i) end
+            i = last + 1
+        else
+            if first or rows[i].card then styleMember(rows[i], nil, false) end
+            i = i + 1
+        end
+    end
+    for j = used + 1, #packCards do packCards[j]:Hide() end
+end
+
+local function publicTrue(value)
+    return not issecretvalue(value) and value == true
+end
+
+local function exists(value)
+    return issecretvalue(value) or value ~= nil
+end
+
+local function behindCamera(unit)
+    if not (C_NamePlateManager and C_NamePlateManager.IsNamePlateUnitBehindCamera) then return false end
+    local ok, v = pcall(C_NamePlateManager.IsNamePlateUnitBehindCamera, unit)
+    if addon.GateProbeSet then
+        local ctx = addon.InPvpInstance() and "G5_behind_bg_combat" or "G5_behind_ow_combat"
+        local st = (not ok) and "refused" or (issecretvalue(v) and "secret" or tostring(v))
+        local sig = (InCombatLockdown() and "combat:" or "ooc:") .. st
+        addon.GateProbeSet(ctx, sig)
+    end
+    return ok and not issecretvalue(v) and v == true
+end
+
+-- The ON YOU badge takes the right end of the cue line; the other cues
+-- move left to make room. When UnitIsUnit returns a secret boolean, try
+-- secret-safe alpha painting so the edge and badge still light up.
+local function setOnYou(row, onYou, youRaw, youRawSet)
+    local painted = false
+    if not onYou and youRawSet then
+        local okEdge = addon.PaintIf(row.onYouEdge, youRaw, 1, 0)
+        local okBadge = addon.PaintIf(row.onYou, youRaw, 1, 0)
+        painted = okEdge and okBadge
+    end
+    row.onYouHidden = painted
+    local mode = onYou and "y" or (painted and "h" or "n")
+    local state = mode .. (row.card and "c" or "r") .. (row.detailY or 0)
+    if not painted then
+        row.onYouEdge:SetAlpha(1)
+        row.onYou:SetAlpha(1)
+    end
+    if row.onYouState == state then return end
+    row.onYouState = state
+    local show = onYou or painted
+    row.onYouEdge:SetShown(show)
+    row.onYou:SetShown(show)
+    row.onYou:ClearAllPoints()
+    local x = show and -64 or -12
+    if row.card then
+        row.onYou:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12, row.detailY + 1)
+        rowAnchor(row.detail, row, "TOPRIGHT", x, row.detailY)
+    else
+        row.onYou:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -12, 3)
+        rowAnchor(row.contacts, row, "BOTTOMRIGHT", x, 2)
+        rowAnchor(row.detail, row, "TOPRIGHT", -12, row.detailY or -23)
+    end
+end
+
+-- Bottom-right cues: who has you targeted, an enemy healer, the teammate
+-- this enemy targets, and who is behind the camera. WoW hides enemy
+-- positions, so there is no direction arrow.
+local function updateDirection(row)
+    local label = row.roleLabel
+    if row.pinned then label = label and ("Pin · " .. label) or "Pinned" end
+    local onYou = row.targetingYou
+    local key = row.plateToken and tracked[row.plateToken]
+    local cues = {}
+    if row.looseMob then cues[#cues + 1] = "|cffff7040Loose|r" end
+    if row.enemyHealer then
+        cues[#cues + 1] = row.healerOom and "|cff7fd8ffHealer|r · |cff55aaffOOM|r" or "|cff7fd8ffHealer|r"
+    end
+    if not onYou then
+        local ally = addon.AllyTargetName(key)
+        if addon.OnHealer(key) then
+            cues[#cues + 1] = "|cff40ffa0On healer|r"
+        elseif ally then
+            cues[#cues + 1] = "|cffd9c9a3→ " .. ally .. "|r"
+        end
+    end
+    if row.plateToken and behindCamera(row.plateToken) then cues[#cues + 1] = "Behind camera" end
+    local direction = table.concat(cues, " · ")
+    setOnYou(row, onYou, row.youRaw, row.youRawSet)
+    if row.card then
+        row.contacts:Hide()
+        if direction ~= "" then label = direction end
+    else
+        row.contacts:Show()
+    end
+    local reserveOnYou = onYou or row.onYouHidden
+    row.contacts:SetWidth((row.cast:IsShown() and 119 or 309) - (reserveOnYou and 52 or 0))
+    local freeLine = not row.card and not row.cast:IsShown() and direction == "" and not reserveOnYou
+    if row.allyNames and freeLine then
+        row.contacts:SetJustifyH("LEFT")
+        row.contacts:SetText("Targeted by " .. row.allyNames)
+    else
+        row.contacts:SetJustifyH("RIGHT")
+        local line = direction
+        if row.allyNames then
+            line = line ~= "" and ("By " .. row.allyNames .. " · " .. line) or ("By " .. row.allyNames)
+        end
+        row.contacts:SetText(line)
+    end
+    row.detail:SetText(label or "")
+    row.identity:SetWidth(row.isCurrent and 96 or (label and 183 or 309))
+end
+
+local ranks = {
+    elite = "Elite", rareelite = "Rare elite", rare = "Rare", worldboss = "Boss", trivial = "Trivial",
+}
+
+local function addText(parts, value)
+    if not issecretvalue(value) and type(value) == "string" and value ~= "" then
+        parts[#parts + 1] = value
+    end
+end
+
+local function updateIdentity(row, unit, player, className, rank)
+    local parts = {}
+    local level = UnitLevel(unit)
+    if not issecretvalue(level) and type(level) == "number" then
+        if level > 0 then
+            parts[1] = ("Lv %d"):format(level)
+            -- WoW's own level colors: gray is no threat, red is far above you.
+            local ok, color = pcall(GetQuestDifficultyColor, level)
+            if ok and type(color) == "table" and type(color.r) == "number" then
+                local function hex(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
+                parts[1] = ("|cff%02x%02x%02x%s|r"):format(hex(color.r), hex(color.g), hex(color.b), parts[1])
+            end
+        elseif level == -1 then
+            parts[1] = "Lv ??"
+        end
+    end
+    if player then
+        addText(parts, UnitRace(unit))
+        addText(parts, className)
+    else
+        addText(parts, UnitCreatureType(unit))
+        if not issecretvalue(rank) then addText(parts, ranks[rank]) end
+    end
+    row.identity:SetText(table.concat(parts, " · "))
+    -- WoW hides enemy players' classes, but still lets the addon display the
+    -- hidden class name without reading it.
+    if player and issecretvalue(className) then
+        pcall(row.identity.SetText, row.identity, className)
+    end
+    local mark = GetRaidTargetIndex(unit)
+    if not issecretvalue(mark) and type(mark) == "number" and mark >= 1 and mark <= 8 then
+        row.marker:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. mark)
+        row.marker:Show()
+    else
+        row.marker:Hide()
+    end
+end
+
+local function isEnemy(unit)
+    return publicTrue(UnitExists(unit)) and publicTrue(UnitCanAttack("player", unit))
+        and not publicTrue(UnitIsDeadOrGhost(unit))
+end
+
+-- Forever player names are "First Last". UnitName's second return is a surname.
+local function plainName(unit)
+    local first, last = UnitName(unit)
+    local player = addon.IsKnownPlayer(unit)
+    if player then
+        local ok, full = pcall(GetUnitName, unit, false)
+        if ok and not issecretvalue(full) and type(full) == "string" and full ~= "" then
+            full = full:gsub(" %(%*%)$", "")
+            if issecretvalue(first) or full ~= first then return full end
+        end
+        if not issecretvalue(first) and type(first) == "string"
+            and not issecretvalue(last) and type(last) == "string" and last ~= "" then
+            return (first .. " " .. last):gsub(" %(%*%)$", "")
+        end
+    end
+    if not issecretvalue(first) and type(first) == "string" and first ~= "" then
+        return (first:gsub(" %(%*%)$", ""))
+    end
+end
+
+-- Forever hides nameplate units from secure macro conditions, so no state
+-- driver can show these buttons. Outside combat the addon shows, hides and
+-- binds them itself. During combat WoW freezes every button as it is.
+--
+-- Each button represents one sorted contact, bound outside combat; WoW
+-- freezes the bindings during a fight. A contact's plate record survives
+-- sorting and target changes, and expires when that plate leaves.
+local defaultSpares = 12
+local function identity(unit)
+    local ok, guid = pcall(UnitGUID, unit)
+    if ok and not issecretvalue(guid) and type(guid) == "string" then return guid end
+end
+
+-- WoW forbids new click buttons during combat, so an enemy first seen
+-- mid-fight has no button. Before each fight, spare rows hold the names of
+-- enemies the radar saw recently: one that shows up mid-fight takes its row.
+local recentSeen, recentPlayer = {}, {}
+local recentWindow = 600
+
+local function spareNames(listed, limit, now)
+    local names = {}
+    for name, seen in pairs(recentSeen) do
+        if now - seen > recentWindow then
+            recentSeen[name], recentPlayer[name] = nil, nil
+        elseif not listed[name] and not heldPlayers[name] then
+            names[#names+1] = name
+        end
+    end
+    table.sort(names, function(a, b) return recentSeen[a] > recentSeen[b] end)
+    while #names > limit do table.remove(names) end
+    return names
+end
+
+-- Count readable names on the deduplicated roster before assigning slots.
+-- Names used for targeting stay separate from the pack label shown on screen.
+local function countContacts(roster)
+    local counts, mobs = {}, {}
+    for _, c in ipairs(roster) do
+        c.name = plainName(c.unit)
+        if c.name then
+            counts[c.name] = (counts[c.name] or 0) + 1
+            if not addon.IsKnownPlayer(c.plate or c.unit) then
+                c.mobName = c.name
+                mobs[c.name] = (mobs[c.name] or 0) + 1
+            end
+        end
+    end
+    for _, c in ipairs(roster) do
+        c.duplicateName = c.name and counts[c.name] > 1
+        c.packSize = c.mobName and mobs[c.mobName]
+    end
+    return counts
+end
+
+local packCursor = {}
+
+-- Keep the first member's place in the ordering and bring its namesakes
+-- beside it. Pack members keep their world numbers as distances change.
+local function groupContacts(list)
+    local byName, order = {}, {}
+    for _, c in ipairs(list) do
+        local name = c.mobName
+        local group = name and byName[name]
+        if not group then
+            group = {}
+            order[#order + 1] = group
+            if name then byName[name] = group end
+        end
+        group[#group + 1] = c
+    end
+    local index = 0
+    for _, group in ipairs(order) do
+        if #group > 1 then
+            table.sort(group, function(a, b)
+                if a.id ~= b.id then return a.id < b.id end
+                return a.unit < b.unit
+            end)
+        end
+        for _, c in ipairs(group) do
+            index = index + 1
+            list[index] = c
+        end
+    end
+end
+
+local function syncIndividualButtons(roster, counts)
+    local now = GetTime()
+    for i = 1, maxRows do
+        local c = roster[i]
+        if c and not c.expiresAt and c.name then
+            recentSeen[c.name] = now
+            recentPlayer[c.name] = addon.IsKnownPlayer(c.plate or c.unit)
+        end
+    end
+    local buttons = addon.GetTargets()
+    if not buttons then return end
+    if InCombatLockdown() then return end
+    -- Focus, boss and arena units keep pointing at the same enemy. Pet and
+    -- group targets follow a teammate's choice and can switch mid-fight, so
+    -- they bind only an NPC whose name cannot single it out.
+    local function enemies(list)
+        local found = {}
+        for _, unit in ipairs(list) do
+            if isEnemy(unit) then found[#found+1] = unit end
+        end
+        return found
+    end
+    local stable = {}
+    for unit in addon.EachReference() do stable[#stable+1] = unit end
+    stable = enemies(stable)
+    local volatile
+    local function volatileRefs()
+        if not volatile then
+            local list = {"pettarget"}
+            local okRaid, raidVal = pcall(IsInRaid)
+            local raid = okRaid and not issecretvalue(raidVal) and raidVal == true
+            local okNum, numVal = pcall(GetNumGroupMembers)
+            local count = (okNum and not issecretvalue(numVal) and type(numVal) == "number") and numVal or 0
+            local prefix, size = raid and "raid" or "party", raid and count or 4
+            for i = 1, size do list[#list+1] = prefix .. i .. "target" end
+            volatile = enemies(list)
+        end
+        return volatile
+    end
+    local function match(refs, unit)
+        for _, ref in ipairs(refs) do
+            if publicTrue(UnitIsUnit(ref, unit)) then return ref end
+        end
+    end
+    local packs = {}
+    if addon.Get("cyclePacks") then
+        for i = 1, maxRows do
+            local c = roster[i]
+            if c and not c.expiresAt and c.packSize and c.packSize > 1 then
+                local group = packs[c.mobName]
+                if not group then
+                    group = {name = c.mobName, members = {}}
+                    packs[c.mobName] = group
+                end
+                local unit = c.plate or c.unit
+                local ref = match(stable, unit) or match(volatileRefs(), unit)
+                group.members[#group.members+1] = {unit = unit, ref = ref, id = c.id,
+                    key = tracked[c.plate] or unit}
+            end
+        end
+        for _, group in pairs(packs) do
+            table.sort(group.members, function(a, b)
+                if a.id ~= b.id then return a.id < b.id end
+                return a.unit < b.unit
+            end)
+        end
+    end
+    for name in pairs(packCursor) do
+        if not packs[name] then packCursor[name] = nil end
+    end
+    local maxSlot, filled = 0, 0
+    for i = 1, maxRows do
+        if roster[i] then
+            maxSlot = i
+            filled = filled + 1
+        end
+    end
+    local spares = spareNames(counts, math.min(settings.spareSlots or defaultSpares, maxRows - filled), now)
+    local nextSpare = 1
+    for i, row in ipairs(buttons) do
+        local c = i <= maxRows and roster[i] or nil
+        local spare
+        if not c and i > maxSlot and spares[nextSpare] then
+            spare = spares[nextSpare]
+            nextSpare = nextSpare + 1
+        end
+        local slot = (c or spare) and i or nil
+        row.slot = slot
+        local action, cue = "", "Track only"
+        row.combatRef, row.combatName, row.combatContact, row.spareName = nil, nil, nil, nil
+        row.pack = (c and not c.expiresAt and c.mobName) and packs[c.mobName] or nil
+        if spare then
+            row.combatName, row.spareName = spare, spare
+            action = (recentPlayer[spare] and "/target " or "/targetexact ") .. spare
+            cue = "Ready if it shows"
+        elseif c and c.expiresAt then
+            if c.name then
+                row.combatName = c.name
+                action = "/target " .. c.name
+                cue = "Holding slot"
+            end
+        elseif row.pack then
+            row.combatContact, row.combatName = tracked[c.plate], c.mobName
+            action, cue = "/targetexact " .. c.mobName, "Pack · name only"
+            for _, member in ipairs(row.pack.members) do
+                if member.ref then cue = "Cycle pack"; break end
+            end
+        elseif c then
+            local unit = c.plate or c.unit
+            local player = addon.IsKnownPlayer(unit)
+            row.combatContact = tracked[c.plate]
+            row.combatRef = match(stable, unit)
+            if not row.combatRef and not (c.name and (player or counts[c.name] == 1)) then
+                row.combatRef = match(volatileRefs(), unit)
+            end
+            if row.combatRef then
+                action, cue = "/target [@" .. row.combatRef .. ",harm,nodead]", "Direct target"
+            elseif c.name then
+                row.combatName = c.name
+                action = (player and "/target " or "/targetexact ") .. c.name
+                cue = c.duplicateName and "Shared name · any copy" or (player and "Target player" or "Target by name")
+            end
+        end
+        row.binding, row.bindingCue = action, cue
+        -- A press released off the row never reaches PostClick, so a hold
+        -- counts only while the left button is still down.
+        if row.held and IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then row.held = nil end
+        if not row.held and row:GetAttribute("macrotext1") ~= action then row:SetAttribute("macrotext1", action) end
+        addon.SetTargetClickable(row, true)
+        if spare then
+            addon.SetSpareSlot(row)
+        else
+            addon.SetTargetSlot(row, slot ~= nil)
+        end
+    end
+end
+
+-- Enemy Healer Hotkeys (H1 / H2): match-scoped slots assigned on first
+-- sighting from BG scoreboard healers intersected with enemy recentSeen.
+local healSlots = { nil, nil }
+local boundHealNames = { nil, nil }
+
+function addon.ResetHealSlots()
+    healSlots[1], healSlots[2] = nil, nil
+    local buttons = addon.GetHealButtons()
+    if buttons and not InCombatLockdown() then
+        boundHealNames[1], boundHealNames[2] = nil, nil
+        for i = 1, 2 do
+            local b = buttons[i]
+            if b then
+                b.healerName = nil
+                b.label:SetText("H" .. i)
+                if b:GetAttribute("macrotext1") ~= "" then b:SetAttribute("macrotext1", "") end
+                b:Hide()
+            end
+        end
+    end
+end
+
+function addon.BoundHealerSlot(name)
+    if not name then return nil end
+    if boundHealNames[1] == name then return 1 end
+    if boundHealNames[2] == name then return 2 end
+    return nil
+end
+
+function addon.SyncActions()
+    local buttons = addon.GetHealButtons()
+    if not buttons then return end
+    if not addon.InPvpInstance() then
+        if healSlots[1] or healSlots[2] or boundHealNames[1] or boundHealNames[2] then
+            addon.ResetHealSlots()
+        end
+        return
+    end
+    -- Release a slot only when that healer has left the scoreboard.
+    for i = 1, 2 do
+        if healSlots[i] and not addon.OnScoreboardName(healSlots[i]) then
+            healSlots[i] = nil
+        end
+    end
+    local now = GetTime()
+    local candidates = {}
+    for name, seenAt in pairs(recentSeen) do
+        if now - seenAt <= 600 and recentPlayer[name] and addon.IsHealerName(name) then
+            if name ~= healSlots[1] and name ~= healSlots[2] then
+                local pk = addon.EnemyHealerPeak and addon.EnemyHealerPeak(name) or 0
+                candidates[#candidates + 1] = { name = name, at = seenAt, peak = pk }
+            end
+        end
+    end
+    table.sort(candidates, function(a, b)
+        if a.at ~= b.at then return a.at < b.at end
+        return a.name < b.name
+    end)
+    local remaining = {}
+    for _, c in ipairs(candidates) do
+        if not healSlots[1] then
+            healSlots[1] = c.name
+        elseif not healSlots[2] then
+            healSlots[2] = c.name
+        else
+            remaining[#remaining + 1] = c
+        end
+    end
+    if not InCombatLockdown() and #remaining > 0 and addon.EnemyHealerPeak then
+        table.sort(remaining, function(a, b)
+            if a.peak ~= b.peak then return a.peak > b.peak end
+            return a.at < b.at
+        end)
+        for _, cand in ipairs(remaining) do
+            local p1, p2 = addon.EnemyHealerPeak(healSlots[1]), addon.EnemyHealerPeak(healSlots[2])
+            local weakIdx = (p1 <= p2) and 1 or 2
+            local incPeak = (weakIdx == 1) and p1 or p2
+            if incPeak < 0.5 * cand.peak and cand.peak >= 8 then
+                if not addon.IsBoardHealerName(healSlots[weakIdx]) or addon.IsBoardHealerName(cand.name) then
+                    healSlots[weakIdx] = cand.name
+                    if addon.NoteHealDisplaced then addon.NoteHealDisplaced() end
+                end
+            else
+                break
+            end
+        end
+    end
+    local combat = InCombatLockdown()
+    for i = 1, 2 do
+        local b = buttons[i]
+        if b then
+            local targetName = healSlots[i]
+            if not combat then
+                local action = targetName and ("/target " .. targetName) or ""
+                if b:GetAttribute("macrotext1") ~= action then
+                    b:SetAttribute("macrotext1", action)
+                end
+                boundHealNames[i] = targetName
+                b.healerName = targetName
+                if targetName then
+                    local short = targetName:match("^%S+") or targetName
+                    b.label:SetText(("H%d %s"):format(i, short))
+                    b:Show()
+                else
+                    b.label:SetText("H" .. i)
+                    b:Hide()
+                end
+            elseif boundHealNames[i] then
+                local short = boundHealNames[i]:match("^%S+") or boundHealNames[i]
+                b.label:SetText(("H%d %s"):format(i, short))
+            end
+        end
+    end
+end
+
+-- Is this cast aimed at you? Only a readable true counts. Each kind of answer
+-- (true, false, hidden, refused, unavailable) is noted once in the probe log.
+local castOutcomes = {}
+local function castAtPlayer(unit)
+    local outcome, result, raw, hasRaw = "unavailable", nil, nil, false
+    if type(PlayerIsSpellTarget) == "function" then
+        local ok, value = pcall(PlayerIsSpellTarget, unit)
+        if not ok then
+            outcome = "refused"
+        elseif issecretvalue(value) then
+            outcome = "hidden"
+            raw, hasRaw = value, true
+        else
+            result = value == true
+            outcome = tostring(result)
+        end
+    end
+    if not castOutcomes[outcome] then
+        castOutcomes[outcome] = true
+        addon.Probe(("cast target check: %s (combat=%s)"):format(outcome, tostring(InCombatLockdown())))
+    end
+    return result, raw, hasRaw
+end
+
+-- Which cast is this? The cast ID, else its start time, else the count of
+-- cast-start events for the unit, else how often a cast has appeared on the
+-- row's contact. A new key means a new cast, so "on you" is spoken once each.
+local notIntProbed, bgCastProbed = {}, {}
+local lastCastCallAt = {}
+
+local function updateCast(row, unit, callKey, allowSpeech)
+    row.kickReady, row.kickNotIntSecret, row.kickNotIntRaw = false, false, nil
+    row.castYouOn, row.castYouSecret, row.castYouRaw = false, false, nil
+    local duration = UnitCastingDuration(unit)
+    local direction = Enum.StatusBarTimerDirection.ElapsedTime
+    local label, startMs, notInt, spellId
+    if exists(duration) then
+        local c1, _, _, c4, _, _, _, c8, c9 = UnitCastingInfo(unit)
+        label, startMs, notInt, spellId = c1, c4, c8, c9
+    else
+        duration = UnitChannelDuration(unit)
+        direction = Enum.StatusBarTimerDirection.RemainingTime
+        local c1, _, _, c4, _, _, c7, c8 = UnitChannelInfo(unit)
+        label, startMs, notInt, spellId = c1, c4, c7, c8
+    end
+    if not exists(duration) then
+        row.cast:Hide()
+        row.castYou:SetAlpha(1)
+        row.castYou:Hide()
+        if row.kick then
+            row.kick:SetAlpha(1)
+            row.kick:Hide()
+        end
+        return
+    end
+
+    -- G1a/b/c/d (F9/F12): union signature set on enemy PLAYER casts (BG + OW).
+    if addon.GateProbeSet and addon.IsKnownPlayer(unit) then
+        local gKey = addon.InPvpInstance() and "G1ab_bg_player_cast" or "G1c_ow_player_cast"
+        local nSt = issecretvalue(label) and "secret" or type(label)
+        local idSt = issecretvalue(spellId) and "secret" or type(spellId)
+        local sSt = issecretvalue(startMs) and "secret" or type(startMs)
+        local sig = ("%s:name=%s id=%s start=%s"):format(
+            InCombatLockdown() and "combat" or "ooc", nSt, idSt, sSt)
+        addon.GateProbeSet(gKey, sig)
+    end
+    -- Probe notInterruptible once per outcome so we know what Forever 16001 exposes.
+    local notIntKnown, notIntSecret = nil, false
+    if issecretvalue(notInt) then
+        notIntSecret = true
+        if not notIntProbed["hidden"] then
+            notIntProbed["hidden"] = true
+            addon.Probe(("cast notInterruptible: hidden (combat=%s)"):format(tostring(InCombatLockdown())))
+        end
+    elseif type(notInt) == "boolean" then
+        notIntKnown = notInt
+        local k = tostring(notInt)
+        if not notIntProbed[k] then
+            notIntProbed[k] = true
+            addon.Probe(("cast notInterruptible: %s (combat=%s)"):format(k, tostring(InCombatLockdown())))
+        end
+    end
+
+    local castKind = addon.ClassifyCast and addon.ClassifyCast(spellId, label, row.enemyHealer) or nil
+    if notIntKnown == true then
+        row.cast:SetStatusBarColor(0.45, 0.48, 0.52)
+    elseif castKind == "cc" then
+        row.cast:SetStatusBarColor(0.95, 0.22, 0.18)
+    elseif castKind == "heal" then
+        row.cast:SetStatusBarColor(0.18, 0.82, 0.42)
+    elseif castKind == "lethal" then
+        row.cast:SetStatusBarColor(1.00, 0.42, 0.12)
+    else
+        row.cast:SetStatusBarColor(0.92, 0.68, 0.18)
+    end
+
+    row.cast:SetTimerDuration(duration, Enum.StatusBarInterpolation.Immediate, direction)
+    if exists(label) then
+        row.castText:SetText(label)
+    else
+        row.castText:SetText("Cast in progress")
+    end
+    local onYou, castRaw, hasCastRaw = castAtPlayer(unit)
+    local castYouWidth = 0
+    if onYou == true then
+        row.castYouOn = true
+        row.castYou:SetText("→ YOU")
+        row.castYou:SetWidth(48)
+        row.castYou:SetAlpha(1)
+        row.castYou:Show()
+        castYouWidth = 50
+    elseif hasCastRaw and addon.PaintIf(row.castYou, castRaw, 1, 0) then
+        row.castYouSecret, row.castYouRaw = true, castRaw
+        row.castYou:SetText("!!")
+        row.castYou:SetWidth(20)
+        row.castYou:Show()
+        castYouWidth = 22
+    else
+        row.castYou:SetText("→ YOU")
+        row.castYou:SetWidth(48)
+        row.castYou:SetAlpha(1)
+        row.castYou:Hide()
+    end
+
+    local kickChipShown = false
+    if row.kick then
+        row.kick:SetAlpha(1)
+        if notIntKnown ~= true and addon.Get("kickChip") and addon.InterruptInRange(unit) == true then
+            local state, cdDur = addon.InterruptReady()
+            if state == "ready" or state == "strip" then
+                kickChipShown = true
+                row.kickReady = (state == "ready")
+                row.kickNotIntSecret = notIntSecret
+                row.kickNotIntRaw = notIntSecret and notInt or nil
+                row.kick:ClearAllPoints()
+                row.kick:SetPoint("RIGHT", row.cast, "RIGHT", castYouWidth > 0 and -(castYouWidth + 2) or -3, 0)
+                if notIntSecret then
+                    addon.PaintIf(row.kick, notInt, 0, 1)
+                end
+                if state == "strip" and exists(cdDur) then
+                    pcall(row.kickBar.SetTimerDuration, row.kickBar, cdDur,
+                        Enum.StatusBarInterpolation.Immediate, Enum.StatusBarTimerDirection.RemainingTime)
+                    row.kickBar:Show()
+                else
+                    row.kickBar:Hide()
+                end
+            end
+        end
+        row.kick:SetShown(kickChipShown)
+    end
+    -- Priority #1 speech callout for enemy player casts (stable contact key; skips duplicate offList/focusStrip calls).
+    if allowSpeech ~= false and addon.IsKnownPlayer(unit) and notIntKnown ~= true then
+        local targetOnYou = (onYou == true)
+        if not targetOnYou and not issecretvalue(unit) and type(unit) == "string" then
+            targetOnYou = publicTrue(UnitIsUnit(unit .. "target", "player"))
+        end
+        if castKind or targetOnYou then
+            local uKey = callKey or (not issecretvalue(unit) and unit) or "cast"
+            local now = GetTime()
+            if not lastCastCallAt[uKey] or now - lastCastCallAt[uKey] >= 6 then
+                local cls = addon.ClassLabel and addon.ClassLabel(unit)
+                local phrase
+                if castKind == "cc" then
+                    phrase = targetOnYou and "CC on you" or "Enemy CC"
+                elseif castKind == "heal" then
+                    phrase = row.kickReady and "Kick heal" or "Enemy heal"
+                elseif castKind == "lethal" then
+                    phrase = targetOnYou and "Big cast on you" or "Big cast"
+                elseif targetOnYou then
+                    phrase = row.kickReady and ("Kick " .. (cls or "cast")) or ((cls or "Enemy") .. " casting")
+                end
+                if phrase then
+                    lastCastCallAt[uKey] = now
+                    addon.VoiceEvent(phrase, 3.35)
+                end
+            end
+        end
+    end
+    row.castText:SetWidth(175 - castYouWidth - (kickChipShown and 36 or 0))
+    row.cast:Show()
+end
+
+-- Power: the unit's current type, values handed straight to the bar like
+-- health, so a hidden amount still draws. A recycled row is always repainted
+-- or cleared here.
+local powerColors = {
+    [0] = { 0.25, 0.55, 1.00 },  -- mana
+    [1] = { 0.90, 0.20, 0.20 },  -- rage
+    [2] = { 1.00, 0.55, 0.25 },  -- focus
+    [3] = { 1.00, 0.88, 0.25 },  -- energy
+}
+local unknownPower = { 0.55, 0.60, 0.65 }
+
+local function clearPower(row)
+    row.power:Hide()
+    row.power:SetMinMaxValues(0, 1)
+    row.power:SetValue(0)
+    row.powerType = nil
+    row.manaLow = false
+end
+
+local function updatePower(row, unit)
+    row.manaLow = false
+    local okType, powerType = pcall(UnitPowerType, unit)
+    if not okType then return clearPower(row) end
+    local known = not issecretvalue(powerType) and type(powerType) == "number"
+    local kind = known and powerType or nil
+    local okMax, maxPower = pcall(UnitPowerMax, unit, kind)
+    local okPower, power = pcall(UnitPower, unit, kind)
+    if not (okMax and okPower and exists(maxPower) and exists(power)) then return clearPower(row) end
+    if not issecretvalue(maxPower) and (type(maxPower) ~= "number" or maxPower <= 0) then return clearPower(row) end
+    if known and powerType == 0 and not issecretvalue(maxPower) and not issecretvalue(power)
+        and type(maxPower) == "number" and type(power) == "number" and maxPower > 0 then
+        row.manaLow = (power / maxPower) < 0.15
+    end
+    local key = known and powerType or "hidden"
+    if row.powerType ~= key then
+        row.powerType = key
+        local c = known and powerColors[powerType] or unknownPower
+        row.power:SetStatusBarColor(c[1], c[2], c[3])
+    end
+    row.power:SetMinMaxValues(0, maxPower)
+    row.power:SetValue(power)
+    row.power:Show()
+end
+
+-- Range trend. A reading is a reliable spell-range band (at least one bound),
+-- taken at most every 0.2 seconds. A new band counts once it is read twice in
+-- a row, and shows an arrow only if it lies wholly nearer or wholly farther
+-- than the band before it. The arrow describes the gap, which either of you
+-- can change. History lives on the contact and goes when the contact does.
+local trendHold, trendFade, trendSpacing = 2.5, 1, 0.2
+
+local function sameBand(a, b) return a.lower == b.lower and a.upper == b.upper end
+
+local function crossed(from, to)
+    if to.upper and from.lower and to.upper <= from.lower then return "closing" end
+    if to.lower and from.upper and to.lower >= from.upper then return "opening" end
+end
+
+local function noteRange(rec, lower, upper, now)
+    local t = rec.trend
+    if not t then
+        t = { count = 0 }
+        rec.trend = t
+    end
+    if t.at and now - t.at < trendSpacing then return end
+    t.at = now
+    if not lower and not upper then
+        t.candidate, t.count = nil, 0
+        return
+    end
+    local band = { lower = lower, upper = upper }
+    if t.stable and sameBand(t.stable, band) then
+        t.candidate, t.count = nil, 0
+        return
+    end
+    if t.candidate and sameBand(t.candidate, band) then
+        t.count = t.count + 1
+    else
+        t.candidate, t.count = band, 1
+    end
+    if t.count >= 2 then
+        local direction = t.stable and crossed(t.stable, band)
+        if direction then t.direction, t.since = direction, now end
+        t.stable, t.candidate, t.count = band, nil, 0
+    end
+end
+
+local function updateTrend(row, rec, now)
+    local t = rec and rec.trend
+    local age = t and t.direction and now - t.since
+    if age and age >= trendHold + trendFade then
+        t.direction, age = nil, nil
+    end
+    if not age then
+        row.trend:Hide()
+        row.trendDirection = nil
+        return
+    end
+    if row.trendDirection ~= t.direction then
+        row.trendDirection = t.direction
+        if t.direction == "closing" then
+            row.trend:SetTexCoord(0, 1, 0, 1)
+            row.trend:SetVertexColor(1, 0.5, 0.2)
+        else
+            row.trend:SetTexCoord(0, 1, 1, 0)
+            row.trend:SetVertexColor(0.45, 0.85, 1)
+        end
+    end
+    row.trend:SetAlpha(age <= trendHold and 1 or 1 - (age - trendHold) / trendFade)
+    row.trend:Show()
+end
+
+local function updateGhostRow(row, ghost, now)
+    addon.ClearLink(row)
+    clearPower(row)
+    updateTrend(row, nil)
+    row.cast:Hide()
+    row.castYou:SetAlpha(1)
+    row.castYou:Hide()
+    if row.kick then row.kick:Hide() end
+    row.kickReady, row.looseMob, row.priorityTotem, row.youRaw, row.youRawSet, row.onYouHidden = nil, nil, nil, nil, false, nil
+    row.enemyHealer, row.healerOom, row.manaLow = ghost.enemyHealer, nil, nil
+    setOnYou(row, false, nil, false)
+    row.current:Hide()
+    row.marker:Hide()
+    row.shownUnit = nil
+    row.plateToken = nil
+    row.isGhost = true
+    row.contactKey = ghost.key
+    row:SetAlpha(0.46)
+    row.name:SetText(ghost.name)
+    local left = math.max(1, math.ceil(ghost.expiresAt - now))
+    row.range:SetText(("%s · %ds"):format(ghost.vanished and "Vanished" or "Out of range", left))
+    row.range:SetTextColor(0.85, 0.72, 0.45)
+    row.identity:SetText(ghost.identity or "Enemy player")
+    row.identity:SetWidth(183)
+    row.detail:SetText(ghost.vanished and "|cffffa040Stealthed?|r" or "Holding slot")
+    row.contacts:SetText("")
+    row.contacts:Show()
+    row.key:SetText(ghost.label or "+")
+    local c = ghost.color
+    if c then
+        if not pcall(row.armorEdge.SetColorTexture, row.armorEdge, c.r, c.g, c.b, 0.85) then
+            row.armorEdge:SetColorTexture(0.55, 0.60, 0.62, 0.85)
+        end
+        if not pcall(row.name.SetTextColor, row.name, c.r, c.g, c.b) then
+            row.name:SetTextColor(0.85, 0.85, 0.85)
+        end
+        if not pcall(row.key.SetTextColor, row.key, c.r, c.g, c.b) then
+            row.key:SetTextColor(0.85, 0.85, 0.85)
+        end
+        if not pcall(row.health.SetStatusBarColor, row.health, c.r, c.g, c.b) then
+            row.health:SetStatusBarColor(0.55, 0.60, 0.62)
+        end
+    else
+        row.armorEdge:SetColorTexture(0.55, 0.60, 0.62, 0.85)
+        row.name:SetTextColor(0.85, 0.85, 0.85)
+        row.key:SetTextColor(0.85, 0.85, 0.85)
+    end
+    row.health:SetMinMaxValues(0, 1)
+    row.health:SetValue(ghost.healthFrac or 1)
+    row:Show()
+end
+
+local function updateRow(row, unit, label, plateToken, range, contactInfo)
+    row.isGhost = nil
+    row:SetAlpha(1)
+    row.shownUnit = unit
+    local name = contactInfo.name or UnitName(unit)
+    if exists(name) then
+        row.name:SetText(name)
+    else
+        row.name:SetText("Enemy")
+    end
+    row.range:SetText(range)
+    local current = publicTrue(UnitIsUnit(unit, "target"))
+    local contrast = (current or range ~= "Range unknown") and 0.95 or 0.65
+    row.range:SetTextColor(contrast, contrast, contrast)
+
+    local className, classFile
+    local player = addon.IsKnownPlayer(unit)
+    className, classFile = UnitClass(unit)
+    local rank
+    if not player then rank = UnitClassification(unit) end
+    updateIdentity(row, unit, player, className, rank)
+    local maxHealth = UnitHealthMax(unit)
+    local health = UnitHealth(unit)
+    if exists(maxHealth) and exists(health) then
+        if issecretvalue(maxHealth) or maxHealth > 0 then
+            row.health:SetMinMaxValues(0, maxHealth)
+            row.health:SetValue(health)
+        else
+            row.health:SetMinMaxValues(0, 1)
+            row.health:SetValue(0)
+        end
+    else
+        row.health:SetMinMaxValues(0, 1)
+        row.health:SetValue(0)
+    end
+
+    row.enemyHealer = player and addon.IsEnemyHealer and addon.IsEnemyHealer(unit) or false
+    updatePower(row, unit)
+    updateCast(row, unit, contactInfo.key, true)
+    updateTrend(row, plateToken and tracked[plateToken], GetTime())
+    row.pinned = contactInfo.pinned
+    row.targetingYou = contactInfo.targetingYou
+    row.targetingPet = contactInfo.targetingPet
+    row.youRaw = contactInfo.youRaw
+    row.youRawSet = contactInfo.youRawSet
+    row.looseMob = contactInfo.looseMob
+    row.priorityTotem = contactInfo.priorityTotem
+    row.current:SetShown(current)
+    local contact = tracked[plateToken]
+    local selected = current or row.pinned
+    -- A button's number is its fixed slot, so a row and its world badge keep
+    -- their number while the mob stays. Plain rows (no button) show "+".
+    local tag
+    if contact then
+        tag = contact.label
+    elseif row.actionButton then
+        tag = ("%02d"):format(row.position)
+    elseif plateToken then
+        tag = "+"
+    else
+        tag = unit == "focus" and "F" or (unit == "target" and "T" or "·")
+    end
+    addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current)
+    row.roleLabel = label
+    local pName = player and plainName(unit)
+    row.isNemesis = pName and addon.IsNemesis and addon.IsNemesis(pName) or false
+    local killed = pName and addon.GrudgeCount(settings, pName)
+    local grudgeTag = row.isNemesis and "|cffff3060NEMESIS|r" or (killed and ("|cffffa040Death history: %d|r"):format(killed) or nil)
+    row.healerOom = row.enemyHealer and row.manaLow == true
+    row.allyNames = addon.TeamNames(contact)
+    local tfLabel = addon.TeamFocusLabel(contact)
+    if tfLabel and grudgeTag then
+        row.roleLabel = tfLabel .. " · " .. grudgeTag
+    else
+        row.roleLabel = tfLabel or grudgeTag or row.roleLabel
+    end
+    updateDirection(row)
+    row:Show()
+end
+
+local function updateOffList(c)
+    if not c then
+        offList:Hide()
+        return
+    end
+    local name = c.name or UnitName(c.unit)
+    if exists(name) then offList.name:SetText(name) else offList.name:SetText("Your target") end
+    offList.range:SetText(c.range or "")
+    local maxHealth, health = UnitHealthMax(c.unit), UnitHealth(c.unit)
+    if exists(maxHealth) and exists(health) and (issecretvalue(maxHealth) or maxHealth > 0) then
+        offList.health:SetMinMaxValues(0, maxHealth)
+        offList.health:SetValue(health)
+    else
+        offList.health:SetMinMaxValues(0, 1)
+        offList.health:SetValue(0)
+    end
+    offList.enemyHealer = addon.IsKnownPlayer(c.unit) and addon.IsEnemyHealer and addon.IsEnemyHealer(c.unit) or false
+    updateCast(offList, c.unit, c.key or "offlist:target", c.plate == nil and c.key ~= nil)
+    offList:Show()
+end
+
+local function updateFocusStrip()
+    if not addon.Get("focusStrip") or not isEnemy("focus") then
+        focusStrip:Hide()
+        return
+    end
+    local okSame, same = pcall(UnitIsUnit, "focus", "target")
+    if okSame and not issecretvalue(same) and same == true then
+        focusStrip:Hide()
+        return
+    end
+    local name = plainName("focus") or UnitName("focus")
+    if exists(name) then
+        if issecretvalue(name) then
+            focusStrip.name:SetText(name)
+        else
+            focusStrip.name:SetText("FOCUS · " .. name)
+        end
+    else
+        focusStrip.name:SetText("FOCUS")
+    end
+    focusStrip.range:SetText(addon.UnitRangeLabel("focus"))
+    local maxHealth, health = UnitHealthMax("focus"), UnitHealth("focus")
+    if exists(maxHealth) and exists(health) and (issecretvalue(maxHealth) or maxHealth > 0) then
+        focusStrip.health:SetMinMaxValues(0, maxHealth)
+        focusStrip.health:SetValue(health)
+    else
+        focusStrip.health:SetMinMaxValues(0, 1)
+        focusStrip.health:SetValue(0)
+    end
+    focusStrip.enemyHealer = addon.IsKnownPlayer("focus") and addon.IsEnemyHealer and addon.IsEnemyHealer("focus") or false
+    updateCast(focusStrip, "focus", "focusStrip", false)
+    focusStrip:Show()
+end
+
+local function assignTag(contact)
+    for _ = 1, maxTags do
+        local tag = nextTag
+        nextTag = nextTag % maxTags + 1
+        if not usedTags[tag] then
+            usedTags[tag] = true
+            contact.id, contact.label = tag, ("%02d"):format(tag)
+            return
+        end
+    end
+end
+
+local function addNameplate(unit)
+    if issecretvalue(unit) or type(unit) ~= "string" or not unit:match("^nameplate%d+$") or tracked[unit] then
+        return
+    end
+    local contact = {token = unit, targetToken = unit .. "target", label = "+"}
+    assignTag(contact)
+    tracked[unit] = contact
+    nearby[#nearby + 1] = unit
+end
+
+local function removeNameplate(unit, silent)
+    if issecretvalue(unit) or not unit then return end
+    -- The plate frame may be reused for another unit at once: drop its arrow.
+    addon.UnmarkPlate(unit)
+    if not tracked[unit] then
+        return
+    end
+    -- A living enemy player close by whose plate dropped has likely stealthed.
+    local rec = tracked[unit]
+    local livingPlayer = settings and rec.player and rec.name and not rec.dead and not publicTrue(UnitIsDeadOrGhost(unit))
+    local vanished = false
+    if not silent and livingPlayer and rec.upper and rec.upper <= addon.Get("vanishRange") then
+        vanished = true
+        addon.AlarmVanished(settings, rec.name, rec.upper, rec.onYouAt ~= nil and GetTime() - rec.onYouAt <= 5)
+    end
+    local heldTag = false
+    local holdSec = tonumber(addon.Get("playerHold")) or 0
+    if not silent and livingPlayer and holdSec > 0 then
+        local lastRow
+        for _, r in ipairs(rows) do
+            if r:IsShown() and r.plateToken == unit then
+                lastRow = r
+                break
+            end
+        end
+        if lastRow then
+            local prev = heldPlayers[rec.name]
+            if prev and prev.id and prev.id ~= rec.id then usedTags[prev.id] = nil end
+            local hFrac = 1
+            local okMin, _, hMax = pcall(lastRow.health.GetMinMaxValues, lastRow.health)
+            local okVal, hVal = pcall(lastRow.health.GetValue, lastRow.health)
+            if okMin and okVal and not issecretvalue(hMax) and not issecretvalue(hVal)
+                and type(hMax) == "number" and type(hVal) == "number" and hMax > 0 then
+                hFrac = math.max(0, math.min(1, hVal / hMax))
+            end
+            heldPlayers[rec.name] = {
+                name = rec.name,
+                id = rec.id,
+                label = rec.label,
+                position = lastRow.position,
+                color = lastRow.color,
+                identity = (function()
+                    local okId, txt = pcall(lastRow.identity.GetText, lastRow.identity)
+                    if okId and not issecretvalue(txt) and type(txt) == "string" and txt ~= "" then return txt end
+                    return "Enemy player"
+                end)(),
+                healthFrac = hFrac,
+                vanished = vanished,
+                expiresAt = GetTime() + holdSec,
+                key = "ghost:" .. rec.name,
+                enemyHealer = lastRow.enemyHealer,
+            }
+            heldTag = rec.id ~= nil
+        end
+    end
+    if rec.id and not heldTag then usedTags[rec.id] = nil end
+    lastCastCallAt[rec] = nil
+    tracked[unit] = nil
+    if lockedPlate == unit then lockedPlate, lockedPosition = nil, nil end
+    for index, token in ipairs(nearby) do
+        if token == unit then
+            table.remove(nearby, index)
+            break
+        end
+    end
+    -- A contact kept after the two-digit pool filled gets the next free tag.
+    if rec.id and #nearby >= maxTags then
+        for _, token in ipairs(nearby) do
+            if not tracked[token].id then
+                assignTag(tracked[token])
+                break
+            end
+        end
+    end
+end
+
+-- Events remain the fast path. Reloads and zone transitions can leave existing
+-- plate tokens without an add event or an accessible nameplate frame.
+local plateTokens = {}
+for i = 1, 40 do plateTokens[i] = "nameplate" .. i end
+local function reconcileNameplates()
+    for _, unit in ipairs(plateTokens) do
+        local present = UnitExists(unit)
+        if not issecretvalue(present) then
+            if present then
+                if not tracked[unit] then addNameplate(unit) end
+            elseif tracked[unit] then
+                removeNameplate(unit, true)
+            end
+        end
+    end
+end
+
+local function seedNameplates()
+    reconcileNameplates()
+    for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
+        local unit = not plate:IsForbidden() and plate.GetUnit and plate:GetUnit()
+        if issecretvalue(unit) or unit then
+            addNameplate(unit)
+        elseif not plate:IsForbidden() then
+            addNameplate(plate.unitToken)
+        end
+    end
+end
+
+local prioritySummons = {
+    ["psyfiend"] = true,
+    ["war banner"] = true,
+    ["demonic tyrant"] = true,
+    ["summon gargoyle"] = true,
+    ["darkglare"] = true,
+    ["observer"] = true,
+    ["fel obelisk"] = true,
+    ["grounding totem"] = true,
+    ["tremor totem"] = true,
+    ["healing tide totem"] = true,
+    ["spirit link totem"] = true,
+    ["counterstrike totem"] = true,
+    ["static field totem"] = true,
+    ["earthen wall totem"] = true,
+}
+
+local function classifyUnit(unit)
+    if addon.IsKnownPlayer(unit) then
+        return true, false, false, 1
+    end
+    local okType, ctype = pcall(UnitCreatureType, unit)
+    if okType and not issecretvalue(ctype) and ctype == "Totem" then
+        return false, true, false, 2
+    end
+    local name = plainName(unit)
+    if name and prioritySummons[name:lower()] then
+        return false, true, false, 2
+    end
+    local okCtrl, ctrl = pcall(UnitPlayerControlled, unit)
+    local isPet = okCtrl and not issecretvalue(ctrl) and ctrl == true
+    if not isPet and type(UnitIsOtherPlayersPet) == "function" then
+        local okOther, other = pcall(UnitIsOtherPlayersPet, unit)
+        if okOther and not issecretvalue(other) and other == true then isPet = true end
+    end
+    if isPet then
+        return false, false, true, 4
+    end
+    return false, false, false, 3
+end
+
+local function isPriorityTotem(unit)
+    local _, totem = classifyUnit(unit)
+    return totem
+end
+
+local function addContact(roster, unit, role, plateToken)
+    local who = plateToken or unit
+    local range, lower, upper = addon.UnitRangeLabel(who)
+    local contact = tracked[plateToken]
+    if contact then noteRange(contact, lower, upper, GetTime()) end
+    local isPlayer, priorityTotem, isMinorPet, tier = classifyUnit(who)
+    roster[#roster+1] = {
+        unit = unit, role = role, plate = plateToken, range = range,
+        band = upper and 1 or (lower and 2 or 3),
+        distance = upper or lower or 0, lower = lower or 0, upper = upper,
+        id = contact and (contact.id or maxTags + 1) or (unit == "target" and -2 or -1),
+        pinned = plateToken ~= nil and lockedPlate == plateToken,
+        targetToken = contact and contact.targetToken or (unit .. "target"),
+        key = contact or unit,
+        isPlayer = isPlayer, priorityTotem = priorityTotem, isMinorPet = isMinorPet, tier = tier,
+    }
+end
+
+local function protected(c) return c.pinned or c.priority or c.role == "Target" end
+
+local function placePinned(roster)
+    if not lockedPosition then return end
+    for index, contact in ipairs(roster) do
+        if contact.pinned then
+            local position = math.min(lockedPosition, maxRows, #roster)
+            if position == index then return end
+            table.remove(roster, index)
+            if index > maxRows then
+                local victim
+                for slot = maxRows, 1, -1 do
+                    local other = roster[slot]
+                    if not victim and other.role ~= "Target" then victim = slot end
+                    if not protected(other) then
+                        victim = slot
+                        break
+                    end
+                end
+                table.insert(roster, maxRows, table.remove(roster, victim))
+            end
+            table.insert(roster, position, contact)
+            return
+        end
+    end
+end
+
+-- A full list sorted by range alone lets a crowd of near mobs hide an enemy
+-- player or an attacker. Each one beyond the last row takes the place of the
+-- farthest contact that is neither (nor your target).
+local function keepPriority(roster)
+    if #roster <= maxRows then return end
+    local promoted = {}
+    for i = maxRows + 1, #roster do
+        if (roster[i].priorityScore or 0) > 0 then
+            roster[i]._kpIdx = i
+            promoted[#promoted + 1] = roster[i]
+        end
+    end
+    if #promoted == 0 then return end
+    table.sort(promoted, function(a, b)
+        local sa, sb = a.priorityScore or 0, b.priorityScore or 0
+        if sa ~= sb then return sa > sb end
+        return (a._kpIdx or 0) < (b._kpIdx or 0)
+    end)
+    local bumped = {}
+    for _, cand in ipairs(promoted) do
+        local cScore = cand.priorityScore or 0
+        for i = maxRows, 1, -1 do
+            local cur = roster[i]
+            if not bumped[cur] and cur.role ~= "Target" and not cur.pinned and (cur.priorityScore or 0) < cScore then
+                bumped[#bumped + 1], bumped[cur] = cur, true
+                break
+            end
+        end
+    end
+    local kept, moved, out = {}, {}, {}
+    for i = 1, maxRows do
+        if not bumped[roster[i]] then kept[#kept + 1] = roster[i] end
+    end
+    for i, c in ipairs(promoted) do
+        if i <= #bumped then moved[c] = true; kept[#kept + 1] = c end
+    end
+    for i = #bumped, 1, -1 do out[#out + 1] = bumped[i] end
+    for i = maxRows + 1, #roster do
+        if not moved[roster[i]] then out[#out + 1] = roster[i] end
+    end
+    for i = 1, #roster do roster[i] = kept[i] or out[i - #kept] end
+    if #bumped > 0 then addon.ProbeOnce("crowded list", "kept enemy players or attackers in view") end
+end
+
+local function nearer(a, b)
+    if (a.tier or 3) ~= (b.tier or 3) then return (a.tier or 3) < (b.tier or 3) end
+    if a.band ~= b.band then return a.band < b.band end
+    if a.distance ~= b.distance then return a.distance < b.distance end
+    if a.lower ~= b.lower then return a.lower < b.lower end
+    if a.id ~= b.id then return a.id < b.id end
+    return a.unit < b.unit
+end
+
+-- Prefer direct references, then the original plate, then a name match.
+local combatMatches = {
+    function(button, contact)
+        return button.combatRef and publicTrue(UnitIsUnit(button.combatRef, contact.plate or contact.unit))
+    end,
+    function(button, contact)
+        return not button.combatRef and button.combatContact == contact.key
+            and (not button.combatName or button.combatName == contact.name)
+    end,
+    function(button, contact)
+        return button.combatName and button.combatName == contact.name
+    end,
+}
+
+local function combatRows(roster, prepared, clickableSlots)
+    local displayed, assigned, bindings, byKey = {}, {}, {}, {}
+    local function place(position, contact)
+        displayed[position], assigned[contact] = contact, true
+    end
+    for _, contact in ipairs(roster) do byKey[contact.key] = contact end
+    -- Pass 1: match prepared clickable buttons first so returning players reclaim their click slots.
+    for _, matches in ipairs(combatMatches) do
+        for position = 1, maxRows do
+            local button = prepared[position]
+            if button and not bindings[position] and not displayed[position] then
+                for _, candidate in ipairs(roster) do
+                    if not assigned[candidate] and matches(button, candidate) then
+                        place(position, candidate)
+                        bindings[position] = button
+                        break
+                    end
+                end
+            end
+        end
+    end
+    -- Pass 2: keep already-displayed unbound rows in their existing positions.
+    for position, row in ipairs(rows) do
+        if not displayed[position] then
+            local contact = byKey[row.contactKey]
+            if contact and not assigned[contact] then place(position, contact) end
+        end
+    end
+
+    -- Keep unused prepared buttons available while open slots remain.
+    local open, reserved = {}, {}
+    for position = 1, maxRows do
+        if not displayed[position] then
+            local slots = clickableSlots[position] and reserved or open
+            slots[#slots + 1] = position
+        end
+    end
+    for _, position in ipairs(reserved) do open[#open + 1] = position end
+    -- Your own target takes the first open row.
+    for _, contact in ipairs(roster) do
+        if contact.role == "Target" then
+            if not assigned[contact] and open[1] then place(table.remove(open, 1), contact) end
+            break
+        end
+    end
+    local nextSlot = 1
+    for _, contact in ipairs(roster) do
+        if not assigned[contact] then
+            local position = open[nextSlot]
+            if not position then break end
+            place(position, contact)
+            nextSlot = nextSlot + 1
+        end
+    end
+    -- Every row held: an enemy player or an attacker still gets one, taking
+    -- the lowest row whose contact is neither (nor your target). That row
+    -- tracks only, and it keeps blocking the frozen button underneath.
+    for _, contact in ipairs(roster) do
+        local cScore = contact.priorityScore or 0
+        if cScore > 0 and not assigned[contact] then
+            for position = maxRows, 1, -1 do
+                local held = displayed[position]
+                -- Only displace unbound lower-tier rows or non-player mobs (never steal active clickable player buttons).
+                if held and held.role ~= "Target" and not held.pinned
+                    and (held.priorityScore or 0) < cScore
+                    and (bindings[position] == nil or not held.isPlayer) then
+                    assigned[held] = nil
+                    place(position, contact)
+                    bindings[position] = nil
+                    addon.ProbeOnce("crowded list", "kept enemy players or attackers in view")
+                    break
+                end
+            end
+        end
+    end
+    return displayed, bindings
+end
+
+local function clearRow(row)
+    addon.ClearLink(row)
+    clearPower(row)
+    updateTrend(row, nil)
+    row.cast:Hide()
+    row.castYou:SetAlpha(1)
+    row.castYou:Hide()
+    if row.kick then row.kick:Hide() end
+    row.kickReady, row.kickNotIntSecret, row.kickNotIntRaw = false, false, nil
+    row.castYouOn, row.castYouSecret, row.castYouRaw = false, false, nil
+    row.looseMob, row.priorityTotem, row.targetingPet, row.youRaw, row.youRawSet, row.onYouHidden = nil, nil, nil, nil, false, nil
+    row.enemyHealer, row.healerOom, row.manaLow, row.isNemesis = nil, nil, nil, nil
+    setOnYou(row, false, nil, false)
+    -- false, not nil: the next contact painted here always resets click handling.
+    row.isGhost = nil
+    row:SetAlpha(1)
+    row.contactKey, row.actionButton = nil, false
+    row:Hide()
+end
+
+local prevLooseCount = 0
+local function isTankMode()
+    local mode = addon.Get("tankLoose")
+    if mode == "on" then return true end
+    if mode == "off" then return false end
+    local ok, role = pcall(UnitGroupRolesAssigned, "player")
+    return ok and not issecretvalue(role) and role == "TANK"
+end
+
+refresh = function()
+    refreshPending = false
+    local roster = {}
+    local inPvp = addon.InPvpInstance()
+    local function listedUnit(unit)
+        if not settings.playersOnly then return true end
+        return addon.IsKnownPlayer(unit) or (inPvp and isPriorityTotem(unit))
+    end
+    local target = isEnemy("target") and listedUnit("target")
+    local focus = isEnemy("focus") and listedUnit("focus")
+    local targetGuid = target and identity("target") or nil
+    local focusGuid = focus and identity("focus") or nil
+    local targetPlate, focusPlate
+    -- Match by readable GUID first so secret UnitIsUnit never hides Target/Focus.
+    local targetUnsure, focusUnsure = false, false
+    for _, unit in ipairs(nearby) do
+        local uGuid = (targetGuid or focusGuid) and identity(unit) or nil
+        if target and not targetPlate then
+            if targetGuid and uGuid and targetGuid == uGuid then
+                targetPlate = unit
+            else
+                local okSame, same = pcall(UnitIsUnit, unit, "target")
+                if not okSame or issecretvalue(same) then targetUnsure = true elseif same then targetPlate = unit end
+            end
+        end
+        if focus and not focusPlate then
+            if focusGuid and uGuid and focusGuid == uGuid then
+                focusPlate = unit
+            else
+                local okSame, same = pcall(UnitIsUnit, unit, "focus")
+                if not okSame or issecretvalue(same) then focusUnsure = true elseif same then focusPlate = unit end
+            end
+        end
+        if (not target or targetPlate) and (not focus or focusPlate) then break end
+    end
+    if target and (targetPlate or not targetUnsure) then
+        addContact(roster, "target", "Target", targetPlate)
+    end
+    local focusRow = focus and (focusPlate or not focusUnsure)
+    if focusRow and target then
+        if targetGuid and focusGuid then
+            if targetGuid == focusGuid then focusRow = false end
+        elseif not focusPlate then
+            local okSame, same = pcall(UnitIsUnit, "focus", "target")
+            if not okSame or issecretvalue(same) or same then focusRow = false end
+        elseif targetPlate and focusPlate == targetPlate then
+            focusRow = false
+        end
+    end
+    if focusRow then
+        addContact(roster, "focus", "Focus", focusPlate)
+    else
+        focusPlate = nil
+    end
+    for _, unit in ipairs(nearby) do
+        if unit ~= targetPlate and unit ~= focusPlate and isEnemy(unit) and listedUnit(unit) then
+            addContact(roster, unit, nil, unit)
+        end
+    end
+    local function addReference(unit)
+        if unit == "focus" or not isEnemy(unit) or not listedUnit(unit) then return end
+        local refGuid = identity(unit)
+        local unsureDup = false
+        for _, c in ipairs(roster) do
+            if refGuid and identity(c.unit) == refGuid then return end
+            local okSame, same = pcall(UnitIsUnit, c.unit, unit)
+            if okSame and not issecretvalue(same) and same then return end
+            if not okSame or issecretvalue(same) then unsureDup = true end
+        end
+        -- Avoid phantom duplicate rows for arena1..5 when both GUID and UnitIsUnit are secret.
+        if unsureDup and not refGuid and #roster > 0 and type(unit) == "string" and unit:match("^arena%d+$") then
+            return
+        end
+        addContact(roster, unit, nil, nil)
+    end
+    -- Group members' targets are not listed: in a battleground they can be
+    -- anywhere on the map. They only help bind a contact that has a row.
+    for unit in addon.EachReference() do addReference(unit) end
+    table.sort(roster, nearer)
+    -- Alerts: enemy players in view, and what the vanish check needs to know
+    -- about each plate when it drops.
+    local players, minorPets, onYou, looseCount, now = {}, {}, 0, 0, GetTime()
+    pruneHeldPlayers(now)
+    local tankMode = isTankMode()
+    for _, c in ipairs(roster) do
+        local who = c.plate or c.unit
+        local isPlayer = c.isPlayer
+        if inPvp and isPlayer and addon.ObserveUnitPower then addon.ObserveUnitPower(who) end
+        local okSame, same = pcall(UnitIsUnit, c.targetToken, "player")
+        if inPvp and InCombatLockdown() and c.plate then
+            addon.ProbeOnce("bg unitIsUnit target-you", (not okSame) and "refused" or (issecretvalue(same) and "secret" or tostring(same)))
+            local okT, sameT = pcall(UnitIsUnit, c.plate, "target")
+            addon.ProbeOnce("bg unitIsUnit plate-target", (not okT) and "refused" or (issecretvalue(sameT) and "secret" or tostring(sameT)))
+        end
+        local youKnown = okSame and not issecretvalue(same)
+        local targetingYou = youKnown and same == true
+        c.youKnown = youKnown
+        if okSame and issecretvalue(same) then
+            c.youRaw, c.youRawSet = same, true
+        else
+            c.youRaw, c.youRawSet = nil, false
+        end
+        c.targetingYou = targetingYou
+        -- Open-world PET aggro cue (Priority #3)
+        local okPet, petSame = false, false
+        if not inPvp and not isPlayer and not c.isMinorPet then
+            okPet, petSame = pcall(UnitIsUnit, c.targetToken, "pet")
+        end
+        c.targetingPet = okPet and publicTrue(petSame) or false
+        local loose = false
+        if tankMode and not isPlayer and not c.isMinorPet and not c.priorityTotem and youKnown and not targetingYou then
+            local okHas, hasTgt = pcall(UnitExists, c.targetToken)
+            if okHas and not issecretvalue(hasTgt) and hasTgt == true then
+                loose = true
+                looseCount = looseCount + 1
+            end
+        end
+        c.looseMob = loose
+        -- Priority #4: tiered numeric priority before keepPriority.
+        local castDur = UnitCastingDuration(who)
+        local cLabel, cSpellId
+        if exists(castDur) then
+            local c1, _, _, _, _, _, _, _, c9 = UnitCastingInfo(who)
+            cLabel, cSpellId = c1, c9
+        else
+            castDur = UnitChannelDuration(who)
+            if exists(castDur) then
+                local c1, _, _, _, _, _, _, c8 = UnitChannelInfo(who)
+                cLabel, cSpellId = c1, c8
+            end
+        end
+        local cKind = exists(castDur) and addon.ClassifyCast and addon.ClassifyCast(cSpellId, cLabel, false) or nil
+        if isPlayer and cKind == "heal" and addon.ObserveHealCast then
+            addon.ObserveHealCast(who)
+        end
+        local isHealer = isPlayer and addon.IsEnemyHealer and addon.IsEnemyHealer(who) or false
+        c.isHealer = isHealer
+        local castingHigh = (cKind == "cc" or cKind == "heal" or cKind == "lethal")
+        local pScore = 0
+        if c.role == "Target" or c.pinned then pScore = 100
+        elseif isPlayer and castingHigh then pScore = 80
+        elseif isHealer then pScore = 70
+        elseif isPlayer then pScore = 50
+        elseif c.priorityTotem then pScore = 45
+        elseif targetingYou and not c.isMinorPet then pScore = 30
+        end
+        c.priorityScore = pScore
+        c.priority = pScore > 0
+        if c.isMinorPet then
+            local petName = plainName(who)
+            if petName then minorPets[#minorPets + 1] = petName end
+        end
+        if isPlayer then
+            local name = plainName(who)
+            if targetingYou then onYou = onYou + 1 end
+            if name then
+                players[#players+1] = { name = name, unit = who,
+                    behind = c.plate and behindCamera(c.plate) or false, onYou = targetingYou }
+                local rec = c.plate and tracked[c.plate]
+                if rec then
+                    local held = heldPlayers[name]
+                    if held then
+                        -- Reclaim their reserved #NN tag and preferred slot when they return.
+                        if held.id and held.id ~= rec.id then
+                            if rec.id then usedTags[rec.id] = nil end
+                            rec.id, rec.label = held.id, held.label
+                            usedTags[held.id] = true
+                        end
+                        c.returnPosition = held.position
+                        if rows[held.position] and rows[held.position].contactKey == held.key then
+                            rows[held.position].contactKey = rec
+                        end
+                        heldPlayers[name] = nil
+                    end
+                    rec.name, rec.player, rec.upper = name, true, c.upper
+                    if targetingYou then rec.onYouAt = now end
+                end
+            end
+        end
+    end
+    for _, token in ipairs(nearby) do
+        if tracked[token] and publicTrue(UnitIsDeadOrGhost(token)) then tracked[token].dead = true end
+    end
+    addon.AlarmArrivals(settings, players)
+    if addon.UpdateBehindGlyph then addon.UpdateBehindGlyph(inPvp, players) end
+    addon.TrackWaves(players)
+    if not inPvp and #players == 0 and #minorPets > 0 and settings.alarm ~= false then
+        addon.NotePetProxy = addon.NotePetProxy or {}
+        for _, petName in ipairs(minorPets) do
+            local prevAt = addon.NotePetProxy[petName]
+            if not prevAt or now - prevAt >= 30 then
+                addon.NotePetProxy[petName] = now
+                addon.ShowCaption("Enemy pet nearby (" .. petName .. ")", "caution")
+                addon.VoiceEvent("Enemy pet nearby", 2.9, nil)
+                break
+            end
+        end
+    end
+    local counts = countContacts(roster)
+    local combat = InCombatLockdown()
+    local holdSec = tonumber(addon.Get("playerHold")) or 0
+    local oocDisplayed
+    if not combat then
+        groupContacts(roster)
+        -- Your own target never falls off a full list.
+        for i = maxRows + 1, #roster do
+            if roster[i].role == "Target" then
+                table.insert(roster, maxRows, table.remove(roster, i))
+                break
+            end
+        end
+        keepPriority(roster)
+        placePinned(roster)
+
+        -- Build out-of-combat slotted layout honoring playerHold:
+        -- 1) Hold live rows in their current positions between holdSec re-sorts.
+        -- 2) Reserve departed players' exact slots for holdSec (without evicting live enemies when full).
+        local slotted, assigned = {}, {}
+        local liveCap = math.min(#roster, maxRows)
+        local ghostBudget = math.max(0, maxRows - liveCap)
+        local ghosts = {}
+        if holdSec > 0 and next(heldPlayers) then
+            for _, g in pairs(heldPlayers) do ghosts[#ghosts + 1] = g end
+            table.sort(ghosts, function(a, b) return a.position < b.position end)
+        end
+
+        local holdingLive = holdSec > 0 and (now - lastResortAt < holdSec)
+        if not holdingLive then
+            lastResortAt = now
+        end
+
+        -- Reserve exact slots for departed players first (within ghostBudget).
+        local placedGhosts = {}
+        for _, g in ipairs(ghosts) do
+            if #placedGhosts >= ghostBudget then break end
+            local slot = g.position
+            if slot and slot >= 1 and slot <= maxRows and not slotted[slot] then
+                slotted[slot] = g
+                placedGhosts[#placedGhosts + 1] = g
+            end
+        end
+
+        -- Snap returning players back into their held slot first if still open.
+        for i = 1, liveCap do
+            local c = roster[i]
+            local want = c.returnPosition
+            if want and not assigned[c] and want >= 1 and want <= maxRows and not slotted[want] then
+                slotted[want], assigned[c] = c, true
+            end
+        end
+
+        -- Keep currently displayed live enemies (within top maxRows) in their exact slots during the hold window.
+        if holdingLive then
+            local byKey, byName = {}, {}
+            for i = 1, liveCap do
+                local c = roster[i]
+                byKey[c.key] = c
+                if c.isPlayer and c.name and not byName[c.name] then byName[c.name] = c end
+            end
+            for pos, r in ipairs(rows) do
+                if not slotted[pos] then
+                    local c = byKey[r.contactKey]
+                    if not c and r.isGhost and r.name then
+                        local okN, rn = pcall(r.name.GetText, r.name)
+                        if okN and not issecretvalue(rn) and byName[rn] then c = byName[rn] end
+                    end
+                    if c and not assigned[c] then
+                        slotted[pos], assigned[c] = c, true
+                    end
+                end
+            end
+        end
+
+        -- Place remaining live contacts into the remaining open slots.
+        local nextLive = 1
+        for pos = 1, maxRows do
+            if not slotted[pos] then
+                while nextLive <= #roster and assigned[roster[nextLive]] do nextLive = nextLive + 1 end
+                if nextLive <= #roster then
+                    slotted[pos], assigned[roster[nextLive]] = roster[nextLive], true
+                    nextLive = nextLive + 1
+                end
+            end
+        end
+
+        -- Place any remaining ghosts whose original slot was taken into open tail slots.
+        local ghostSet = {}
+        for _, g in ipairs(placedGhosts) do ghostSet[g] = true end
+        for _, g in ipairs(ghosts) do
+            if #placedGhosts >= ghostBudget then break end
+            if not ghostSet[g] then
+                for pos = 1, maxRows do
+                    if not slotted[pos] then
+                        slotted[pos] = g
+                        placedGhosts[#placedGhosts + 1] = g
+                        break
+                    end
+                end
+            end
+        end
+
+        oocDisplayed = slotted
+    end
+    syncIndividualButtons(oocDisplayed or roster, counts)
+    addon.SyncActions()
+    local prepared, clickableSlots = {}, {}
+    for _, button in ipairs(addon.GetTargets() or {}) do
+        button.smartContact = nil
+        local position = button.slot
+        if position and button:IsShown() then
+            if button.individual then prepared[position] = button end
+            if button.acceptsClicks then clickableSlots[position] = true end
+        end
+    end
+    local displayed, bindings = roster, prepared
+    if combat then
+        displayed, bindings = combatRows(roster, prepared, clickableSlots)
+        -- Fill open slots with held departed enemy players (never evicting live enemies).
+        if holdSec > 0 and next(heldPlayers) then
+            local ghosts = {}
+            for _, g in pairs(heldPlayers) do ghosts[#ghosts + 1] = g end
+            table.sort(ghosts, function(a, b) return a.position < b.position end)
+            for _, g in ipairs(ghosts) do
+                local slot = g.position
+                if not (slot and slot >= 1 and slot <= maxRows and not displayed[slot]) then
+                    slot = nil
+                    for pos = 1, maxRows do
+                        if not displayed[pos] then slot = pos; break end
+                    end
+                end
+                if slot then
+                    displayed[slot] = g
+                    if prepared[slot] and prepared[slot].combatName == g.name then
+                        bindings[slot] = prepared[slot]
+                    end
+                end
+            end
+        end
+    else
+        displayed = oocDisplayed
+    end
+    -- The voice and team calls see every enemy in view, with a row or not.
+    addon.SampleTeamFocus(roster, plainName)
+    layoutGroups(displayed)
+    local plateRow = {}
+    visibleRows = 0
+    for position, row in ipairs(rows) do
+        local c, button = displayed[position], bindings[position]
+        row.emptyGuard:SetShown(c == nil and clickableSlots[position] == true)
+        if c and c.expiresAt then
+            if row.actionButton ~= button then
+                row.actionButton = button
+                row:SetMouseClickEnabled(button == nil)
+            end
+            updateGhostRow(row, c, now)
+            visibleRows = visibleRows + 1
+        elseif c then
+            if button then button.smartContact = c end
+            local shared = button and button.combatName and c.duplicateName or false
+            if row.actionButton ~= button then
+                row.actionButton = button
+                row:SetMouseClickEnabled(button == nil)
+            end
+            updateRow(row, c.unit, button and button.pack and (combat and "Pack · name only" or button.bindingCue) or shared and "Shared name · any copy" or button and button.bindingCue or c.role or "Track only", c.plate, c.range, c)
+            row.contactKey = c.key
+            if c.plate then plateRow[c.plate] = row end
+            visibleRows = visibleRows + 1
+        elseif row:IsShown() then
+            clearRow(row)
+        end
+    end
+    -- Each live plate shows its row's number and compact cues above it in the world.
+    for plate, row in pairs(plateRow) do
+        local contact = tracked[plate]
+        local team = addon.IsTeamFocus(contact) and addon.TeamFocusLabel(contact)
+        local marker = contact.id and ("#" .. contact.label) or contact.label
+        local cueParts = {}
+        -- Suppress static YOU/KICK when secret-safe badges handle them directly.
+        if row.targetingYou and not row.youRawSet then cueParts[#cueParts + 1] = "|cffff3830YOU|r" end
+        if row.targetingPet then cueParts[#cueParts + 1] = "|cff88ddffPET|r" end
+        local hSlot = contact and contact.name and addon.BoundHealerSlot(contact.name)
+        if hSlot then
+            cueParts[#cueParts + 1] = ("|cff66e0ffH%d|r"):format(hSlot)
+        elseif row.enemyHealer then
+            cueParts[#cueParts + 1] = "|cff7fd8ffHEAL|r"
+        end
+        if row.healerOom then cueParts[#cueParts + 1] = "|cff55aaffOOM|r" end
+        if row.isNemesis then cueParts[#cueParts + 1] = "|cffff3060NEM|r" end
+        if row.priorityTotem then cueParts[#cueParts + 1] = "|cffff60ffTOTEM|r" end
+        if row.looseMob then cueParts[#cueParts + 1] = "|cffff7040LOOSE|r" end
+        local cue = #cueParts > 0 and table.concat(cueParts, " ") or nil
+        local badges = {
+            youRawSet = row.youRawSet,
+            youRaw = row.youRaw,
+            kickReady = row.kickReady,
+            kickNotIntSecret = row.kickNotIntSecret,
+            kickNotIntRaw = row.kickNotIntRaw,
+            castYouOn = row.castYouOn,
+            castYouSecret = row.castYouSecret,
+            castYouRaw = row.castYouRaw,
+        }
+        addon.MarkPlate(plate, marker, row.color, plate == targetPlate, row.hovered, team, cue, badges)
+    end
+    addon.UnmarkOthers(plateRow)
+    local mine
+    for _, c in ipairs(roster) do
+        if c.role == "Target" then mine = c; break end
+    end
+    for position = 1, maxRows do
+        if mine and displayed[position] == mine then mine = nil end
+    end
+    if not mine and target and not targetPlate and targetUnsure then
+        mine = { unit = "target", name = plainName("target"), range = addon.UnitRangeLabel("target") }
+    end
+    updateOffList(mine)
+    updateFocusStrip()
+    updateAlertStrip(onYou)
+    stackStrips()
+    local cues = {}
+    -- Outnumbered by two or more: enemy players in view against you plus
+    -- the teammates in range.
+    local allies = addon.NearbyAllies()
+    if allies and #players - (allies + 1) >= 2 then
+        cues[#cues + 1] = ("|cffffa040%dv%d|r"):format(allies + 1, #players)
+    end
+    local wave = addon.CurrentWave()
+    if wave then cues[#cues + 1] = ("|cffffa040+%d incoming|r"):format(wave.count) end
+    local healer = addon.HealerPressure()
+    if healer then cues[#cues + 1] = ("|cff40ffa0%d on healer|r"):format(healer.count) end
+    if looseCount > 0 then cues[#cues + 1] = ("|cffff7040%d loose|r"):format(looseCount) end
+    if looseCount > prevLooseCount and looseCount > 0 then
+        addon.VoiceEvent("Loose add", 3.4, nil)
+    end
+    prevLooseCount = looseCount
+    cues[#cues + 1] = ("%d enemies"):format(#roster)
+    status:SetText(table.concat(cues, " · "))
+end
+
+-- Pick once per press across every row in this pack. All unidentified
+-- copies share one exact-name entry, so none can make the ring stall.
+local function memberAvailable(member, name)
+    local ref = member.ref
+    return ref and isEnemy(ref) and plainName(ref) == name
+        and publicTrue(UnitIsUnit(ref, member.unit))
+        and (type(member.key) ~= "table" or tracked[member.unit] == member.key)
+end
+
+local function nextPackMember(pack)
+    local choices, used = {}, {}
+    local needsName, current, previous = false, nil, nil
+    for _, member in ipairs(pack.members) do
+        if memberAvailable(member, pack.name) then
+            if not used[member.ref] then
+                used[member.ref] = true
+                choices[#choices+1] = member
+                if publicTrue(UnitIsUnit("target", member.unit)) then current = #choices end
+                if packCursor[pack.name] == member.key then previous = #choices end
+            end
+        else
+            needsName = true
+        end
+    end
+    if needsName then
+        choices[#choices+1] = false
+        if packCursor[pack.name] == false then previous = #choices end
+    end
+    if #choices == 0 then return end
+    local member = choices[(previous or current or 0) % #choices + 1]
+    packCursor[pack.name] = member and member.key or false
+    return member
+end
+
+local function applyPackPress(row)
+    local member = row.packPress
+    if not row.pack or row.pressName ~= row.pack.name then
+        row:SetAttribute("macrotext1", "")
+        row.clickAction = "cancelled: pack changed"
+        return
+    end
+    local action = row.binding
+    row.requestedLabel = row.pack.name .. " (any copy)"
+    if member and memberAvailable(member, row.pack.name) then
+        row.requestedLabel = type(member.key) == "table" and ("#" .. member.key.label) or member.unit
+        action = "/target [nocombat,@" .. member.ref .. ",harm,nodead]\n/targetexact [combat] " .. row.pack.name
+    end
+    if row:GetAttribute("macrotext1") ~= action then row:SetAttribute("macrotext1", action) end
+    row.clickAction = action:gsub("\n", " | ")
+end
+
+local function beforeClick(row, button, down)
+    if button == "RightButton" then
+        if down then row.pinPress = row.smartContact and row.smartContact.key or false end
+        return
+    end
+    if button ~= "LeftButton" or not (row.individual or row.isPrevious) then return end
+    if not down then
+        if row.pressName and not InCombatLockdown() then applyPackPress(row) end
+        return
+    end
+    row.pressName, row.packPress = nil, nil
+    row.clickBefore, row.clickGuid = plainName("target"), identity("target")
+    row.clickAction = row:GetAttribute("macrotext1") or ""
+    local c = row.smartContact
+    local plate = c and c.plate
+    row.clickRange = c and c.range
+    row.clickBehind = plate and behindCamera(plate) or false
+    local contact = tracked[plate]
+    row.requestedLabel = c and (contact and ("#" .. contact.label) or c.unit) or row.combatName or row.combatRef
+    if not row.individual or InCombatLockdown() then return end
+    row.held = true
+    if row.pack and c and row.pack.name == c.mobName then
+        row.pressName = row.pack.name
+        row.packPress = nextPackMember(row.pack)
+        applyPackPress(row)
+        return
+    end
+    -- Every row targets by its own binding. A "/targetlasttarget" shortcut for
+    -- the previous target bounced straight back on Forever, so it is gone.
+    local action = row.binding or ""
+    if row:GetAttribute("macrotext1") ~= action then row:SetAttribute("macrotext1", action) end
+end
+
+local function afterClick(row, button, down)
+    if down then return end
+    row.held, row.pressName, row.packPress = nil, nil, nil
+    if button == "RightButton" then
+        local contact = row.smartContact
+        local pressed = row.pinPress
+        row.pinPress = nil
+        if contact and contact.plate and tracked[contact.plate] == contact.key
+            and (pressed == nil or pressed == contact.key) then
+            togglePin(contact.plate, row.slot)
+        end
+    elseif button == "LeftButton" and (row.individual or row.isPrevious) then
+        if row.individual and not InCombatLockdown() and row:GetAttribute("macrotext1") ~= row.binding then
+            row:SetAttribute("macrotext1", row.binding)
+        end
+        local after, guid = plainName("target"), identity("target")
+        local actual = "unconfirmed"
+        for _, plate in ipairs(nearby) do
+            if publicTrue(UnitIsUnit(plate, "target")) then
+                actual = "#" .. tracked[plate].label
+                break
+            end
+        end
+        local result = "identity unknown"
+        if guid and row.clickGuid then result = guid == row.clickGuid and "same mob" or "switched mob" end
+        local log = settings.ladderLog
+        log[#log + 1] = ("%s [%s] range=%s behind=%s before=[%s] atRelease=[%s %s] combat=%s %s action=[%s]"):format(
+            date("%H:%M:%S"), row.requestedLabel or "Previous target", tostring(row.clickRange),
+            tostring(row.clickBehind), tostring(row.clickBefore), tostring(after), actual, tostring(InCombatLockdown()), result, row.clickAction or "")
+        while #log > 30 do table.remove(log, 1) end
+    end
+end
+
+local function syncTargets()
+    addon.InitTargets(anchor, panelWidth - 16, rowHeight, afterClick, beforeClick)
+    addon.ShowTargets(not settings.hidden and not settings.radarOnly)
+    addon.ShowActions(not settings.hidden)
+end
+
+-- Place before creating secure buttons or outside combat. Saved x and y are
+-- in UIParent units, while anchor offsets are in the window's scaled units.
+local function placePanel()
+    local screenWidth, screenHeight = UIParent:GetSize()
+    local scale = math.max(50, math.min(150, tonumber(addon.Get("scale")) or 100)) / 100
+    local margin = 8
+    if screenWidth <= 2 * margin or screenHeight <= 2 * margin then return end
+    scale = math.min(scale, (screenWidth - 2 * margin) / panelWidth, (screenHeight - 2 * margin) / columnHeight)
+    local x = math.max(margin - screenWidth / 2, math.min(settings.x or 205, screenWidth / 2 - margin - panelWidth * scale))
+    local top = screenHeight / 2 - margin
+    local bottom = -top
+    local defaultY = math.max(125, bottom + columnHeight * scale)
+    local y = math.max(bottom + headerHeight * scale, math.min(settings.y or defaultY, top))
+    anchor:SetScale(scale)
+    anchor:ClearAllPoints()
+    anchor:SetPoint("TOPLEFT", UIParent, "CENTER", x / scale, y / scale)
+    syncTargets()
+end
+
+-- S2: Open-world behind-camera threat glyph (plain non-secure UIParent child).
+local behindGlyph = CreateFrame("Frame", nil, UIParent)
+behindGlyph:SetSize(44, 44)
+behindGlyph:SetPoint("CENTER", UIParent, "CENTER", 0, -140)
+behindGlyph:SetFrameStrata("HIGH")
+behindGlyph:Hide()
+do
+    local tex = behindGlyph:CreateTexture(nil, "OVERLAY")
+    tex:SetAllPoints()
+    tex:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up")
+    tex:SetRotation(math.pi / 2)
+    tex:SetVertexColor(1, 0.25, 0.25, 0.9)
+    behindGlyph.tex = tex
+    local txt = behindGlyph:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    txt:SetPoint("TOP", behindGlyph, "BOTTOM", 0, -2)
+    txt:SetText("BEHIND")
+    txt:SetTextColor(1, 0.35, 0.35)
+    behindGlyph.label = txt
+end
+
+function addon.UpdateBehindGlyph(inPvp, players)
+    if inPvp or not panel:IsShown() then
+        behindGlyph:Hide()
+        return
+    end
+    local anyBehind, anyOnYou = false, false
+    for _, p in ipairs(players) do
+        if p.behind then
+            anyBehind = true
+            if p.onYou then anyOnYou = true; break end
+        end
+    end
+    if anyBehind then
+        if anyOnYou then
+            behindGlyph.tex:SetVertexColor(1, 0.15, 0.15, 1)
+            behindGlyph.label:SetText("BEHIND · ON YOU")
+        else
+            behindGlyph.tex:SetVertexColor(1, 0.65, 0.15, 0.85)
+            behindGlyph.label:SetText("BEHIND")
+        end
+        behindGlyph:Show()
+    else
+        behindGlyph:Hide()
+    end
+end
+
+panel:SetScript("OnHide", function()
+    lockedPlate, lockedPosition = nil, nil
+    clearHeldPlayers()
+    refreshPending = false
+    behindGlyph:Hide()
+    for _, row in ipairs(rows) do addon.ClearLink(row) end
+    addon.UnmarkOthers(nil)
+end)
+
+local dragging = false
+panel:SetScript("OnDragStart", function()
+    if InCombatLockdown() or addon.Get("locked") then return end
+    dragging = true
+    anchor:StartMoving()
+end)
+panel:SetScript("OnDragStop", function()
+    if not dragging or InCombatLockdown() then return end
+    dragging = false
+    anchor:StopMovingOrSizing()
+    local x, y = UIParent:GetCenter()
+    local scale = anchor:GetScale()
+    settings.x, settings.y = anchor:GetLeft() * scale - x, anchor:GetTop() * scale - y
+    placePanel()
+end)
+
+local elapsedSinceRefresh, elapsedSincePlateScan = 0, 0
+local bgRefreshCount, bgRefreshWindow = 0, 0
+local b14AllCombat, b14MinCombat, b14LastWrite = false, nil, 0
+local function resetB14()
+    bgRefreshCount, bgRefreshWindow = 0, 0
+    b14AllCombat, b14MinCombat, b14LastWrite = false, nil, 0
+end
+panel:SetScript("OnUpdate", function(_, elapsed)
+    elapsedSincePlateScan = elapsedSincePlateScan + elapsed
+    if elapsedSincePlateScan >= 1 then
+        elapsedSincePlateScan = 0
+        reconcileNameplates()
+    end
+    elapsedSinceRefresh = elapsedSinceRefresh + elapsed
+    if refreshPending or elapsedSinceRefresh >= 0.25 then
+        elapsedSinceRefresh = 0
+        refresh()
+        if addon.InPvpInstance() then
+            if bgRefreshWindow == 0 then b14AllCombat = InCombatLockdown() end
+            bgRefreshCount = bgRefreshCount + 1
+        else
+            resetB14()
+        end
+    end
+    if addon.InPvpInstance() then
+        if not InCombatLockdown() then b14AllCombat = false end
+        bgRefreshWindow = bgRefreshWindow + elapsed
+        if bgRefreshWindow >= 2 then
+            local hz = bgRefreshCount / bgRefreshWindow
+            local dropped = false
+            if b14AllCombat and (b14MinCombat == nil or hz < b14MinCombat) then
+                b14MinCombat = hz
+                dropped = true
+            end
+            local now = GetTime()
+            if addon.GateProbe and (dropped or (now - b14LastWrite) >= 30) then
+                b14LastWrite = now
+                addon.GateProbe("B14_bg_refresh_hz", ("last=%.1f/s minCombat=%s"):format(
+                    hz, b14MinCombat and ("%.1f/s"):format(b14MinCombat) or "none"))
+            end
+            bgRefreshCount, bgRefreshWindow = 0, 0
+            b14AllCombat = InCombatLockdown()
+        end
+    end
+end)
+
+local events = CreateFrame("Frame")
+for _, event in ipairs({
+    "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD",
+    "DISPLAY_SIZE_CHANGED",
+    "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "NAME_PLATE_UNIT_BEHIND_CAMERA_CHANGED",
+    "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "UNIT_TARGET",
+}) do
+    events:RegisterEvent(event)
+end
+pcall(events.RegisterEvent, events, "UNIT_PET")
+pcall(events.RegisterEvent, events, "PET_BAR_UPDATE")
+
+-- Track player/pet casts for the Kick Chip bounded GCD hold rule.
+local castWatcher = CreateFrame("Frame")
+pcall(castWatcher.RegisterUnitEvent, castWatcher, "UNIT_SPELLCAST_SUCCEEDED", "player", "pet")
+castWatcher:SetScript("OnEvent", function(_, _, _, _, spellID)
+    addon.NoteOwnCast(spellID)
+end)
+
+-- Self-Burst Spike Alert (Priority #5): pure player-only HP-loss detector
+-- over a 1.5s rolling combat window (-18% while CC'd, -25% otherwise).
+local hpSamples, lastMaxHP, lastBurstAt = {}, 0, 0
+local function resetBurstSamples()
+    hpSamples = {}
+    local okMax, m = pcall(UnitHealthMax, "player")
+    lastMaxHP = (okMax and not issecretvalue(m) and type(m) == "number") and m or 0
+end
+local function playerIsCCd()
+    if not (C_LossOfControl and C_LossOfControl.GetActiveLossOfControlData) then return false end
+    local ok, data = pcall(C_LossOfControl.GetActiveLossOfControlData, 1)
+    return ok and not issecretvalue(data) and type(data) == "table" and not issecretvalue(data.locType) and data.locType ~= nil
+end
+local burstWatcher = CreateFrame("Frame")
+pcall(burstWatcher.RegisterUnitEvent, burstWatcher, "UNIT_HEALTH", "player")
+pcall(burstWatcher.RegisterUnitEvent, burstWatcher, "UNIT_MAXHEALTH", "player")
+for _, ev in ipairs({"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_UNGHOST", "PLAYER_ENTERING_WORLD"}) do
+    pcall(burstWatcher.RegisterEvent, burstWatcher, ev)
+end
+burstWatcher:SetScript("OnEvent", function(_, event)
+    if event ~= "UNIT_HEALTH" and event ~= "UNIT_MAXHEALTH" then
+        resetBurstSamples()
+        return
+    end
+    if not addon.Get("burstAlert") or not InCombatLockdown() then return end
+    local okHp, cur = pcall(UnitHealth, "player")
+    local okMax, maxH = pcall(UnitHealthMax, "player")
+    if not (okHp and okMax) or issecretvalue(cur) or issecretvalue(maxH)
+        or type(cur) ~= "number" or type(maxH) ~= "number" or maxH <= 0 then return end
+    if event == "UNIT_MAXHEALTH" and lastMaxHP > 0 and maxH < lastMaxHP then
+        local ratio = maxH / lastMaxHP
+        for _, s in ipairs(hpSamples) do s.hp = s.hp * ratio end
+    end
+    lastMaxHP = maxH
+    if cur >= maxH then
+        hpSamples = { { t = GetTime(), hp = cur } }
+        return
+    end
+    local now = GetTime()
+    hpSamples[#hpSamples + 1] = { t = now, hp = cur }
+    local peak = cur
+    local kept = {}
+    for _, s in ipairs(hpSamples) do
+        if now - s.t <= 1.5 then
+            kept[#kept + 1] = s
+            if s.hp > peak then peak = s.hp end
+        end
+    end
+    hpSamples = kept
+    local drop = (peak - cur) / maxH
+    local ccd = playerIsCCd()
+    local threshold = ccd and 0.18 or 0.25
+    if drop >= threshold and now - lastBurstAt >= 8 then
+        lastBurstAt = now
+        local pct = math.floor(drop * 100 + 0.5)
+        burstText = ("|cffff3830BURST -%d%%|r%s"):format(pct, ccd and " |cffffb050(CC)|r" or "")
+        burstUntil = now + 2.6
+        if addon.ShowBurstBanner then addon.ShowBurstBanner(pct, ccd) end
+        if addon.SpeakUrgent then addon.SpeakUrgent(ccd and "Burst in CC" or "Heavy burst") end
+        if settings and panel:IsShown() then refreshPending = true end
+    end
+end)
+events:SetScript("OnEvent", function(self, event, unit)
+    if event == "ADDON_LOADED" then
+        if unit ~= addonName then
+            return
+        end
+        self:UnregisterEvent(event)
+        GoblinEyeTargetWatchDB = GoblinEyeTargetWatchDB or {}
+        settings = GoblinEyeTargetWatchDB
+        settings.ladderLog = settings.ladderLog or {}
+        settings.grudges = settings.grudges or {}
+        placePanel()
+        panel:SetShown(settings.hidden ~= true)
+        return
+    end
+    if event == "PLAYER_DEAD" then
+        local nowDeath = GetTime()
+        if addon._lastDeathAt and nowDeath - addon._lastDeathAt < 5 then return end
+        addon._lastDeathAt = nowDeath
+        -- Enemy players targeting you as you die go on the grudge list.
+        local killers = {}
+        for _, token in ipairs(nearby) do
+            if addon.IsKnownPlayer(token) and publicTrue(UnitCanAttack("player", token))
+                and publicTrue(UnitIsUnit(tracked[token].targetToken, "player")) then
+                local name = plainName(token)
+                if name then killers[#killers+1] = name end
+            end
+        end
+        -- Once the fight is over, WoW's damage meter can add the players
+        -- whose damage you took, even if they were not targeting you.
+        local function finish(tries)
+            if InCombatLockdown() and tries < 10 then
+                C_Timer.After(3, function() finish(tries + 1) end)
+                return
+            end
+            local hitters, note, damage = addon.MeterKillers()
+            addon.Probe("death: " .. note)
+            local kb, recapNote = addon.FetchRecapKiller()
+            local listed, hit, targeting = {}, {}, {}
+            for _, name in ipairs(killers) do listed[name], targeting[#targeting+1] = true, name end
+            for _, name in ipairs(hitters) do
+                hit[name] = true
+                if not listed[name] then killers[#killers+1], listed[name] = name, true end
+            end
+            local nemNames = {}
+            for _, name in ipairs(targeting) do nemNames[#nemNames + 1] = name end
+            if kb and kb.name and damage and damage[kb.name] then
+                nemNames[#nemNames + 1] = kb.name
+                if not listed[kb.name] then
+                    hit[kb.name] = true
+                    killers[#killers+1], listed[kb.name] = kb.name, true
+                end
+            end
+            if addon.MarkNemesis then addon.MarkNemesis(nemNames) end
+            addon.RecordGrudges(settings, killers, hit)
+            addon.ShowRecap(targeting, hitters, damage, kb, recapNote)
+        end
+        C_Timer.After(2, function() finish(0) end)
+        return
+    end
+    if event == "PLAYER_ENTERING_WORLD" then
+        addon.QuietAlarms()
+    end
+    if event == "UNIT_TARGET" and (issecretvalue(unit) or type(unit) ~= "string" or
+        (unit ~= "pet" and not unit:match("^party[1-4]$"))) then return end
+    if event == "NAME_PLATE_UNIT_BEHIND_CAMERA_CHANGED" then
+        if settings and panel:IsShown() and not issecretvalue(unit) and tracked[unit] then
+            for _, row in ipairs(rows) do
+                if row.plateToken == unit then updateDirection(row) end
+            end
+        end
+        return
+    elseif event == "NAME_PLATE_UNIT_ADDED" then
+        addNameplate(unit)
+    end
+    if event == "NAME_PLATE_UNIT_REMOVED" then
+        removeNameplate(unit)
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        addon.ResetTeamFocus()
+        addon.ResetHealSlots()
+        if addon.ResetBGHealers then addon.ResetBGHealers() end
+        if addon.ResetAlertState then addon.ResetAlertState() end
+        resetB14()
+        behindGlyph:Hide()
+        clearHeldPlayers()
+        recentSeen, recentPlayer, packCursor, lastCastCallAt = {}, {}, {}, {}
+        lastResortAt = 0
+        prevLooseCount = 0
+        lockedPlate, lockedPosition = nil, nil
+        nearby, tracked, usedTags, nextTag = {}, {}, {}, 1
+        addon.UnmarkOthers(nil)
+        seedNameplates()
+        addon.RefreshRangeProbes()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if settings.pendingView then
+            settings.playersOnly = settings.pendingView == "players"
+            settings.radarOnly = settings.pendingView == "radar"
+            settings.pendingView = nil
+        end
+        placePanel()
+        panel:SetShown(settings.hidden ~= true)
+        addon.SyncActions()
+    elseif event == "DISPLAY_SIZE_CHANGED" and settings and not InCombatLockdown() then
+        placePanel()
+    elseif event == "SPELLS_CHANGED" then
+        addon.RefreshRangeProbes()
+    elseif event == "UNIT_PET" then
+        if not issecretvalue(unit) and unit == "player" then
+            addon.RefreshRangeProbes()
+        end
+    elseif event == "PET_BAR_UPDATE" then
+        addon.RefreshRangeProbes()
+    end
+    if settings and panel:IsShown() then
+        refreshPending = true
+    end
+end)
+
+-- Shared by /gewatch and the options page. They apply quietly (WoW defers
+-- some changes until combat ends); the slash commands print.
+function addon.SetShown(shown)
+    settings.hidden = not shown
+    if InCombatLockdown() then return "after combat" end
+    syncTargets()
+    panel:SetShown(shown)
+    if shown then
+        seedNameplates()
+        refresh()
+    end
+end
+
+function addon.CurrentView()
+    local pending = settings and settings.pendingView
+    if pending then return pending == "all" and "targets" or pending end
+    if settings and settings.radarOnly then return "radar" end
+    if settings and settings.playersOnly then return "players" end
+    return "targets"
+end
+
+function addon.SetView(view)
+    if view == "all" then view = "targets" end
+    if InCombatLockdown() then
+        settings.pendingView = view
+        return "after combat"
+    end
+    settings.pendingView = nil
+    lockedPlate, lockedPosition = nil, nil
+    settings.playersOnly = view == "players"
+    settings.radarOnly = view == "radar"
+    placePanel()
+    if panel:IsShown() then refresh() end
+end
+
+function addon.SetSpares(count)
+    settings.spareSlots = math.max(0, math.min(12, math.floor(count + 0.5)))
+    if panel:IsShown() then refresh() end
+end
+
+-- Apply scale and position outside combat.
+function addon.ApplyLayout()
+    if not settings then return end
+    if InCombatLockdown() then return "after combat" end
+    placePanel()
+    if panel:IsShown() then refresh() end
+end
+
+function addon.ResetPosition()
+    settings.x, settings.y = nil, nil
+    return addon.ApplyLayout()
+end
+
+function addon.RefreshNow()
+    if settings and panel:IsShown() then refresh() end
+end
+
+function addon.GrudgeSummary()
+    local names = {}
+    for name, g in pairs(settings.grudges or {}) do names[#names+1] = ("%s %d×"):format(name, g.count) end
+    table.sort(names)
+    return "Goblin Eye grudges: " .. (#names > 0 and table.concat(names, ", ") or "none")
+end
+
+function addon.ClearGrudges()
+    settings.grudges = {}
+end
+
+SLASH_GOBLINEYETARGETWATCH1 = "/gewatch"
+SlashCmdList.GOBLINEYETARGETWATCH = function(message)
+    local command = message:match("^%s*(.-)%s*$"):lower()
+    if command == "" then
+        if addon.SetShown(settings.hidden == true) then print("Goblin Eye will change visibility after combat.") end
+    elseif command == "options" or command == "config" or command == "settings" then
+        addon.OpenOptions()
+    elseif command == "players" or command == "all" or command == "radar" or command == "targets" then
+        if addon.SetView(command) then
+            print("Goblin Eye will switch views after combat.")
+        elseif settings.radarOnly then
+            print("Goblin Eye: this view is display-only. Type /gewatch targets to click enemies into your target.")
+        end
+    elseif command == "team" then
+        addon.PrintTeam()
+    elseif command == "focuslog" then
+        local log = settings.teamFocusLog or {}
+        print("Goblin Eye focus log: " .. (log[#log] or "waiting for a battleground sample with the radar open"))
+    elseif command == "status" then
+        local plateCount, hostiles = 0, 0
+        for _, unit in ipairs(plateTokens) do
+            if publicTrue(UnitExists(unit)) then
+                plateCount = plateCount + 1
+                if isEnemy(unit) then hostiles = hostiles + 1 end
+            end
+        end
+        local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version")
+        print(("Goblin Eye %s: enemy nameplates %s, active plate tokens %d, attackable living plates %d, visible rows %d, window %s."):format(
+            version or "", C_CVar.GetCVar("nameplateShowEnemies") or "unknown", plateCount, hostiles, visibleRows,
+            panel:IsShown() and "shown" or "hidden"))
+        -- Nameplates above or below you drop past these heights (0 = no limit).
+        print(("Goblin Eye: nameplate height limits %s near, %s at max range."):format(
+            C_CVar.GetCVar("nameplateMaxVerticalDistance") or "unavailable",
+            C_CVar.GetCVar("nameplateMaxVerticalDistanceAtMaxRange") or "unavailable"))
+        print(("Goblin Eye %s gates: kick=%s, healHotkeys=[%s, %s], tankLoose=%s, hold=%ds, secretPaint=%s."):format(
+            version or "0.46.0", addon.InterruptStatus(),
+            boundHealNames[1] or "none", boundHealNames[2] or "none",
+            tostring(addon.Get("tankLoose")), tonumber(addon.Get("playerHold")) or 0, addon.SecretAlphaState()))
+        if type(addon.gateLog) == "table" then
+            local gKeys = {}
+            for k in pairs(addon.gateLog) do gKeys[#gKeys + 1] = k end
+            table.sort(gKeys)
+            if #gKeys == 0 then
+                print("Goblin Eye gateLog: none")
+            else
+                for _, k in ipairs(gKeys) do
+                    print(("Goblin Eye gateLog[%s]: %s"):format(k, tostring(addon.gateLog[k])))
+                end
+            end
+        end
+    elseif command == "distance" or command:match("^distance %d+$") then
+        print(("Goblin Eye: WoW nameplate distance settings are general %s, players %s. Actual visibility can be shorter."):format(
+            C_CVar.GetCVar("nameplateMaxDistance") or "unavailable", C_CVar.GetCVar("nameplatePlayerMaxDistance") or "unavailable"))
+    elseif command:match("^spares %d+$") then
+        addon.SetSpares(tonumber(command:match("%d+")))
+        print(("Goblin Eye: up to %d hidden ready rows for enemies that join a fight%s."):format(
+            settings.spareSlots, InCombatLockdown() and ", after this fight" or ""))
+    elseif command == "rares on" or command == "rares off" then
+        settings.rares = command == "rares on"
+        print(("Goblin Eye: rare and treasure alerts %s."):format(settings.rares and "on" or "off"))
+    elseif command == "alarm on" or command == "alarm off" then
+        settings.alarm = command == "alarm on"
+        print(("Goblin Eye: all alerts %s."):format(settings.alarm and "on" or "off"))
+    elseif command == "speech on" or command == "speech off" then
+        settings.speech = command == "speech on"
+        print(("Goblin Eye: spoken callouts %s."):format(settings.speech and "on" or "off"))
+    elseif command == "grudges" then
+        print(addon.GrudgeSummary())
+    elseif command == "grudges clear" then
+        addon.ClearGrudges()
+        print("Goblin Eye: grudge list cleared.")
+    elseif command == "kick" or command:match("^kick%s+") then
+        local spell = message:match("^%s*[Kk][Ii][Cc][Kk]%s+(.+)$")
+        if not spell then
+            print("Goblin Eye kick spell: " .. addon.InterruptStatus() .. " (use /gewatch kick <spell> or /gewatch kick auto).")
+        else
+            spell = spell:match("^%s*(.-)%s*$")
+            settings.kickSpell = spell:lower() == "auto" and "" or spell
+            addon.RefreshRangeProbes()
+            print("Goblin Eye kick spell: " .. addon.InterruptStatus())
+            if panel:IsShown() then refresh() end
+        end
+    elseif command == "tank on" or command == "tank off" or command == "tank auto" then
+        settings.tankLoose = command:match("^tank (%S+)$")
+        print(("Goblin Eye: Tank LOOSE cues set to %s."):format(settings.tankLoose))
+        if panel:IsShown() then refresh() end
+    elseif command:match("^hold %d+$") then
+        local secs = math.max(0, math.min(10, tonumber(command:match("%d+"))))
+        settings.playerHold = secs
+        if secs == 0 then clearHeldPlayers() end
+        print(("Goblin Eye: departed enemy player hold set to %s."):format(secs == 0 and "off" or (secs .. " s")))
+        if panel:IsShown() then refresh() end
+    elseif command == "reset" then
+        if addon.ResetPosition() then print("Goblin Eye will move the window after combat.") end
+    else
+        print("Goblin Eye Enemy Radar: /gewatch options opens the settings. Commands: /gewatch, /gewatch targets, /gewatch players, /gewatch all, /gewatch radar, /gewatch status, /gewatch distance, /gewatch spares <0-12>, /gewatch kick <spell|auto>, /gewatch tank on|off|auto, /gewatch hold <0-10>, /gewatch alarm on|off, /gewatch speech on|off, /gewatch rares on|off, /gewatch grudges, /gewatch grudges clear, /gewatch reset.")
+    end
+end
