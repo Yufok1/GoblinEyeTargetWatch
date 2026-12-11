@@ -547,6 +547,8 @@ local function updateDirection(row)
     local key = row.plateToken and tracked[row.plateToken]
     local cues = {}
     if row.looseMob then cues[#cues + 1] = "|cffff7040Loose|r" end
+    if row.isQuest then cues[#cues + 1] = "|cffffd200Q|r" end
+    if row.isTapped then cues[#cues + 1] = "|cff888888Tapped|r" end
     if row.enemyHealer then
         cues[#cues + 1] = row.healerOom and "|cff7fd8ffHealer|r · |cff55aaffOOM|r" or "|cff7fd8ffHealer|r"
     end
@@ -1461,6 +1463,8 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     row.youRawSet = contactInfo.youRawSet
     row.looseMob = contactInfo.looseMob
     row.priorityTotem = contactInfo.priorityTotem
+    row.isQuest = contactInfo.isQuest == true
+    row.isTapped = contactInfo.isTapped == true
     row.current:SetShown(current)
     local contact = tracked[plateToken]
     local selected = current or row.pinned
@@ -2069,6 +2073,13 @@ local function refreshBody()
         end
         local youKnown = okSame and not issecretvalue(same)
         local targetingYou = youKnown and same == true
+        if not inPvp and not isPlayer and not youKnown and addon.PveUnitAggro then
+            local pveAggro = addon.PveUnitAggro(who)
+            if pveAggro ~= nil then
+                youKnown = true
+                targetingYou = pveAggro
+            end
+        end
         c.youKnown = youKnown
         if okSame and issecretvalue(same) then
             c.youRaw, c.youRawSet = same, true
@@ -2222,6 +2233,15 @@ local function refreshBody()
         end
         local castingHigh = (cKind == "cc" or cKind == "heal" or cKind == "lethal")
         local isBoss = (not isPlayer) and ((type(c.unit) == "string" and c.unit:match("^boss%d+$") ~= nil) or mobRank == "worldboss")
+        c.mobInCombat = mobInCombat == true
+        c.mobCasting = mobCasting == true
+        c.isBoss = isBoss == true
+        local isQuest, isTapped = false, false
+        if (not inPvp) and (not isPlayer) and (not c.isMinorPet) and addon.PveRowMeta then
+            isQuest, isTapped = addon.PveRowMeta(who)
+        end
+        c.isQuest = isQuest
+        c.isTapped = isTapped
         local pScore = 0
         if c.role == "Target" or c.pinned then pScore = 100
         elseif isPlayer and castingHigh then pScore = 80
@@ -2234,6 +2254,7 @@ local function refreshBody()
         elseif targetingYou and not c.isMinorPet then pScore = 50
         elseif (not inPvp) and (not isPlayer) and (mobInCombat or c.targetingPet) and not c.isMinorPet then pScore = 35
         elseif (not inPvp) and (mobRank == "rare" or mobRank == "rareelite") then pScore = 25
+        elseif (not inPvp) and isQuest and not isTapped then pScore = 20
         end
         c.priorityScore = pScore
         c.priority = pScore > 0
@@ -2532,6 +2553,9 @@ local function refreshBody()
     end
     -- The voice and team calls see every enemy in view, with a row or not.
     addon.SampleTeamFocus(roster, plainName)
+    if addon.UpdatePveCombat then
+        addon.UpdatePveCombat(roster, inPvp, tankMode, behindCamera, now)
+    end
     if addon.InPveInstance and addon.InPveInstance() and addon.DrainVoice then
         addon.DrainVoice()
     end
@@ -3107,6 +3131,7 @@ events:SetScript("OnEvent", function(self, event, unit)
         addon.ResetHealSlots()
         if addon.ResetBGHealers then addon.ResetBGHealers() end
         if addon.ResetAlertState then addon.ResetAlertState() end
+        if addon.ResetPveState then addon.ResetPveState() end
         resetB14()
         behindGlyph:Hide()
         clearHeldPlayers()

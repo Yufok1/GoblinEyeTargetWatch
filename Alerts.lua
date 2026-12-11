@@ -248,11 +248,11 @@ function addon.CurrentWave()
     if wave and GetTime() - wave.last <= waveShown then return wave end
 end
 
-local seenMarker, markersProbed = {}, 0
+local seenMarker, trackedRares, markersProbed = {}, {}, 0
 
 function addon.ResetAlertState()
     lastSeen, waveSeen, arrivals, wave = {}, {}, {}, nil
-    matchNemesis, seenMarker = {}, {}
+    matchNemesis, seenMarker, trackedRares = {}, {}, {}
 end
 
 -- A living enemy player close by whose nameplate dropped: likely stealth.
@@ -308,7 +308,7 @@ function addon.MeterKillers()
             or not readable(details.isPet, "boolean") or not readable(details.unitName, "string")
             or not readable(spell.totalAmount, "number") then
             hidden = hidden + 1
-        elseif not details.isMob and not details.isPet and spell.totalAmount > 0 then
+        elseif (not details.isMob or not addon.InPvpInstance()) and not details.isPet and spell.totalAmount > 0 then
             local name = details.unitName:match("^[^-]+") or details.unitName
             if name ~= "" and name ~= myFullName and (not readable(myName, "string") or name ~= myName) then
                 if not damage[name] then order[#order + 1] = name end
@@ -331,9 +331,21 @@ local atlasLabels = {
     vignetteloot = "treasure nearby", vignettelootelite = "treasure nearby",
 }
 local function marker(guid)
-    if not readable(guid) or seenMarker[guid] or not C_VignetteInfo then return end
+    if not readable(guid) or not C_VignetteInfo then return end
     local ok, info = pcall(C_VignetteInfo.GetVignetteInfo, guid)
-    if not ok or not readable(info, "table") or not readable(info.onMinimap, "boolean")
+    if not ok or not readable(info, "table") then return end
+    -- Check if a previously tracked Rare just died ("Rare down" quiet caption).
+    if trackedRares[guid] then
+        if not issecretvalue(info.isDead) and info.isDead == true then
+            local rName = trackedRares[guid]
+            trackedRares[guid] = nil
+            if addon.ShowCaption then
+                addon.ShowCaption("Rare down (" .. rName .. ")", "caution")
+            end
+        end
+        return
+    end
+    if seenMarker[guid] or not readable(info.onMinimap, "boolean")
         or not info.onMinimap or not readable(info.type, "number") then return end
     local kind, name = info.type, readable(info.name, "string") and info.name or "Unknown"
     if markersProbed < 6 then
@@ -351,6 +363,7 @@ local function marker(guid)
     end
     if not label then return end
     seenMarker[guid] = true
+    if label == "rare nearby" then trackedRares[guid] = name end
     local s = settings()
     if s.alarm == false then return end
     if kind == markerTypes.PvPBounty then
