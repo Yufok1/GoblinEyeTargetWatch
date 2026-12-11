@@ -807,8 +807,48 @@ local markers, markerPool = {}, {}
 
 local function newMarker()
     local m = CreateFrame("Frame", nil, canvas)
-    m:SetSize(40, 22)
+    m:SetSize(52, 22)
     m:EnableMouse(false)
+    -- Soft multi-layer radial aura anchored around the mob's nameplate (no box borders).
+    local aura = CreateFrame("Frame", nil, canvas)
+    aura:SetSize(170, 78)
+    aura:EnableMouse(false)
+    aura:Hide()
+    aura.rings = {}
+    local ringSpecs = {
+        { w = 170, h = 78, a = 0.11 },
+        { w = 136, h = 60, a = 0.16 },
+        { w = 104, h = 44, a = 0.22 },
+        { w = 74,  h = 30, a = 0.28 },
+    }
+    for idx, sp in ipairs(ringSpecs) do
+        local tex = aura:CreateTexture(nil, "BACKGROUND", nil, idx - 1)
+        tex:SetPoint("CENTER")
+        tex:SetSize(sp.w, sp.h)
+        tex:SetColorTexture(1, 1, 1, sp.a)
+        tex:SetBlendMode("ADD")
+        if aura.CreateMaskTexture then
+            local mask = aura:CreateMaskTexture()
+            mask:SetPoint("CENTER")
+            mask:SetSize(sp.w, sp.h)
+            if not pcall(mask.SetTexture, mask, "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") then
+                pcall(mask.SetTexture, mask, "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
+            end
+            tex:AddMaskTexture(mask)
+        end
+        aura.rings[idx] = { tex = tex, a = sp.a }
+    end
+    m.aura = aura
+    -- Solid colored pill behind the #NN overhead badge.
+    m.pillBorder = m:CreateTexture(nil, "BACKGROUND")
+    m.pillBorder:SetAllPoints()
+    m.pillBorder:SetColorTexture(0, 0, 0, 0.9)
+    m.pillBorder:Hide()
+    m.pill = m:CreateTexture(nil, "BORDER")
+    m.pill:SetPoint("TOPLEFT", 2, -2)
+    m.pill:SetPoint("BOTTOMRIGHT", -2, 2)
+    m.pill:SetColorTexture(1, 1, 1, 0.95)
+    m.pill:Hide()
     m.text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     m.text:SetPoint("CENTER")
     local font, size = m.text:GetFont()
@@ -961,6 +1001,9 @@ local function releaseMarker(token)
     if not m then return end
     markers[token] = nil
     m.plate, m.probed = nil, nil
+    if m.aura then pcall(m.aura.Hide, m.aura); pcall(m.aura.ClearAllPoints, m.aura) end
+    if m.pill then m.pill:Hide() end
+    if m.pillBorder then m.pillBorder:Hide() end
     if m.you then m.you:SetAlpha(1); m.you:Hide() end
     if m.kick then m.kick:SetAlpha(1); m.kick:Hide() end
     if m.castYou then m.castYou:SetAlpha(1); m.castYou:Hide() end
@@ -1030,8 +1073,31 @@ function addon.MarkPlate(token, label, color, isTarget, hovered, team, cue, badg
     m.team:SetText(team or "")
     m.cue:SetText(cue or "")
     local r, g, b = color.r, color.g, color.b
-    if isTarget then r, g, b = 1, 0.82, 0.22 end
-    if not pcall(m.text.SetTextColor, m.text, r, g, b) then m.text:SetTextColor(1, 1, 1) end
+    if color.isPack then
+        if m.pill then m.pill:Hide() end
+        if m.pillBorder then m.pillBorder:Hide() end
+        if isTarget then
+            m.text:SetTextColor(1, 0.86, 0.22)
+        else
+            m.text:SetTextColor(r, g, b)
+        end
+        if m.aura then
+            pcall(m.aura.ClearAllPoints, m.aura)
+            if pcall(m.aura.SetPoint, m.aura, "CENTER", plate, "CENTER", 0, 0) then
+                local boost = isTarget and 1.35 or 1.0
+                for _, ring in ipairs(m.aura.rings) do
+                    ring.tex:SetColorTexture(r, g, b, math.min(0.65, ring.a * boost))
+                end
+                pcall(m.aura.Show, m.aura)
+            end
+        end
+    else
+        if m.aura then pcall(m.aura.Hide, m.aura) end
+        if m.pill then m.pill:Hide() end
+        if m.pillBorder then m.pillBorder:Hide() end
+        if isTarget then r, g, b = 1, 0.82, 0.22 end
+        if not pcall(m.text.SetTextColor, m.text, r, g, b) then m.text:SetTextColor(1, 1, 1) end
+    end
     if m.you then
         if badges and badges.youRawSet and addon.PaintIf(m.you, badges.youRaw, 1, 0) then
             m.you:Show()
@@ -1128,15 +1194,27 @@ local function applyColor(row, r, g, b, emphasis, hidden)
         row.health:SetStatusBarColor(r, g, b)
         row.glow:SetColorTexture(r, g, b, 0.22)
     else
-        local wash = emphasis and 0.10 or 0
+        local isPack = row.color and row.color.isPack
+        local wash = isPack and (emphasis and 0.26 or 0.16) or (emphasis and 0.10 or 0)
         gradient(row.surface, "VERTICAL",
-            0.035 + r*wash, 0.045 + g*wash, 0.05 + b*wash, 0.94,
-            0.075 + r*wash, 0.095 + g*wash, 0.105 + b*wash, 0.94)
-        row.health:SetStatusBarColor(r*0.85, g*0.85, b*0.85)
-        gradient(row.glow, "HORIZONTAL", r, g, b, 0.38, r, g, b, 0)
+            0.035 + r*wash, 0.045 + g*wash, 0.05 + b*wash, 0.96,
+            0.075 + r*wash, 0.095 + g*wash, 0.105 + b*wash, 0.96)
+        row.health:SetStatusBarColor(r*0.92, g*0.92, b*0.92)
+        gradient(row.glow, "HORIZONTAL", r, g, b, 0.45, r, g, b, 0)
     end
     row.armorEdge:SetColorTexture(r, g, b, 1)
+    local isPack = row.color and row.color.isPack
     if row.isCurrent then
+        if isPack then
+            gradient(row.surface, "VERTICAL",
+                0.18 + r*0.38, 0.12 + g*0.38, 0.04 + b*0.38, 1,
+                0.28 + r*0.44, 0.18 + g*0.44, 0.06 + b*0.44, 1)
+            row.cast:SetStatusBarColor(0.45, 0.22, 0.055)
+            row.key:SetTextColor(r, g, b)
+            row.name:SetTextColor(1, 1, 1)
+            row.identity:SetTextColor(1, 0.92, 0.72)
+            return
+        end
         gradient(row.surface, "VERTICAL", 0.30, 0.15, 0.025, 1, 0.43, 0.23, 0.035, 1)
         row.cast:SetStatusBarColor(0.45, 0.22, 0.055)
         r, g, b = 1, 1, 1
@@ -1239,9 +1317,60 @@ function addon.ClearLink(row)
     row.hovered, row.shownUnit, row.plateToken, row.color = false, nil, nil, nil
 end
 
+-- HSV gradient color codification for same-name mob packs (packSize >= 2).
+-- Each mob name hashes to a high-contrast base hue (avoiding red aggro clashes),
+-- and each copy (1..N, ordered stably by #NN id) steps clearly in Hue, Saturation,
+-- and Value so identical mobs are unmistakable at a glance on both rows and plates.
+local packBaseHues = { 185, 48, 128, 282, 332, 212 }
+local packColorCache = {}
+
+local function hsvToRgb(h, s, v)
+    h = h % 360
+    local c = v * s
+    local x = c * (1 - math.abs(((h / 60) % 2) - 1))
+    local m = v - c
+    local r, g, b
+    if h < 60 then r, g, b = c, x, 0
+    elseif h < 120 then r, g, b = x, c, 0
+    elseif h < 180 then r, g, b = 0, c, x
+    elseif h < 240 then r, g, b = 0, x, c
+    elseif h < 300 then r, g, b = x, 0, c
+    else r, g, b = c, 0, x end
+    return r + m, g + m, b + m
+end
+
+-- Fixed 6-step HSV ramp (never divides by pack total, so a mob's color NEVER
+-- changes when other copies enter or leave nameplate range).
+local packSteps = {
+    { dh = 0,  s = 0.28, v = 1.00 },
+    { dh = 3,  s = 0.50, v = 0.94 },
+    { dh = 6,  s = 0.72, v = 0.84 },
+    { dh = 9,  s = 0.86, v = 0.70 },
+    { dh = 12, s = 0.92, v = 0.56 },
+    { dh = 15, s = 0.95, v = 0.44 },
+}
+
+function addon.PackGradientColor(name, slot)
+    if not readableString(name) or not slot then return nil end
+    local stepIdx = ((slot - 1) % #packSteps) + 1
+    local cacheKey = name .. "|" .. stepIdx
+    local cached = packColorCache[cacheKey]
+    if cached then return cached end
+    local hash = 0
+    for i = 1, #name do
+        hash = (hash * 31 + name:byte(i)) % 997
+    end
+    local baseHue = packBaseHues[(hash % #packBaseHues) + 1]
+    local st = packSteps[stepIdx]
+    local r, g, b = hsvToRgb((baseHue + st.dh) % 360, st.s, st.v)
+    local col = { r = r, g = g, b = b, isPack = true }
+    packColorCache[cacheKey] = col
+    return col
+end
+
 -- Color a row for its contact and set its number.
-function addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current)
-    local color = tint(unit, classFile, player)
+function addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current, packColor)
+    local color = packColor or tint(unit, classFile, player)
     selected = selected == true
     local repaint = row.color ~= color or row.selected ~= selected or row.player ~= player
         or row.plateToken ~= plateToken or row.isCurrent ~= current

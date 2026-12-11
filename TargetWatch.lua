@@ -720,9 +720,51 @@ local function countContacts(roster)
             end
         end
     end
+    local packGroups = {}
     for _, c in ipairs(roster) do
         c.duplicateName = c.name and counts[c.name] > 1
         c.packSize = c.mobName and mobs[c.mobName]
+        if c.mobName and c.packSize and c.packSize > 1 then
+            local grp = packGroups[c.mobName]
+            if not grp then grp = {}; packGroups[c.mobName] = grp end
+            grp[#grp + 1] = c
+        end
+    end
+    if addon.PackGradientColor then
+        for mobName, grp in pairs(packGroups) do
+            local usedSlots = {}
+            for _, g in pairs(heldPlayers) do
+                if g.packMobName == mobName and g.packSlot then
+                    usedSlots[g.packSlot] = true
+                end
+            end
+            for _, c in ipairs(grp) do
+                local rec = c.plate and tracked[c.plate]
+                if rec and rec.packSlot and rec.packMobName == mobName then
+                    usedSlots[rec.packSlot] = true
+                end
+            end
+            table.sort(grp, function(a, b)
+                if a.id ~= b.id then return (a.id or 9999) < (b.id or 9999) end
+                return (a.unit or "") < (b.unit or "")
+            end)
+            for _, c in ipairs(grp) do
+                local rec = c.plate and tracked[c.plate]
+                local slot = rec and rec.packMobName == mobName and rec.packSlot or nil
+                if not slot then
+                    local cand = 1
+                    while usedSlots[cand] do cand = cand + 1 end
+                    slot = cand
+                    usedSlots[slot] = true
+                    if rec then
+                        rec.packSlot = slot
+                        rec.packMobName = mobName
+                    end
+                end
+                c.packIndex = slot
+                c.packColor = addon.PackGradientColor(mobName, slot)
+            end
+        end
     end
     return counts
 end
@@ -1476,7 +1518,7 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     else
         tag = unit == "focus" and "F" or (unit == "target" and "T" or "·")
     end
-    addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current)
+    addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current, contactInfo.packColor)
     row.roleLabel = label
     local pName = player and plainName(unit)
     row.isNemesis = pName and addon.IsNemesis and addon.IsNemesis(pName) or false
