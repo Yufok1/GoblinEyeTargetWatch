@@ -9,7 +9,7 @@ local _, addon = ...
 local PI, TWO_PI = math.pi, math.pi * 2
 local SEGMENTS = 36
 local PULSE_PERIOD = 3.2
-local LEGIBLE_MIN_PX = 16 -- 30 yd ring must be >= 16 px so zoomed-out minimap stays clean.
+local LEGIBLE_MIN_PX = 8 -- 30 yd ring must be >= 16 px so zoomed-out minimap stays clean.
 local P18_MIN_CAM_ZOOM = 6 -- Minimum GetCameraZoom() for rear-camera half-annulus.
 
 local function pNum(v)
@@ -113,8 +113,8 @@ local function ensureOverlay()
         return false
     end
     f:SetAllPoints(Minimap)
-    f:SetFrameStrata(Minimap:GetFrameStrata() or "LOW")
-    f:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 5)
+    f:SetFrameStrata("MEDIUM")
+    f:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 25)
     f:EnableMouse(false)
     f:Hide()
     overlay = f
@@ -371,8 +371,8 @@ onOverlayUpdate = function(_, elapsed)
 
     local frac = ((now - pulseStart) % PULSE_PERIOD) / PULSE_PERIOD
     local pulsePx = frac * pxR
-    local pulseAlpha = 0.14 * (1 - frac * 0.75)
-    drawRing(pulseRing, pulsePx, 0.42, 0.88, 1.0, pulseAlpha, 1.1)
+    local pulseAlpha = 0.36 * (1 - frac * 0.72)
+    drawRing(pulseRing, pulsePx, 0.42, 0.90, 1.0, pulseAlpha, 1.6)
 
     -- 360° range-band rings with soft outer edge (hitbox offset).
     local rearYd = nil
@@ -381,22 +381,22 @@ onOverlayUpdate = function(_, elapsed)
         if b then
             local rPx = math.min(pxR - 1, b.yd * pxPerYd)
             local distFromPulse = math.abs(pulsePx - rPx)
-            local pingBoost = distFromPulse < 14 and (1 - distFromPulse / 14) * 0.20 or 0
-            local baseAlpha = math.min(0.18, 0.09 + 0.03 * math.min(3, b.count))
-            local alpha = math.min(0.38, baseAlpha + pingBoost)
+            local pingBoost = distFromPulse < 16 and (1 - distFromPulse / 16) * 0.32 or 0
+            local baseAlpha = math.min(0.42, 0.28 + 0.05 * math.min(3, b.count))
+            local alpha = math.min(0.72, baseAlpha + pingBoost)
             local cr, cg, cb
             if b.threat == 3 then
                 cr, cg, cb = 1.0, 0.25, 0.22
             elseif b.threat == 2 then
                 cr, cg, cb = 1.0, 0.72, 0.22
             else
-                cr, cg, cb = 0.38, 0.85, 1.0
+                cr, cg, cb = 0.38, 0.88, 1.0
             end
-            drawRing(bandRings[i], rPx, cr, cg, cb, alpha, b.threat == 3 and 1.5 or 1.2)
+            drawRing(bandRings[i], rPx, cr, cg, cb, alpha, b.threat == 3 and 2.2 or 1.8)
             -- Soft outer halo for hitbox offset.
             local softPx = math.min(pxR - 1, (b.yd + 3) * pxPerYd)
-            if softPx > rPx + 1.5 then
-                drawRing(softRings[i], softPx, cr, cg, cb, alpha * 0.38, 1.0)
+            if softPx > rPx + 1.2 then
+                drawRing(softRings[i], softPx, cr, cg, cb, alpha * 0.42, 1.2)
             else
                 hidePoly(softRings[i])
             end
@@ -415,9 +415,9 @@ onOverlayUpdate = function(_, elapsed)
         if vyd then
             local rPx = math.min(pxR - 1, vyd * pxPerYd)
             local distFromPulse = math.abs(pulsePx - rPx)
-            local pingBoost = distFromPulse < 16 and (1 - distFromPulse / 16) * 0.22 or 0
-            local alpha = math.min(0.34, 0.11 + pingBoost)
-            drawRing(vigRings[i], rPx, 1.0, 0.84, 0.28, alpha, 1.3)
+            local pingBoost = distFromPulse < 16 and (1 - distFromPulse / 16) * 0.32 or 0
+            local alpha = math.min(0.68, 0.30 + pingBoost)
+            drawRing(vigRings[i], rPx, 1.0, 0.84, 0.28, alpha, 1.8)
         else
             hidePoly(vigRings[i])
         end
