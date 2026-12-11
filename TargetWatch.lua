@@ -2072,22 +2072,19 @@ local function refreshBody()
             end
         end
         local cKind = exists(castDur) and addon.ClassifyCast and addon.ClassifyCast(cSpellId, cLabel, false) or nil
-        if inPvp and isPlayer and exists(castDur) and addon.GateProbeSet
+        if inPvp and isPlayer and not cKind and exists(castDur)
             and addon.IsHealerCapableClass and addon.IsHealerCapableClass(who) then
-            local function probeVal(fn, ...)
-                local okV, v = pcall(fn, ...)
-                if not okV then return "err" end
-                if issecretvalue(v) then return "secret" end
-                return tostring(v)
-            end
             local t = c.targetToken
-            local mode = InCombatLockdown() and "combat" or "ooc"
-            addon.GateProbeSet("G10_cast_target", ("%s:ex=%s,atk=%s,pl=%s,fr=%s"):format(
-                mode,
-                probeVal(UnitExists, t),
-                probeVal(UnitCanAttack, "player", t),
-                probeVal(UnitIsPlayer, t),
-                probeVal(UnitIsFriend, who, t)))
+            local okEx, ex = pcall(UnitExists, t)
+            local okPl, pl = pcall(UnitIsPlayer, t)
+            local okAtk, atk = pcall(UnitCanAttack, "player", t)
+            local okFr, fr = pcall(UnitIsFriend, who, t)
+            local okDead, dead = pcall(UnitIsDeadOrGhost, t)
+            if okEx and publicTrue(ex) and okPl and publicTrue(pl)
+                and okAtk and publicTrue(atk) and okFr and publicTrue(fr)
+                and not (okDead and publicTrue(dead)) then
+                cKind = "heal"
+            end
         end
         if isPlayer and cKind == "heal" and addon.ObserveHealCast then
             addon.ObserveHealCast(who)
@@ -2269,7 +2266,6 @@ local function refreshBody()
         oocDisplayed = slotted
     end
     syncIndividualButtons(oocDisplayed or roster, counts)
-    if inPvp and addon.ProbeMeterHealing then addon.ProbeMeterHealing(recentPlayer) end
     addon.SyncActions()
     local prepared, clickableSlots = {}, {}
     for _, button in ipairs(addon.GetTargets() or {}) do
