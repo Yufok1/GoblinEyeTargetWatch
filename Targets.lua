@@ -3,11 +3,13 @@ local slots = {}
 local header
 local actionsFrame
 local healButtons = {}
+local tankButton
 
 -- Keybind labels for Bindings.xml.
 BINDING_HEADER_GOBLINEYE_HEADER = "Goblin Eye Enemy Radar"
 _G["BINDING_NAME_CLICK GoblinEyeHeal1:LeftButton"] = "Target Enemy Healer 1"
 _G["BINDING_NAME_CLICK GoblinEyeHeal2:LeftButton"] = "Target Enemy Healer 2"
+_G["BINDING_NAME_CLICK GoblinEyeTank:LeftButton"] = "Target Tank's Target"
 _G["BINDING_NAME_GOBLINEYE_SAY_RADAR"] = "Speak Radar Summary"
 
 -- Pet and party targets are left out: they nearly always point at a mob
@@ -98,6 +100,43 @@ function addon.InitTargets(anchor, width, height, onClick, beforeClick)
     healButtons[1] = makeHealButton(actionsFrame, 1, 152)
     healButtons[2] = makeHealButton(actionsFrame, 2, 212)
 
+    local tb = CreateFrame("Button", "GoblinEyeTank", actionsFrame, "SecureActionButtonTemplate")
+    tb:SetPoint("TOPLEFT", actionsFrame, "TOPLEFT", 152, -4)
+    tb:SetSize(82, 21)
+    local tfill = tb:CreateTexture(nil, "BACKGROUND")
+    tfill:SetAllPoints()
+    tfill:SetColorTexture(0.24, 0.17, 0.08, 1)
+    local tedge = tb:CreateTexture(nil, "BORDER")
+    tedge:SetPoint("BOTTOMLEFT", 0, 0)
+    tedge:SetPoint("BOTTOMRIGHT", 0, 0)
+    tedge:SetHeight(1)
+    tedge:SetColorTexture(1.0, 0.72, 0.25, 0.9)
+    local tlbl = tb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    tlbl:SetPoint("LEFT", 3, 0)
+    tlbl:SetPoint("RIGHT", -3, 0)
+    tlbl:SetJustifyH("CENTER")
+    tlbl:SetMaxLines(1)
+    tlbl:SetText("Tank target")
+    tb.label = tlbl
+    tb:SetAttribute("type1", "macro")
+    tb:SetAttribute("macrotext1", "")
+    tb:RegisterForClicks("AnyUp", "AnyDown")
+    tb:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Target Tank's Target")
+        GameTooltip:AddLine("Selects your group tank's current hostile target (works in combat).", 1, 1, 1, true)
+        local key = GetBindingKey and GetBindingKey("CLICK GoblinEyeTank:LeftButton")
+        if key and key ~= "" then
+            GameTooltip:AddLine("Keybind: " .. key, 0.55, 1, 0.38)
+        else
+            GameTooltip:AddLine("Bind in Key Bindings → AddOns → Goblin Eye, or /click GoblinEyeTank", 0.8, 0.85, 0.85, true)
+        end
+        GameTooltip:Show()
+    end)
+    tb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    tb:Hide()
+    tankButton = tb
+
     local previous = CreateFrame("Button", nil, header, "SecureActionButtonTemplate")
     previous:SetPoint("TOPRIGHT", -8, -4)
     previous:SetSize(92, 21)
@@ -175,6 +214,10 @@ end
 
 function addon.GetHealButtons()
     if #healButtons > 0 then return healButtons end
+end
+
+function addon.GetTankButton()
+    return tankButton
 end
 
 -- A prepared button takes clicks across the whole row.

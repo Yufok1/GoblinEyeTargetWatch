@@ -962,7 +962,60 @@ function addon.BoundHealerSlot(name)
     return nil
 end
 
+local function syncTankAction()
+    local tb = addon.GetTankButton and addon.GetTankButton()
+    if not tb or InCombatLockdown() then return end
+    if addon.InPvpInstance() then
+        if tb:GetAttribute("macrotext1") ~= "" then tb:SetAttribute("macrotext1", "") end
+        tb:Hide()
+        return
+    end
+    local inGroup = type(IsInGroup) == "function" and IsInGroup()
+    if not inGroup then
+        if tb:GetAttribute("macrotext1") ~= "" then tb:SetAttribute("macrotext1", "") end
+        tb:Hide()
+        return
+    end
+    local okMyRole, myRole = pcall(UnitGroupRolesAssigned, "player")
+    if okMyRole and not issecretvalue(myRole) and myRole == "TANK" then
+        if tb:GetAttribute("macrotext1") ~= "" then tb:SetAttribute("macrotext1", "") end
+        tb:Hide()
+        return
+    end
+    local inRaid = type(IsInRaid) == "function" and IsInRaid()
+    local prefix = inRaid and "raid" or "party"
+    local count = inRaid and (GetNumGroupMembers and GetNumGroupMembers() or 0) or 4
+    if count > 40 then count = 40 end
+    local tankUnit, fallbackUnit
+    for i = 1, count do
+        local u = prefix .. i
+        local okEx, ex = pcall(UnitExists, u)
+        if okEx and not issecretvalue(ex) and ex == true then
+            local okMe, isMe = pcall(UnitIsUnit, u, "player")
+            if not (okMe and not issecretvalue(isMe) and isMe == true) then
+                if not fallbackUnit and not inRaid then fallbackUnit = u end
+                local okR, r = pcall(UnitGroupRolesAssigned, u)
+                if okR and not issecretvalue(r) and r == "TANK" then
+                    tankUnit = u
+                    break
+                end
+            end
+        end
+    end
+    local chosen = tankUnit or fallbackUnit
+    if chosen then
+        local action = "/target [@" .. chosen .. "target,harm,nodead]"
+        if tb:GetAttribute("macrotext1") ~= action then tb:SetAttribute("macrotext1", action) end
+        tb.label:SetText(tankUnit and "Tank target" or "Assist")
+        tb:Show()
+    else
+        if tb:GetAttribute("macrotext1") ~= "" then tb:SetAttribute("macrotext1", "") end
+        tb:Hide()
+    end
+end
+
 function addon.SyncActions()
+    syncTankAction()
     local buttons = addon.GetHealButtons()
     if not buttons then return end
     if not addon.InPvpInstance() then

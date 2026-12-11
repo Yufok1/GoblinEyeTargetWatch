@@ -1,6 +1,7 @@
 <Bindings>
     <Binding name="CLICK GoblinEyeHeal1:LeftButton" header="GOBLINEYE_HEADER" category="ADDONS"/>
     <Binding name="CLICK GoblinEyeHeal2:LeftButton" category="ADDONS"/>
+    <Binding name="CLICK GoblinEyeTank:LeftButton" category="ADDONS"/>
     <Binding name="GOBLINEYE_SAY_RADAR" category="ADDONS">
         if GoblinEyeSayRadar then GoblinEyeSayRadar() end
     </Binding>
