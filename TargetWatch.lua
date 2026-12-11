@@ -124,14 +124,22 @@ alertStrip.count:SetPoint("CENTER", alertStrip.block, "CENTER")
 alertStrip.count:SetTextColor(1, 1, 1)
 alertStrip.caption = textAt(alertStrip, "GameFontHighlightSmall", "LEFT", 88, 0, panelWidth - 98, "LEFT")
 alertStrip:Hide()
-local caption = {text = nil, untilTime = 0}
+local caption = {text = nil, plain = nil, untilTime = 0}
 local burstText, burstUntil = nil, 0
 
--- The voice reports each line it speaks, with the row it is about.
-function addon.ShowCaption(phrase, tier, label)
+-- The voice reports each line it speaks, with the row it is about. keep:
+-- a fuller line still up that starts with the same words ("Rare nearby
+-- (Name)") stays, and only lasts longer.
+function addon.ShowCaption(phrase, tier, label, keep)
+    local now = GetTime()
+    if keep and caption.plain and now < caption.untilTime and caption.plain:sub(1, #phrase) == phrase then
+        caption.untilTime = now + 4
+        return
+    end
+    caption.plain = phrase
     local color = tier == "warning" and "ff5a4a" or "ffb050"
     caption.text = ("|cff%s%s|r%s"):format(color, phrase, label and ("  |cff9aa6a8#" .. label .. "|r") or "")
-    caption.untilTime = GetTime() + 4
+    caption.untilTime = now + 4
 end
 
 local function updateAlertStrip(onYou)
@@ -2210,7 +2218,7 @@ local function refreshBody()
                         addon.NoteRareSeen[rName] = now
                         local kindTxt = mobRank == "worldboss" and "Boss" or "Rare"
                         addon.ShowCaption(kindTxt .. " nearby (" .. rName .. ")", "caution")
-                        addon.VoiceEvent(kindTxt .. " nearby", 3.2, nil)
+                        if addon.Get("rares") then addon.VoiceEvent(kindTxt .. " nearby", 3.2, nil) end
                     end
                 end
             end

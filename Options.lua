@@ -190,13 +190,13 @@ local function build()
 
     header("Alerts")
     checkbox("alarm", "Alerts", "Banners and sounds for enemy players, bounties, rares and treasures.")
-    checkbox("alertSound", "Alert sound", "Play a sound with each banner.")
+    checkbox("alertSound", "Alert sound", "Play a sound with each banner, and with each call shown as text while spoken callouts are off.")
     checkbox("threatSounds", "Distinct sounds for stealth and healers",
         "Play a sharper sound when a Rogue, Druid, or enemy healer enters radar range.")
     checkbox("burstAlert", "Self-burst spike alert",
         "Flash the alert strip red and warn when you lose 25%+ HP in 1.5 seconds (18%+ while CC'd).")
     checkbox("speech", "Spoken callouts",
-        "Speak short calls only when things get worse: Ash on you, 3 on you, 2 on healer, 1 incoming, Ash back, Ash vanished, 3 on Ash. Calls about you cut in; the rest wait their turn. Uses your WoW voice settings.")
+        "Speak short calls only when things get worse: Ash on you, 3 on you, 2 on healer, 1 incoming, Ash back, Ash vanished, 3 on Ash. Calls about you cut in; the rest wait their turn. Uses your WoW voice settings. Off: the same calls show as text above the radar with a short sound.")
     checkbox("rares", "Rare and treasure alerts", "Banners for rares and treasures on the minimap.")
     checkbox("vanish", "Stealth warning", "Warn when a living enemy player close by suddenly drops off the radar.")
     slider("vanishRange", "Stealth warning range", "How close a vanished player must have been.", 10, 40, 5, yards)

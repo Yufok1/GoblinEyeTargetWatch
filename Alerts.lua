@@ -104,7 +104,11 @@ local function show(unit, name, detail, sound)
     banner:Show()
     pop:Play()
     C_Timer.After(2.6, function() if run == mine then fadeOut:Play() end end)
-    if PlaySound and sound and addon.Get("alertSound") then pcall(PlaySound, sound, "Master") end
+    if PlaySound and sound and addon.Get("alertSound") then
+        pcall(PlaySound, sound, "Master")
+        -- Calls shown with speech off skip their own sound right after this one.
+        addon.lastAlertSoundAt = GetTime()
+    end
 end
 
 -- An enemy player alarms again only after some time out of view (two

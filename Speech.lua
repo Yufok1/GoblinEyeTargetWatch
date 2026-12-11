@@ -3,7 +3,9 @@ local _, addon = ...
 -- One private caller, three tiers. Warning: enemies newly on you. Caution:
 -- healer pressure, a returning killer, a close vanish, a wave of new enemies,
 -- the team's target. Everything else stays on screen only. Calls speak only
--- when things get worse; silence means nothing new.
+-- when things get worse; silence means nothing new. With speech off the same
+-- calls, under the same gaps and limits, show on the alert strip with a
+-- short sound instead.
 local previous, nextCall = {}, 0
 local onYouPrev, lastOnYou, rearmed = {}, {}, {}
 local level, clearSamples, nextWarning = 0, 0, 0
@@ -42,6 +44,30 @@ local function say(phrase)
     return ok and accepted ~= false
 end
 
+-- The sound for a call when speech is off. One sound per moment: none within
+-- two seconds of the last one, or three of a banner's own sound. In
+-- battlegrounds and arenas only calls about you sound, unless player alerts
+-- are turned on there.
+local warningChime = SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959
+local cautionChime = SOUNDKIT and SOUNDKIT.MAP_PING or 3175
+local lastChime = -10
+
+local function chime(tier)
+    if not (PlaySound and addon.Get("alertSound")) then return end
+    local now = GetTime()
+    if now - lastChime < 2 or now - (addon.lastAlertSoundAt or -10) < 3 then return end
+    if tier ~= "warning" and addon.InPvpInstance() and not addon.Get("pvpAlerts") then return end
+    lastChime = now
+    pcall(PlaySound, tier == "warning" and warningChime or cautionChime, "Master")
+end
+
+-- Says the call, or with speech off sounds it. True when the call went out.
+local function deliver(phrase, tier)
+    if addon.Get("speech") then return say(phrase) end
+    chime(tier)
+    return true
+end
+
 function addon.ResetTargetVoice()
     previous = {}
     onYouPrev, lastOnYou, rearmed = {}, {}, {}
@@ -52,23 +78,26 @@ end
 -- One-off calls from other parts of the radar ("Ash back", "Ash vanished").
 -- They wait at most three seconds for a free moment, then drop.
 function addon.VoiceEvent(phrase, weight, label)
-    if not addon.Get("speech") or not addon.Get("alarm") then return end
+    if not addon.Get("alarm") then return end
     events[#events + 1] = {phrase = phrase, weight = weight, label = label, at = GetTime()}
 end
 
 local lastUrgentAt, lastSpoken = 0, 0
 function addon.SpeakUrgent(phrase)
-    if not addon.Get("speech") or not addon.Get("alarm") then return end
+    if not addon.Get("alarm") then return end
     local now = GetTime()
     if now - lastUrgentAt < 8 then return end
-    if not (C_VoiceChat and C_VoiceChat.SpeakText and voice()) then return end
-    if C_VoiceChat.StopSpeakingText then pcall(C_VoiceChat.StopSpeakingText) end
-    if say(phrase) then
+    local speech = addon.Get("speech")
+    if speech then
+        if not (C_VoiceChat and C_VoiceChat.SpeakText and voice()) then return end
+        if C_VoiceChat.StopSpeakingText then pcall(C_VoiceChat.StopSpeakingText) end
+    end
+    if deliver(phrase, "warning") then
         lastUrgentAt = now
         lastSpoken = now
         nextWarning = math.max(nextWarning, now + 2)
         nextCall = math.max(nextCall, now + 5)
-        if addon.ShowCaption then addon.ShowCaption(phrase, "warning") end
+        if addon.ShowCaption then addon.ShowCaption(phrase, "warning", nil, not speech) end
     end
 end
 
@@ -81,6 +110,7 @@ local function spoken(enemy)
 end
 
 local function stopSpeech()
+    if not addon.Get("speech") then return end
     if C_VoiceChat and C_VoiceChat.StopSpeakingText then pcall(C_VoiceChat.StopSpeakingText) end
 end
 
@@ -152,20 +182,21 @@ end
 
 -- extra: { healer = confirmed healer pressure, wave = new enemies arriving }.
 function addon.UpdateTargetVoice(now, enemies, alliesByEnemy, focus, check, extra)
-    if not addon.Get("speech") or not addon.Get("alarm") then
+    if not addon.Get("alarm") then
         addon.ResetTargetVoice()
         return
     end
+    local keep = not addon.Get("speech")
     extra = extra or {}
     local warning, warned = warningCall(now, enemies, check, now >= nextWarning), nil
     if warning then
         stopSpeech()
-        if say(warning.phrase) then
+        if deliver(warning.phrase, "warning") then
             lastSpoken = now
             nextWarning = now + 2
             nextCall = math.max(nextCall, now + math.max(5, 2 + #warning.phrase * 0.09))
             saidAt[warning.phrase] = now
-            if addon.ShowCaption then addon.ShowCaption(warning.phrase, "warning", warning.label) end
+            if addon.ShowCaption then addon.ShowCaption(warning.phrase, "warning", warning.label, keep) end
             warned = warning.phrase
         end
     end
@@ -213,7 +244,7 @@ function addon.UpdateTargetVoice(now, enemies, alliesByEnemy, focus, check, extr
     local highUrgency = best and (best.weight or 0) >= 3.3 and (now - lastSpoken >= 2.5)
     if best and (highUrgency or cautionAllowed(now)) then
         if best.who == "healer" then stopSpeech() end
-        if say(best.phrase) then
+        if deliver(best.phrase, "caution") then
         lastSpoken = now
         best.announced = best.level or true
         for i = #events, 1, -1 do
@@ -222,7 +253,7 @@ function addon.UpdateTargetVoice(now, enemies, alliesByEnemy, focus, check, extr
         nextCall = now + math.max(highUrgency and 4 or 7, 2 + #best.phrase * 0.09)
         if not highUrgency then recentCalls[#recentCalls + 1] = now end
         saidAt[best.phrase] = now
-            if addon.ShowCaption then addon.ShowCaption(best.phrase, "caution", best.label) end
+            if addon.ShowCaption then addon.ShowCaption(best.phrase, "caution", best.label, keep) end
             return best.phrase
         end
     end
@@ -231,7 +262,7 @@ end
 -- F1/F26: Drain queued VoiceEvents inside PvE instances where SampleTeamFocus
 -- returns early. Keeps open-world/PvP UpdateTargetVoice priority untouched.
 function addon.DrainVoice()
-    if not addon.Get("speech") or not addon.Get("alarm") then
+    if not addon.Get("alarm") then
         addon.ResetTargetVoice()
         return
     end
@@ -248,7 +279,7 @@ function addon.DrainVoice()
     end
     local highUrgency = best and (best.weight or 0) >= 3.3 and (now - lastSpoken >= 2.5)
     if best and (highUrgency or cautionAllowed(now)) then
-        if say(best.phrase) then
+        if deliver(best.phrase, "caution") then
             lastSpoken = now
             for i = #events, 1, -1 do
                 if events[i] == best then table.remove(events, i) end
@@ -256,7 +287,7 @@ function addon.DrainVoice()
             nextCall = now + math.max(highUrgency and 4 or 7, 2 + #best.phrase * 0.09)
             if not highUrgency then recentCalls[#recentCalls + 1] = now end
             saidAt[best.phrase] = now
-            if addon.ShowCaption then addon.ShowCaption(best.phrase, "caution", best.label) end
+            if addon.ShowCaption then addon.ShowCaption(best.phrase, "caution", best.label, not addon.Get("speech")) end
             return best.phrase
         end
     end
