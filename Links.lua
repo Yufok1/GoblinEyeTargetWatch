@@ -809,23 +809,35 @@ local function newMarker()
     local m = CreateFrame("Frame", nil, canvas)
     m:SetSize(52, 22)
     m:EnableMouse(false)
-    -- Glowing colored aura anchored around the mob's nameplate for same-name packs.
+    -- Soft multi-layer radial aura anchored around the mob's nameplate (no box borders).
     local aura = CreateFrame("Frame", nil, canvas)
+    aura:SetSize(170, 78)
     aura:EnableMouse(false)
     aura:Hide()
-    aura.glow = aura:CreateTexture(nil, "BACKGROUND")
-    aura.glow:SetAllPoints()
-    aura.glow:SetBlendMode("ADD")
-    local function auraEdge()
-        local t = aura:CreateTexture(nil, "OVERLAY")
-        t:SetBlendMode("ADD")
-        return t
+    aura.rings = {}
+    local ringSpecs = {
+        { w = 170, h = 78, a = 0.11 },
+        { w = 136, h = 60, a = 0.16 },
+        { w = 104, h = 44, a = 0.22 },
+        { w = 74,  h = 30, a = 0.28 },
+    }
+    for idx, sp in ipairs(ringSpecs) do
+        local tex = aura:CreateTexture(nil, "BACKGROUND", nil, idx - 1)
+        tex:SetPoint("CENTER")
+        tex:SetSize(sp.w, sp.h)
+        tex:SetColorTexture(1, 1, 1, sp.a)
+        tex:SetBlendMode("ADD")
+        if aura.CreateMaskTexture then
+            local mask = aura:CreateMaskTexture()
+            mask:SetPoint("CENTER")
+            mask:SetSize(sp.w, sp.h)
+            if not pcall(mask.SetTexture, mask, "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") then
+                pcall(mask.SetTexture, mask, "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
+            end
+            tex:AddMaskTexture(mask)
+        end
+        aura.rings[idx] = { tex = tex, a = sp.a }
     end
-    aura.top, aura.bottom, aura.left, aura.right = auraEdge(), auraEdge(), auraEdge(), auraEdge()
-    aura.top:SetPoint("TOPLEFT"); aura.top:SetPoint("TOPRIGHT"); aura.top:SetHeight(3)
-    aura.bottom:SetPoint("BOTTOMLEFT"); aura.bottom:SetPoint("BOTTOMRIGHT"); aura.bottom:SetHeight(3)
-    aura.left:SetPoint("TOPLEFT"); aura.left:SetPoint("BOTTOMLEFT"); aura.left:SetWidth(3)
-    aura.right:SetPoint("TOPRIGHT"); aura.right:SetPoint("BOTTOMRIGHT"); aura.right:SetWidth(3)
     m.aura = aura
     -- Solid colored pill behind the #NN overhead badge.
     m.pillBorder = m:CreateTexture(nil, "BACKGROUND")
@@ -1078,13 +1090,11 @@ function addon.MarkPlate(token, label, color, isTarget, hovered, team, cue, badg
         end
         if m.aura then
             pcall(m.aura.ClearAllPoints, m.aura)
-            if pcall(m.aura.SetPoint, m.aura, "TOPLEFT", plate, "TOPLEFT", -10, 10)
-                and pcall(m.aura.SetPoint, m.aura, "BOTTOMRIGHT", plate, "BOTTOMRIGHT", 10, -10) then
-                m.aura.glow:SetColorTexture(r, g, b, isTarget and 0.34 or 0.24)
-                m.aura.top:SetColorTexture(r, g, b, 0.98)
-                m.aura.bottom:SetColorTexture(r, g, b, 0.98)
-                m.aura.left:SetColorTexture(r, g, b, 0.98)
-                m.aura.right:SetColorTexture(r, g, b, 0.98)
+            if pcall(m.aura.SetPoint, m.aura, "CENTER", plate, "CENTER", 0, 0) then
+                local boost = isTarget and 1.35 or 1.0
+                for _, ring in ipairs(m.aura.rings) do
+                    ring.tex:SetColorTexture(r, g, b, math.min(0.65, ring.a * boost))
+                end
                 pcall(m.aura.Show, m.aura)
             end
         end
