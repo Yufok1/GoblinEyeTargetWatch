@@ -338,6 +338,10 @@ local g6PersistedGapHits, g6PersistedGapOk = 0, 0
 local healerCapableClass = {
     PRIEST = true, PALADIN = true, SHAMAN = true, DRUID = true,
 }
+function addon.IsHealerCapableClass(unit)
+    local token = unit and addon.KnownClass(unit)
+    return readableString(token) and healerCapableClass[token] == true or false
+end
 local nonHealerPower = {
     [1] = true, -- Rage (Bear Form)
     [3] = true, -- Energy (Cat Form)
