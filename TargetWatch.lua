@@ -2999,10 +2999,15 @@ local elapsedSinceRefresh, elapsedSincePlateScan = 0, 0
 local bgRefreshCount, bgRefreshWindow = 0, 0
 local b14AllCombat, b14MinCombat, b14LastWrite = false, nil, 0
 local b14Seeded, b14MaxFrame, b14Hitches = false, 0, 0
+-- Finer timing: the slowest frame in a fight (ms), and the addon's own time
+-- per refresh (average in the last window, worst seen), in milliseconds.
+local b14WorstMs, b14RefreshMaxMs, b14RefreshSum, b14RefreshN = 0, 0, 0, 0
+local profileClock = type(debugprofilestop) == "function" and debugprofilestop or nil
 local function resetB14()
     bgRefreshCount, bgRefreshWindow = 0, 0
     b14AllCombat, b14MinCombat, b14LastWrite = false, nil, 0
     b14Seeded, b14MaxFrame, b14Hitches = false, 0, 0
+    b14WorstMs, b14RefreshMaxMs, b14RefreshSum, b14RefreshN = 0, 0, 0, 0
 end
 panel:SetScript("OnUpdate", function(_, elapsed)
     if (settings and settings.hidden) or not panel:IsShown() then return end
@@ -3014,8 +3019,14 @@ panel:SetScript("OnUpdate", function(_, elapsed)
     elapsedSinceRefresh = elapsedSinceRefresh + elapsed
     if refreshPending or elapsedSinceRefresh >= 0.25 then
         elapsedSinceRefresh = 0
+        local t0 = profileClock and profileClock()
         refresh()
         if addon.InPvpInstance() then
+            if t0 then
+                local cost = profileClock() - t0
+                b14RefreshSum, b14RefreshN = b14RefreshSum + cost, b14RefreshN + 1
+                if cost > b14RefreshMaxMs then b14RefreshMaxMs = cost end
+            end
             if bgRefreshWindow == 0 then b14AllCombat = InCombatLockdown() end
             bgRefreshCount = bgRefreshCount + 1
         else
@@ -3035,10 +3046,18 @@ panel:SetScript("OnUpdate", function(_, elapsed)
                     if mc and (b14MinCombat == nil or mc < b14MinCombat) then b14MinCombat = mc end
                     local ht = tonumber(existing:match("hitches=(%d+)"))
                     if ht and ht > b14Hitches then b14Hitches = ht end
+                    local wf = tonumber(existing:match("worstFrameMs=(%d+)"))
+                    if wf and wf > b14WorstMs then b14WorstMs = wf end
+                    local rm = tonumber(existing:match("refreshMaxMs=([%d%.]+)"))
+                    if rm and rm > b14RefreshMaxMs then b14RefreshMaxMs = rm end
                 end
             end
             local hz = bgRefreshCount / bgRefreshWindow
             local changed = false
+            if b14AllCombat and b14MaxFrame * 1000 > b14WorstMs then
+                b14WorstMs = math.floor(b14MaxFrame * 1000 + 0.5)
+                changed = true
+            end
             if b14AllCombat and b14MaxFrame >= 1.0 then
                 b14Hitches = b14Hitches + 1
                 changed = true
@@ -3049,10 +3068,13 @@ panel:SetScript("OnUpdate", function(_, elapsed)
             local now = GetTime()
             if addon.GateProbe and b14MinCombat ~= nil and (changed or (now - b14LastWrite) >= 30) then
                 b14LastWrite = now
-                addon.GateProbe("B14_bg_refresh_hz", ("last=%.1f/s minCombat=%s hitches=%d"):format(
-                    hz, b14MinCombat and ("%.1f/s"):format(b14MinCombat) or "none", b14Hitches))
+                addon.GateProbe("B14_bg_refresh_hz", ("last=%.1f/s minCombat=%s hitches=%d worstFrameMs=%d refreshAvgMs=%s refreshMaxMs=%s"):format(
+                    hz, b14MinCombat and ("%.1f/s"):format(b14MinCombat) or "none", b14Hitches, b14WorstMs,
+                    b14RefreshN > 0 and ("%.1f"):format(b14RefreshSum / b14RefreshN) or "n/a",
+                    profileClock and ("%.1f"):format(b14RefreshMaxMs) or "n/a"))
             end
             bgRefreshCount, bgRefreshWindow, b14MaxFrame = 0, 0, 0
+            b14RefreshSum, b14RefreshN = 0, 0
             b14AllCombat = InCombatLockdown()
         end
     end
