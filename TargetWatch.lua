@@ -643,6 +643,21 @@ local function plainName(unit)
     local first, last = UnitName(unit)
     local player = addon.IsKnownPlayer(unit)
     if player then
+        if addon.GateProbeSet and addon.InPvpInstance() and isEnemy(unit) then
+            local lKind
+            if issecretvalue(last) then
+                lKind = "secret"
+            elseif last == nil or last == "" then
+                lKind = "nil"
+            elseif type(last) == "string" and last:find("-", 1, true) then
+                lKind = "dash"
+            elseif type(last) == "string" and last:find(" ", 1, true) then
+                lKind = "space"
+            else
+                lKind = "word"
+            end
+            addon.GateProbeSet("G7_name_forms", "last=" .. lKind .. ":" .. (InCombatLockdown() and "combat" or "ooc"))
+        end
         local ok, full = pcall(GetUnitName, unit, false)
         if ok and not issecretvalue(full) and type(full) == "string" and full ~= "" then
             full = full:gsub(" %(%*%)$", "")
@@ -650,7 +665,7 @@ local function plainName(unit)
         end
         if not issecretvalue(first) and type(first) == "string"
             and not issecretvalue(last) and type(last) == "string" and last ~= "" then
-            return (first .. " " .. last):gsub(" %(%*%)$", "")
+            return ((first .. " " .. last):gsub(" %(%*%)$", ""))
         end
     end
     if not issecretvalue(first) and type(first) == "string" and first ~= "" then
@@ -884,17 +899,52 @@ end
 -- sighting from BG scoreboard healers intersected with enemy recentSeen.
 local healSlots = { nil, nil }
 local boundHealNames = { nil, nil }
+local healCastAt, hSeenAt = {}, {}
+local g7ProbedNames = {}
+local healClickSeq, pendingHealClick = 0, nil
+
+function addon.NoteHealPreClick(btn, down)
+    if not btn or not btn.healerName or btn.healerName == "" then return end
+    local useDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false
+    if (down == true) ~= useDown then return end
+    if plainName("target") == btn.healerName then return end
+    healClickSeq = healClickSeq + 1
+    pendingHealClick = {
+        seq = healClickSeq,
+        at = GetTime(),
+        mode = InCombatLockdown() and "combat" or "ooc",
+    }
+end
+
+function addon.NoteHealPostClick(btn, down)
+    if not pendingHealClick then return end
+    local useDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false
+    if (down == true) ~= useDown then return end
+    local p = pendingHealClick
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.5, function()
+            if pendingHealClick and pendingHealClick.seq == p.seq then
+                pendingHealClick = nil
+                if addon.GateProbeSet then
+                    addon.GateProbeSet("G8_hslot_target", "miss:" .. p.mode)
+                end
+            end
+        end)
+    end
+end
 
 function addon.ResetHealSlots()
     healSlots[1], healSlots[2] = nil, nil
     local buttons = addon.GetHealButtons()
     if buttons and not InCombatLockdown() then
         boundHealNames[1], boundHealNames[2] = nil, nil
+        healCastAt, hSeenAt = {}, {}
         for i = 1, 2 do
             local b = buttons[i]
             if b then
                 b.healerName = nil
                 b.label:SetText("H" .. i)
+                b.label:SetTextColor(1, 1, 1)
                 if b:GetAttribute("macrotext1") ~= "" then b:SetAttribute("macrotext1", "") end
                 b:Hide()
             end
@@ -925,45 +975,54 @@ function addon.SyncActions()
         end
     end
     local now = GetTime()
-    local candidates = {}
-    for name, seenAt in pairs(recentSeen) do
-        if now - seenAt <= 600 and recentPlayer[name] and addon.IsHealerName(name) then
-            if name ~= healSlots[1] and name ~= healSlots[2] then
-                local pk = addon.EnemyHealerPeak and addon.EnemyHealerPeak(name) or 0
-                candidates[#candidates + 1] = { name = name, at = seenAt, peak = pk }
+    local skipScan = InCombatLockdown() and healSlots[1] and healSlots[2]
+    if not skipScan then
+        local candidates = {}
+        for name, seenAt in pairs(recentSeen) do
+            if now - seenAt <= 600 and recentPlayer[name] and addon.IsHealerName(name) then
+                if name ~= healSlots[1] and name ~= healSlots[2] then
+                    local pk = addon.EnemyHealerPeak and addon.EnemyHealerPeak(name) or 0
+                    candidates[#candidates + 1] = { name = name, at = seenAt, peak = pk }
+                end
             end
         end
-    end
-    table.sort(candidates, function(a, b)
-        if a.at ~= b.at then return a.at < b.at end
-        return a.name < b.name
-    end)
-    local remaining = {}
-    for _, c in ipairs(candidates) do
-        if not healSlots[1] then
-            healSlots[1] = c.name
-        elseif not healSlots[2] then
-            healSlots[2] = c.name
-        else
-            remaining[#remaining + 1] = c
-        end
-    end
-    if not InCombatLockdown() and #remaining > 0 and addon.EnemyHealerPeak then
-        table.sort(remaining, function(a, b)
-            if a.peak ~= b.peak then return a.peak > b.peak end
-            return a.at < b.at
+        table.sort(candidates, function(a, b)
+            if a.at ~= b.at then return a.at < b.at end
+            return a.name < b.name
         end)
-        for _, cand in ipairs(remaining) do
-            local p1, p2 = addon.EnemyHealerPeak(healSlots[1]), addon.EnemyHealerPeak(healSlots[2])
-            local weakIdx = (p1 <= p2) and 1 or 2
-            local incPeak = (weakIdx == 1) and p1 or p2
-            if incPeak < 0.5 * cand.peak and cand.peak >= 8 then
-                if not addon.IsBoardHealerName(healSlots[weakIdx]) or addon.IsBoardHealerName(cand.name) then
+        local remaining = {}
+        for _, c in ipairs(candidates) do
+            if not healSlots[1] then
+                healSlots[1] = c.name
+            elseif not healSlots[2] then
+                healSlots[2] = c.name
+            else
+                remaining[#remaining + 1] = c
+            end
+        end
+        if not InCombatLockdown() and #remaining > 0 and addon.EnemyHealerPeak then
+            table.sort(remaining, function(a, b)
+                if a.peak ~= b.peak then return a.peak > b.peak end
+                return a.at < b.at
+            end)
+            for _, cand in ipairs(remaining) do
+                if cand.peak < 8 then break end
+                local candBoard = addon.IsBoardHealerName(cand.name)
+                local weakIdx, incPeak
+                for slotIdx = 1, 2 do
+                    local inc = healSlots[slotIdx]
+                    local evictable = (not addon.IsBoardHealerName(inc)) or candBoard
+                    if evictable then
+                        local pk = addon.EnemyHealerPeak(inc)
+                        if not weakIdx or pk < incPeak then
+                            weakIdx, incPeak = slotIdx, pk
+                        end
+                    end
+                end
+                if weakIdx and incPeak < 0.5 * cand.peak then
                     healSlots[weakIdx] = cand.name
                     if addon.NoteHealDisplaced then addon.NoteHealDisplaced() end
                 end
-            else
-                break
             end
         end
     end
@@ -990,6 +1049,19 @@ function addon.SyncActions()
             elseif boundHealNames[i] then
                 local short = boundHealNames[i]:match("^%S+") or boundHealNames[i]
                 b.label:SetText(("H%d %s"):format(i, short))
+            end
+            local n
+            if combat then n = boundHealNames[i] else n = targetName end
+            if n then
+                if healCastAt[n] and (now - healCastAt[n]) < 1.5 then
+                    b.label:SetTextColor(0.35, 1.0, 0.45)
+                elseif hSeenAt[n] and (now - hSeenAt[n]) < 2.0 then
+                    b.label:SetTextColor(1.0, 1.0, 1.0)
+                else
+                    b.label:SetTextColor(0.55, 0.58, 0.60)
+                end
+            else
+                b.label:SetTextColor(1.0, 1.0, 1.0)
             end
         end
     end
@@ -1868,7 +1940,7 @@ local function isTankMode()
     return ok and not issecretvalue(role) and role == "TANK"
 end
 
-refresh = function()
+local function refreshBody()
     refreshPending = false
     local roster = {}
     local inPvp = addon.InPvpInstance()
@@ -2024,6 +2096,14 @@ refresh = function()
             local name = plainName(who)
             if targetingYou then onYou = onYou + 1 end
             if name then
+                if inPvp then
+                    hSeenAt[name] = now
+                    if cKind == "heal" then healCastAt[name] = now end
+                    if addon.GateProbeSet and addon.HasScoreboard and addon.HasScoreboard() and not g7ProbedNames[name] then
+                        g7ProbedNames[name] = true
+                        addon.GateProbeSet("G7_name_forms", "hit=" .. (addon.ScoreboardHasName(name) and "y" or "n"))
+                    end
+                end
                 players[#players+1] = { name = name, unit = who,
                     behind = c.plate and behindCamera(c.plate) or false, onYou = targetingYou }
                 local rec = c.plate and tracked[c.plate]
@@ -2306,6 +2386,12 @@ refresh = function()
     status:SetText(table.concat(cues, " · "))
 end
 
+refresh = function()
+    if addon.BeginKeyCache then addon.BeginKeyCache() end
+    refreshBody()
+    if addon.EndKeyCache then addon.EndKeyCache() end
+end
+
 -- Pick once per press across every row in this pack. All unidentified
 -- copies share one exact-name entry, so none can make the ring stall.
 local function memberAvailable(member, name)
@@ -2522,9 +2608,11 @@ end)
 local elapsedSinceRefresh, elapsedSincePlateScan = 0, 0
 local bgRefreshCount, bgRefreshWindow = 0, 0
 local b14AllCombat, b14MinCombat, b14LastWrite = false, nil, 0
+local b14Seeded, b14MaxFrame, b14Hitches = false, 0, 0
 local function resetB14()
     bgRefreshCount, bgRefreshWindow = 0, 0
     b14AllCombat, b14MinCombat, b14LastWrite = false, nil, 0
+    b14Seeded, b14MaxFrame, b14Hitches = false, 0, 0
 end
 panel:SetScript("OnUpdate", function(_, elapsed)
     elapsedSincePlateScan = elapsedSincePlateScan + elapsed
@@ -2545,21 +2633,35 @@ panel:SetScript("OnUpdate", function(_, elapsed)
     end
     if addon.InPvpInstance() then
         if not InCombatLockdown() then b14AllCombat = false end
+        if elapsed > b14MaxFrame then b14MaxFrame = elapsed end
         bgRefreshWindow = bgRefreshWindow + elapsed
         if bgRefreshWindow >= 2 then
+            if not b14Seeded then
+                b14Seeded = true
+                local existing = addon.gateLog and addon.gateLog.B14_bg_refresh_hz
+                if type(existing) == "string" then
+                    local mc = tonumber(existing:match("minCombat=([%d%.]+)/s"))
+                    if mc and (b14MinCombat == nil or mc < b14MinCombat) then b14MinCombat = mc end
+                    local ht = tonumber(existing:match("hitches=(%d+)"))
+                    if ht and ht > b14Hitches then b14Hitches = ht end
+                end
+            end
             local hz = bgRefreshCount / bgRefreshWindow
-            local dropped = false
-            if b14AllCombat and (b14MinCombat == nil or hz < b14MinCombat) then
+            local changed = false
+            if b14AllCombat and b14MaxFrame >= 1.0 then
+                b14Hitches = b14Hitches + 1
+                changed = true
+            elseif b14AllCombat and (b14MinCombat == nil or hz < b14MinCombat) then
                 b14MinCombat = hz
-                dropped = true
+                changed = true
             end
             local now = GetTime()
-            if addon.GateProbe and (dropped or (now - b14LastWrite) >= 30) then
+            if addon.GateProbe and b14MinCombat ~= nil and (changed or (now - b14LastWrite) >= 30) then
                 b14LastWrite = now
-                addon.GateProbe("B14_bg_refresh_hz", ("last=%.1f/s minCombat=%s"):format(
-                    hz, b14MinCombat and ("%.1f/s"):format(b14MinCombat) or "none"))
+                addon.GateProbe("B14_bg_refresh_hz", ("last=%.1f/s minCombat=%s hitches=%d"):format(
+                    hz, b14MinCombat and ("%.1f/s"):format(b14MinCombat) or "none", b14Hitches))
             end
-            bgRefreshCount, bgRefreshWindow = 0, 0
+            bgRefreshCount, bgRefreshWindow, b14MaxFrame = 0, 0, 0
             b14AllCombat = InCombatLockdown()
         end
     end
@@ -2720,7 +2822,15 @@ events:SetScript("OnEvent", function(self, event, unit)
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         addNameplate(unit)
     end
+    if event == "PLAYER_TARGET_CHANGED" and pendingHealClick then
+        local p = pendingHealClick
+        pendingHealClick = nil
+        if addon.GateProbeSet and (GetTime() - p.at) <= 0.5 then
+            addon.GateProbeSet("G8_hslot_target", "hit:" .. p.mode)
+        end
+    end
     if event == "NAME_PLATE_UNIT_REMOVED" then
+        if addon.EndKeyCache then addon.EndKeyCache() end
         removeNameplate(unit)
     elseif event == "PLAYER_ENTERING_WORLD" then
         addon.ResetTeamFocus()
@@ -2731,6 +2841,7 @@ events:SetScript("OnEvent", function(self, event, unit)
         behindGlyph:Hide()
         clearHeldPlayers()
         recentSeen, recentPlayer, packCursor, lastCastCallAt = {}, {}, {}, {}
+        healCastAt, hSeenAt, g7ProbedNames, pendingHealClick = {}, {}, {}, nil
         lastResortAt = 0
         prevLooseCount = 0
         lockedPlate, lockedPosition = nil, nil

@@ -106,10 +106,32 @@ function addon.FullPlayerName(unit)
     end
 end
 
+local wipeTable = wipe or function(t) for k in pairs(t) do t[k] = nil end end
+local keyCache, guidCache, keyCacheAt, keyCacheOn = {}, {}, -1, false
+
+function addon.BeginKeyCache()
+    wipeTable(keyCache)
+    wipeTable(guidCache)
+    keyCacheAt = GetTime()
+    keyCacheOn = true
+end
+
+function addon.EndKeyCache()
+    keyCacheOn = false
+    wipeTable(keyCache)
+    wipeTable(guidCache)
+end
+
 local function unitKeys(unit)
+    local useCache = keyCacheOn and keyCacheAt == GetTime() and readableString(unit)
+    if useCache then
+        local cached = keyCache[unit]
+        if cached then return cached, guidCache[unit] or nil end
+    end
     local keys = {}
     local ok, guid = pcall(UnitGUID, unit)
-    if ok and readableString(guid) then keys[#keys+1] = guid end
+    local validGuid = ok and readableString(guid) and guid or nil
+    if validGuid then keys[#keys+1] = validGuid end
     local full = addon.FullPlayerName(unit)
     if full then keys[#keys+1] = full end
     local okRealm, withRealm = pcall(GetUnitName, unit, true)
@@ -117,7 +139,11 @@ local function unitKeys(unit)
         withRealm = stripCrossRealm(withRealm)
         if withRealm ~= full then keys[#keys+1] = withRealm end
     end
-    return keys, ok and readableString(guid) and guid or nil
+    if useCache then
+        keyCache[unit] = keys
+        guidCache[unit] = validGuid or false
+    end
+    return keys, validGuid
 end
 
 local function state(value)
@@ -255,6 +281,19 @@ local function learnScoreboard()
             byKey[guid] = token
             if healer then healers[guid] = true end
         end
+        if addon.GateProbeSet then
+            if issecretvalue(name) then
+                addon.GateProbeSet("G7_name_forms", "board=secret")
+            elseif type(name) == "string" and name ~= "" then
+                local hasSpace = name:find(" ", 1, true) ~= nil
+                local hasDash = name:find("-", 1, true) ~= nil
+                local bKind = (hasSpace and hasDash) and "spacedash"
+                    or (hasDash and "dash")
+                    or (hasSpace and "space")
+                    or "word"
+                addon.GateProbeSet("G7_name_forms", "board=" .. bKind)
+            end
+        end
         if readableString(name) then
             local bare = name:match("^[^-]+") or name
             byKey[name], byKey[bare] = token, token
@@ -288,11 +327,14 @@ end
 -- battleground scoreboard lists. Returns where the answer came from.
 -- S1 + B1/B5/B13/B14: Heal-Cast Time Enemy Healer Engine + BG Power Disqualification.
 -- Tracks decaying heal-cast seconds per enemy player (h = h * 0.5^((now-t)/30) + dt,
--- dt capped to real elapsed <= 0.35s). Active at h >= 4s, sticky for match at h >= 8s.
+-- dt uses elapsed gap when <= 0.6s, else 0.25s). Active at h >= 4s, sticky for match at h >= 8s.
 -- Bear/Cat Druids (Rage/Energy) are disqualified unless actively heal-casting.
 local bgNonHealers, bgPowerProbed = {}, {}
 local healScore, healLastAt, healSampleAt, healSticky, healPeak = {}, {}, {}, {}, {}
 local g6MaxH, g6Sticky, g6StickyVsBoard, g6Displaced, g6LastWrite = 0, 0, 0, 0, 0
+local g6GapHits, g6GapOk, g6Dirty, g6Seeded = 0, 0, false, false
+local g6PersistedMaxH, g6PersistedSticky, g6PersistedStickyVsBoard, g6PersistedDisplaced = 0, 0, 0, 0
+local g6PersistedGapHits, g6PersistedGapOk = 0, 0
 local healerCapableClass = {
     PRIEST = true, PALADIN = true, SHAMAN = true, DRUID = true,
 }
@@ -301,12 +343,52 @@ local nonHealerPower = {
     [3] = true, -- Energy (Cat Form)
 }
 
+local function seedG6()
+    if g6Seeded then return end
+    g6Seeded = true
+    local existing = addon.gateLog and addon.gateLog.G6_heal_engine
+    if type(existing) ~= "string" then return end
+    local mh = tonumber(existing:match("maxH=([%d%.]+)"))
+    local st = tonumber(existing:match("sticky=(%d+)"))
+    local sb = tonumber(existing:match("stickyVsBoard=(%d+)"))
+    local dp = tonumber(existing:match("displaced=(%d+)"))
+    local gh, go = existing:match("gap=(%d+)/(%d+)")
+    if mh and mh > g6PersistedMaxH then g6PersistedMaxH = mh end
+    if st and st > g6PersistedSticky then g6PersistedSticky = st end
+    if sb and sb > g6PersistedStickyVsBoard then g6PersistedStickyVsBoard = sb end
+    if dp and dp > g6PersistedDisplaced then g6PersistedDisplaced = dp end
+    gh, go = tonumber(gh), tonumber(go)
+    if gh and go then
+        g6PersistedGapHits, g6PersistedGapOk = gh, go
+    end
+end
+
 local function flushG6(now, force)
     if not addon.GateProbe then return end
-    if not force and (now - g6LastWrite) < 1 then return end
+    seedG6()
+    if not force and (now - g6LastWrite) < 1 then
+        g6Dirty = true
+        return
+    end
+    g6Dirty = false
     g6LastWrite = now
-    addon.GateProbe("G6_heal_engine", ("maxH=%.1f sticky=%d stickyVsBoard=%d displaced=%d"):format(
-        g6MaxH, g6Sticky, g6StickyVsBoard, g6Displaced))
+    local outMaxH = math.max(g6PersistedMaxH, g6MaxH)
+    local outSticky = math.max(g6PersistedSticky, g6Sticky)
+    local outStickyVsBoard = math.max(g6PersistedStickyVsBoard, g6StickyVsBoard)
+    local outDisplaced = math.max(g6PersistedDisplaced, g6Displaced)
+    local outGapHits, outGapOk = g6PersistedGapHits, g6PersistedGapOk
+    if (g6GapHits + g6GapOk) > (g6PersistedGapHits + g6PersistedGapOk) then
+        outGapHits, outGapOk = g6GapHits, g6GapOk
+    end
+    if outMaxH == 0 and outSticky == 0 and outStickyVsBoard == 0 and outDisplaced == 0
+        and outGapHits == 0 and outGapOk == 0 then
+        return
+    end
+    g6PersistedMaxH, g6PersistedSticky = outMaxH, outSticky
+    g6PersistedStickyVsBoard, g6PersistedDisplaced = outStickyVsBoard, outDisplaced
+    g6PersistedGapHits, g6PersistedGapOk = outGapHits, outGapOk
+    addon.GateProbe("G6_heal_engine", ("maxH=%.1f sticky=%d stickyVsBoard=%d displaced=%d gap=%d/%d"):format(
+        outMaxH, outSticky, outStickyVsBoard, outDisplaced, outGapHits, outGapOk))
 end
 
 function addon.NoteHealDisplaced()
@@ -315,9 +397,11 @@ function addon.NoteHealDisplaced()
 end
 
 function addon.ResetBGHealers()
+    if g6Dirty then flushG6(GetTime(), true) end
     bgNonHealers, bgPowerProbed = {}, {}
     healScore, healLastAt, healSampleAt, healSticky, healPeak = {}, {}, {}, {}, {}
-    g6MaxH, g6Sticky, g6StickyVsBoard, g6Displaced, g6LastWrite = 0, 0, 0, 0, 0
+    g6MaxH, g6Sticky, g6StickyVsBoard, g6Displaced = 0, 0, 0, 0
+    g6GapHits, g6GapOk, g6LastWrite, g6Dirty = 0, 0, 0, false
 end
 
 local function currentHealScore(key, now)
@@ -346,10 +430,16 @@ function addon.ObserveHealCast(unit)
         if healSticky[k] then wasSticky = true end
         if healerByKey[k] then onBoard = true end
     end
-    local becameSticky, maxUnitH = false, 0
+    local becameSticky, maxUnitH, gapCounted = false, 0, false
+    local changed = false
     for _, k in ipairs(keys) do
         local prevSample = healSampleAt[k]
         local gap = prevSample and (now - prevSample)
+        if gap ~= nil and not gapCounted then
+            gapCounted = true
+            if gap > 0.6 then g6GapHits = g6GapHits + 1 else g6GapOk = g6GapOk + 1 end
+            changed = true
+        end
         local dt = (gap == nil or gap > 0.6) and 0.25 or math.max(0, gap)
         local h = currentHealScore(k, now) + dt
         healScore[k], healLastAt[k], healSampleAt[k] = h, now, now
@@ -361,7 +451,6 @@ function addon.ObserveHealCast(unit)
         end
         if h >= 4 then bgNonHealers[k] = nil end
     end
-    local changed = false
     if maxUnitH > g6MaxH then g6MaxH = maxUnitH; changed = true end
     if becameSticky and not wasSticky then
         g6Sticky = g6Sticky + 1
@@ -414,14 +503,14 @@ function addon.HealerSource(unit)
             break
         end
     end
-    if inPvpInstance and not healActive then
-        for _, key in ipairs(keys) do
-            if bgNonHealers[key] then return nil end
-        end
-    end
     if next(healerByKey) then
         for _, key in ipairs(keys) do
             if healerByKey[key] then return "scoreboard" end
+        end
+    end
+    if inPvpInstance and not healActive then
+        for _, key in ipairs(keys) do
+            if bgNonHealers[key] then return nil end
         end
     end
     if healActive then return "healtime" end
@@ -477,6 +566,16 @@ end
 
 function addon.OnScoreboardName(name)
     if not readableString(name) or not next(scoreByKey) then return true end
+    local bare = name:match("^[^-]+") or name
+    return scoreByKey[name] ~= nil or scoreByKey[bare] ~= nil
+end
+
+function addon.HasScoreboard()
+    return next(scoreByKey) ~= nil
+end
+
+function addon.ScoreboardHasName(name)
+    if not readableString(name) or not next(scoreByKey) then return false end
     local bare = name:match("^[^-]+") or name
     return scoreByKey[name] ~= nil or scoreByKey[bare] ~= nil
 end

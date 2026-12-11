@@ -55,6 +55,12 @@ local function makeHealButton(parent, index, x)
     b:SetAttribute("type1", "macro")
     b:SetAttribute("macrotext1", "")
     b:RegisterForClicks("AnyUp", "AnyDown")
+    b:HookScript("PreClick", function(self, _, down)
+        if addon.NoteHealPreClick then addon.NoteHealPreClick(self, down) end
+    end)
+    b:HookScript("PostClick", function(self, _, down)
+        if addon.NoteHealPostClick then addon.NoteHealPostClick(self, down) end
+    end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText(("Enemy Healer %d: %s"):format(index, self.healerName or "Unassigned"))
