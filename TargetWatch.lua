@@ -555,12 +555,12 @@ local function updateDirection(row)
     end
     if not onYou then
         local ally = addon.AllyTargetName(key)
-        if addon.OnHealer(key) then
-            cues[#cues + 1] = "|cff40ffa0On healer|r"
-        elseif row.enemyTargetLabel then
+        if row.enemyTargetLabel then
             cues[#cues + 1] = row.enemyTargetLabel
         elseif ally then
-            cues[#cues + 1] = "|cffd9c9a3→ " .. ally .. "|r"
+            cues[#cues + 1] = addon.OnHealer(key) and ("|cff40ffa0→ " .. ally .. "|r") or ("|cffd9c9a3→ " .. ally .. "|r")
+        elseif addon.OnHealer(key) then
+            cues[#cues + 1] = "|cff40ffa0On healer|r"
         end
     end
     if row.plateToken and behindCamera(row.plateToken) then cues[#cues + 1] = "Behind camera" end

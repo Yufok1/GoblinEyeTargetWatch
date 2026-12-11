@@ -467,7 +467,7 @@ end
 -- Layer 2: UnitThreatSituation(ally, who) == 3 fallback (live in Forever dungeons).
 function addon.ResolveEnemyTarget(who, targetToken, targetingYou, targetingPet, inPvp)
     if targetingYou then return nil end
-    if targetingPet then return "|cff88ddff→ Pet|r" end
+    if targetingPet then return "|cff88ddff→ " .. (shortName("pet") or "Pet") .. "|r" end
     if not who then return nil end
 
     local inGroup = type(IsInGroup) == "function" and IsInGroup()
