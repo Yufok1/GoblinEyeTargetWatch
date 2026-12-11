@@ -2177,7 +2177,22 @@ local function refreshBody()
                     local sCb = (not okCb) and "err" or (issecretvalue(cb) and "secret" or tostring(cb))
                     local sHp = (not okHp) and "err" or (issecretvalue(hp) and "secret" or type(hp))
                     local sMx = (not okMx) and "err" or (issecretvalue(mx) and "secret" or type(mx))
-                    addon.GateProbeSet("P4_pve_health_combat", ("combat=%s,hp=%s,max=%s"):format(sCb, sHp, sMx))
+                    addon.GateProbeSet("P4_pve_health_combat", ("inCombat=%s,hp=%s,max=%s"):format(sCb, sHp, sMx))
+                    local okIn, inInst, instType = pcall(IsInInstance)
+                    local sInst = (not okIn) and "err" or (issecretvalue(instType) and "secret" or (tostring(inInst) .. ":" .. tostring(instType)))
+                    local okRo, role = pcall(UnitGroupRolesAssigned, "player")
+                    local sRole = (not okRo) and "err" or (issecretvalue(role) and "secret" or tostring(role))
+                    addon.GateProbeSet("P5_pve_instance_role", ("inst=%s,role=%s"):format(sInst, sRole))
+                    if UnitExists("boss1") then
+                        local okBC, bcNm, _, _, _, _, _, _, bcNi, bcId = pcall(UnitCastingInfo, "boss1")
+                        if not okBC or not exists(bcNm) then
+                            okBC, bcNm, _, _, _, _, _, _, bcNi, bcId = pcall(UnitChannelInfo, "boss1")
+                        end
+                        local bNm = (not okBC) and "err" or (issecretvalue(bcNm) and "secret" or type(bcNm))
+                        local bId = (not okBC) and "err" or (issecretvalue(bcId) and "secret" or type(bcId))
+                        local bNi = (not okBC) and "err" or (issecretvalue(bcNi) and "secret" or tostring(bcNi))
+                        addon.GateProbeSet("P6_pve_boss_cast", ("name=%s,id=%s,notInt=%s"):format(bNm, bId, bNi))
+                    end
                 end
             end
         end
@@ -2337,7 +2352,7 @@ local function refreshBody()
     addon.AlarmArrivals(settings, players)
     if addon.UpdateBehindGlyph then addon.UpdateBehindGlyph(inPvp, players) end
     addon.TrackWaves(players)
-    if not inPvp and #players == 0 and #minorPets > 0 and settings.alarm ~= false then
+    if not inPvp and not addon.InPveInstance() and #players == 0 and #minorPets > 0 and settings.alarm ~= false then
         addon.NotePetProxy = addon.NotePetProxy or {}
         for _, petName in ipairs(minorPets) do
             local prevAt = addon.NotePetProxy[petName]
@@ -2820,6 +2835,7 @@ local function resetB14()
     b14Seeded, b14MaxFrame, b14Hitches = false, 0, 0
 end
 panel:SetScript("OnUpdate", function(_, elapsed)
+    if (settings and settings.hidden) or not panel:IsShown() then return end
     elapsedSincePlateScan = elapsedSincePlateScan + elapsed
     if elapsedSincePlateScan >= 1 then
         elapsedSincePlateScan = 0
@@ -3046,6 +3062,7 @@ events:SetScript("OnEvent", function(self, event, unit)
         behindGlyph:Hide()
         clearHeldPlayers()
         recentSeen, recentPlayer, packCursor, lastCastCallAt = {}, {}, {}, {}
+        addon.NoteRareSeen, addon.NotePetProxy = {}, {}
         healCastAt, hSeenAt, g7ProbedNames, pendingHealClick = {}, {}, {}, nil
         lastResortAt = 0
         prevLooseCount = 0

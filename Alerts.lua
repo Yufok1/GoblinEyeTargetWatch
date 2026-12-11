@@ -133,7 +133,7 @@ end
 -- Battlegrounds and arenas are full of enemy players: no player alerts there
 -- unless the player turns them on.
 local function playerAlertsMuted(settings)
-    return settings.alarm == false or (addon.InPvpInstance() and not addon.Get("pvpAlerts"))
+    return settings.alarm == false or addon.InPveInstance() or (addon.InPvpInstance() and not addon.Get("pvpAlerts"))
 end
 
 local function bannerSound(override)
@@ -170,6 +170,7 @@ end
 
 -- players: { name, unit, behind, onYou } for each enemy player in view.
 function addon.AlarmArrivals(settings, players)
+    if addon.InPveInstance() then return end
     local now = GetTime()
     local gap = addon.Get("alarmGap")
     local first, extra = nil, 0
@@ -221,6 +222,7 @@ local waveSeen, arrivals, wave, waveId = {}, {}, nil, 0
 local waveMemory, waveWindow, waveShown, waveSize = 30, 4, 8, 3
 
 function addon.TrackWaves(players)
+    if addon.InPveInstance() then return end
     local now = GetTime()
     local fresh = 0
     for _, p in ipairs(players) do
@@ -246,15 +248,17 @@ function addon.CurrentWave()
     if wave and GetTime() - wave.last <= waveShown then return wave end
 end
 
+local seenMarker, markersProbed = {}, 0
+
 function addon.ResetAlertState()
     lastSeen, waveSeen, arrivals, wave = {}, {}, {}, nil
-    matchNemesis = {}
+    matchNemesis, seenMarker = {}, {}
 end
 
 -- A living enemy player close by whose nameplate dropped: likely stealth.
 -- Spoken only when that enemy had you targeted in the last five seconds.
 function addon.AlarmVanished(settings, name, upper, wasOnYou)
-    if settings.alarm == false or not addon.Get("vanish") then return end
+    if addon.InPveInstance() or settings.alarm == false or not addon.Get("vanish") then return end
     if wasOnYou then addon.VoiceEvent(firstName(name) .. " vanished", 3.4) end
     if playerAlertsMuted(settings) then return end
     show(nil, name, upper and ("vanished within %g yd"):format(upper) or "vanished nearby",
@@ -321,7 +325,6 @@ end
 
 
 -- Minimap markers: bountied players, rares and treasures, once each.
-local seenMarker, markersProbed = {}, 0
 local markerTypes = Enum.VignetteType or { Normal = 0, PvPBounty = 1, Treasure = 3 }
 local atlasLabels = {
     vignettekill = "rare nearby", vignettekillelite = "rare nearby",

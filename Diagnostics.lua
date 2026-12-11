@@ -312,6 +312,7 @@ function addon.OnHealer(key)
 end
 
 function addon.SampleTeamFocus(displayed, nameOf)
+    if addon.InPveInstance and addon.InPveInstance() then return end
     local now = GetTime()
     if now < nextSample then return end
     if now > nextSample + 1 then pendingFocus, pendingHealer = nil, nil end

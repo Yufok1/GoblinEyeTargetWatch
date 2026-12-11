@@ -32,6 +32,13 @@ function addon.InPvpInstance()
     return not issecretvalue(kind) and (kind == "pvp" or kind == "arena")
 end
 
+-- Dungeons and raids (no enemy players).
+function addon.InPveInstance()
+    if not IsInInstance then return false end
+    local _, kind = IsInInstance()
+    return not issecretvalue(kind) and (kind == "party" or kind == "raid")
+end
+
 -- Options → AddOns → Goblin Eye. Each control reads the live setting when
 -- shown and applies a change at once (or after combat, where WoW requires
 -- it), quietly: the slash commands are the ones that print.
