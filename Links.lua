@@ -805,50 +805,22 @@ canvas:SetFrameStrata("HIGH")
 canvas:EnableMouse(false)
 local markers, markerPool = {}, {}
 
+local auraTexturePath = "Interface\\AddOns\\GoblinEyeTargetWatch\\aura.tga"
+
 local function newMarker()
     local m = CreateFrame("Frame", nil, canvas)
-    m:SetSize(52, 22)
+    m:SetSize(40, 22)
     m:EnableMouse(false)
-    -- Soft multi-layer radial aura anchored around the mob's nameplate (no box borders).
-    local aura = CreateFrame("Frame", nil, canvas)
-    aura:SetSize(170, 78)
+    -- Sleek Gaussian-feathered neon bloom aura drawn behind the nameplate.
+    local aura = CreateFrame("Frame", nil, UIParent)
+    aura:SetFrameStrata("BACKGROUND")
     aura:EnableMouse(false)
     aura:Hide()
-    aura.rings = {}
-    local ringSpecs = {
-        { w = 170, h = 78, a = 0.11 },
-        { w = 136, h = 60, a = 0.16 },
-        { w = 104, h = 44, a = 0.22 },
-        { w = 74,  h = 30, a = 0.28 },
-    }
-    for idx, sp in ipairs(ringSpecs) do
-        local tex = aura:CreateTexture(nil, "BACKGROUND", nil, idx - 1)
-        tex:SetPoint("CENTER")
-        tex:SetSize(sp.w, sp.h)
-        tex:SetColorTexture(1, 1, 1, sp.a)
-        tex:SetBlendMode("ADD")
-        if aura.CreateMaskTexture then
-            local mask = aura:CreateMaskTexture()
-            mask:SetPoint("CENTER")
-            mask:SetSize(sp.w, sp.h)
-            if not pcall(mask.SetTexture, mask, "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") then
-                pcall(mask.SetTexture, mask, "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
-            end
-            tex:AddMaskTexture(mask)
-        end
-        aura.rings[idx] = { tex = tex, a = sp.a }
-    end
+    aura.tex = aura:CreateTexture(nil, "BACKGROUND")
+    aura.tex:SetAllPoints()
+    aura.tex:SetTexture(auraTexturePath)
+    aura.tex:SetBlendMode("ADD")
     m.aura = aura
-    -- Solid colored pill behind the #NN overhead badge.
-    m.pillBorder = m:CreateTexture(nil, "BACKGROUND")
-    m.pillBorder:SetAllPoints()
-    m.pillBorder:SetColorTexture(0, 0, 0, 0.9)
-    m.pillBorder:Hide()
-    m.pill = m:CreateTexture(nil, "BORDER")
-    m.pill:SetPoint("TOPLEFT", 2, -2)
-    m.pill:SetPoint("BOTTOMRIGHT", -2, 2)
-    m.pill:SetColorTexture(1, 1, 1, 0.95)
-    m.pill:Hide()
     m.text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     m.text:SetPoint("CENTER")
     local font, size = m.text:GetFont()
@@ -1002,8 +974,6 @@ local function releaseMarker(token)
     markers[token] = nil
     m.plate, m.probed = nil, nil
     if m.aura then pcall(m.aura.Hide, m.aura); pcall(m.aura.ClearAllPoints, m.aura) end
-    if m.pill then m.pill:Hide() end
-    if m.pillBorder then m.pillBorder:Hide() end
     if m.you then m.you:SetAlpha(1); m.you:Hide() end
     if m.kick then m.kick:SetAlpha(1); m.kick:Hide() end
     if m.castYou then m.castYou:SetAlpha(1); m.castYou:Hide() end
@@ -1074,27 +1044,22 @@ function addon.MarkPlate(token, label, color, isTarget, hovered, team, cue, badg
     m.cue:SetText(cue or "")
     local r, g, b = color.r, color.g, color.b
     if color.isPack then
-        if m.pill then m.pill:Hide() end
-        if m.pillBorder then m.pillBorder:Hide() end
         if isTarget then
             m.text:SetTextColor(1, 0.86, 0.22)
         else
             m.text:SetTextColor(r, g, b)
         end
         if m.aura then
+            local targetFrame = (plate.healthBar and not plate.healthBar:IsForbidden()) and plate.healthBar or plate
             pcall(m.aura.ClearAllPoints, m.aura)
-            if pcall(m.aura.SetPoint, m.aura, "CENTER", plate, "CENTER", 0, 0) then
-                local boost = isTarget and 1.35 or 1.0
-                for _, ring in ipairs(m.aura.rings) do
-                    ring.tex:SetColorTexture(r, g, b, math.min(0.65, ring.a * boost))
-                end
+            if pcall(m.aura.SetPoint, m.aura, "TOPLEFT", targetFrame, "TOPLEFT", -26, 20)
+                and pcall(m.aura.SetPoint, m.aura, "BOTTOMRIGHT", targetFrame, "BOTTOMRIGHT", 26, -20) then
+                m.aura.tex:SetVertexColor(r, g, b, isTarget and 0.95 or 0.78)
                 pcall(m.aura.Show, m.aura)
             end
         end
     else
         if m.aura then pcall(m.aura.Hide, m.aura) end
-        if m.pill then m.pill:Hide() end
-        if m.pillBorder then m.pillBorder:Hide() end
         if isTarget then r, g, b = 1, 0.82, 0.22 end
         if not pcall(m.text.SetTextColor, m.text, r, g, b) then m.text:SetTextColor(1, 1, 1) end
     end
