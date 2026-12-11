@@ -807,8 +807,36 @@ local markers, markerPool = {}, {}
 
 local function newMarker()
     local m = CreateFrame("Frame", nil, canvas)
-    m:SetSize(40, 22)
+    m:SetSize(52, 22)
     m:EnableMouse(false)
+    -- Glowing colored aura anchored around the mob's nameplate for same-name packs.
+    local aura = CreateFrame("Frame", nil, canvas)
+    aura:EnableMouse(false)
+    aura:Hide()
+    aura.glow = aura:CreateTexture(nil, "BACKGROUND")
+    aura.glow:SetAllPoints()
+    aura.glow:SetBlendMode("ADD")
+    local function auraEdge()
+        local t = aura:CreateTexture(nil, "OVERLAY")
+        t:SetBlendMode("ADD")
+        return t
+    end
+    aura.top, aura.bottom, aura.left, aura.right = auraEdge(), auraEdge(), auraEdge(), auraEdge()
+    aura.top:SetPoint("TOPLEFT"); aura.top:SetPoint("TOPRIGHT"); aura.top:SetHeight(3)
+    aura.bottom:SetPoint("BOTTOMLEFT"); aura.bottom:SetPoint("BOTTOMRIGHT"); aura.bottom:SetHeight(3)
+    aura.left:SetPoint("TOPLEFT"); aura.left:SetPoint("BOTTOMLEFT"); aura.left:SetWidth(3)
+    aura.right:SetPoint("TOPRIGHT"); aura.right:SetPoint("BOTTOMRIGHT"); aura.right:SetWidth(3)
+    m.aura = aura
+    -- Solid colored pill behind the #NN overhead badge.
+    m.pillBorder = m:CreateTexture(nil, "BACKGROUND")
+    m.pillBorder:SetAllPoints()
+    m.pillBorder:SetColorTexture(0, 0, 0, 0.9)
+    m.pillBorder:Hide()
+    m.pill = m:CreateTexture(nil, "BORDER")
+    m.pill:SetPoint("TOPLEFT", 2, -2)
+    m.pill:SetPoint("BOTTOMRIGHT", -2, 2)
+    m.pill:SetColorTexture(1, 1, 1, 0.95)
+    m.pill:Hide()
     m.text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     m.text:SetPoint("CENTER")
     local font, size = m.text:GetFont()
@@ -961,6 +989,9 @@ local function releaseMarker(token)
     if not m then return end
     markers[token] = nil
     m.plate, m.probed = nil, nil
+    if m.aura then pcall(m.aura.Hide, m.aura); pcall(m.aura.ClearAllPoints, m.aura) end
+    if m.pill then m.pill:Hide() end
+    if m.pillBorder then m.pillBorder:Hide() end
     if m.you then m.you:SetAlpha(1); m.you:Hide() end
     if m.kick then m.kick:SetAlpha(1); m.kick:Hide() end
     if m.castYou then m.castYou:SetAlpha(1); m.castYou:Hide() end
@@ -1030,8 +1061,40 @@ function addon.MarkPlate(token, label, color, isTarget, hovered, team, cue, badg
     m.team:SetText(team or "")
     m.cue:SetText(cue or "")
     local r, g, b = color.r, color.g, color.b
-    if isTarget then r, g, b = 1, 0.82, 0.22 end
-    if not pcall(m.text.SetTextColor, m.text, r, g, b) then m.text:SetTextColor(1, 1, 1) end
+    if color.isPack and m.pill and m.pillBorder then
+        m.pill:SetColorTexture(r, g, b, 0.96)
+        if isTarget then
+            m.pillBorder:SetColorTexture(1, 0.86, 0.18, 1)
+        else
+            m.pillBorder:SetColorTexture(0, 0, 0, 0.92)
+        end
+        m.pillBorder:Show()
+        m.pill:Show()
+        local lum = 0.299 * r + 0.587 * g + 0.114 * b
+        if lum > 0.55 then
+            m.text:SetTextColor(0.05, 0.05, 0.05)
+        else
+            m.text:SetTextColor(1, 1, 1)
+        end
+        if m.aura then
+            pcall(m.aura.ClearAllPoints, m.aura)
+            if pcall(m.aura.SetPoint, m.aura, "TOPLEFT", plate, "TOPLEFT", -10, 10)
+                and pcall(m.aura.SetPoint, m.aura, "BOTTOMRIGHT", plate, "BOTTOMRIGHT", 10, -10) then
+                m.aura.glow:SetColorTexture(r, g, b, isTarget and 0.34 or 0.24)
+                m.aura.top:SetColorTexture(r, g, b, 0.98)
+                m.aura.bottom:SetColorTexture(r, g, b, 0.98)
+                m.aura.left:SetColorTexture(r, g, b, 0.98)
+                m.aura.right:SetColorTexture(r, g, b, 0.98)
+                pcall(m.aura.Show, m.aura)
+            end
+        end
+    else
+        if m.aura then pcall(m.aura.Hide, m.aura) end
+        if m.pill then m.pill:Hide() end
+        if m.pillBorder then m.pillBorder:Hide() end
+        if isTarget then r, g, b = 1, 0.82, 0.22 end
+        if not pcall(m.text.SetTextColor, m.text, r, g, b) then m.text:SetTextColor(1, 1, 1) end
+    end
     if m.you then
         if badges and badges.youRawSet and addon.PaintIf(m.you, badges.youRaw, 1, 0) then
             m.you:Show()
@@ -1128,15 +1191,27 @@ local function applyColor(row, r, g, b, emphasis, hidden)
         row.health:SetStatusBarColor(r, g, b)
         row.glow:SetColorTexture(r, g, b, 0.22)
     else
-        local wash = emphasis and 0.10 or 0
+        local isPack = row.color and row.color.isPack
+        local wash = isPack and (emphasis and 0.44 or 0.30) or (emphasis and 0.10 or 0)
         gradient(row.surface, "VERTICAL",
-            0.035 + r*wash, 0.045 + g*wash, 0.05 + b*wash, 0.94,
-            0.075 + r*wash, 0.095 + g*wash, 0.105 + b*wash, 0.94)
-        row.health:SetStatusBarColor(r*0.85, g*0.85, b*0.85)
-        gradient(row.glow, "HORIZONTAL", r, g, b, 0.38, r, g, b, 0)
+            0.035 + r*wash, 0.045 + g*wash, 0.05 + b*wash, 0.96,
+            0.075 + r*wash, 0.095 + g*wash, 0.105 + b*wash, 0.96)
+        row.health:SetStatusBarColor(r*0.92, g*0.92, b*0.92)
+        gradient(row.glow, "HORIZONTAL", r, g, b, 0.45, r, g, b, 0)
     end
     row.armorEdge:SetColorTexture(r, g, b, 1)
+    local isPack = row.color and row.color.isPack
     if row.isCurrent then
+        if isPack then
+            gradient(row.surface, "VERTICAL",
+                0.18 + r*0.38, 0.12 + g*0.38, 0.04 + b*0.38, 1,
+                0.28 + r*0.44, 0.18 + g*0.44, 0.06 + b*0.44, 1)
+            row.cast:SetStatusBarColor(0.45, 0.22, 0.055)
+            row.key:SetTextColor(r, g, b)
+            row.name:SetTextColor(1, 1, 1)
+            row.identity:SetTextColor(1, 0.92, 0.72)
+            return
+        end
         gradient(row.surface, "VERTICAL", 0.30, 0.15, 0.025, 1, 0.43, 0.23, 0.035, 1)
         row.cast:SetStatusBarColor(0.45, 0.22, 0.055)
         r, g, b = 1, 1, 1
@@ -1261,9 +1336,21 @@ local function hsvToRgb(h, s, v)
     return r + m, g + m, b + m
 end
 
-function addon.PackGradientColor(name, idx, total)
-    if not readableString(name) or not idx or not total or total < 2 then return nil end
-    local cacheKey = name .. "|" .. idx .. "|" .. total
+-- Fixed 6-step HSV ramp (never divides by pack total, so a mob's color NEVER
+-- changes when other copies enter or leave nameplate range).
+local packSteps = {
+    { dh = 0,  s = 0.52, v = 1.00 },
+    { dh = 18, s = 0.72, v = 0.94 },
+    { dh = 36, s = 0.88, v = 0.86 },
+    { dh = 54, s = 0.95, v = 0.74 },
+    { dh = 72, s = 0.82, v = 0.62 },
+    { dh = 90, s = 0.96, v = 0.52 },
+}
+
+function addon.PackGradientColor(name, slot)
+    if not readableString(name) or not slot then return nil end
+    local stepIdx = ((slot - 1) % #packSteps) + 1
+    local cacheKey = name .. "|" .. stepIdx
     local cached = packColorCache[cacheKey]
     if cached then return cached end
     local hash = 0
@@ -1271,12 +1358,9 @@ function addon.PackGradientColor(name, idx, total)
         hash = (hash * 31 + name:byte(i)) % 997
     end
     local baseHue = packBaseHues[(hash % #packBaseHues) + 1]
-    local t = (idx - 1) / math.max(1, total - 1)
-    local h = (baseHue + 54 * t) % 360
-    local s = 0.55 + 0.40 * t
-    local v = 1.00 - 0.36 * t
-    local r, g, b = hsvToRgb(h, s, v)
-    local col = { r = r, g = g, b = b }
+    local st = packSteps[stepIdx]
+    local r, g, b = hsvToRgb((baseHue + st.dh) % 360, st.s, st.v)
+    local col = { r = r, g = g, b = b, isPack = true }
     packColorCache[cacheKey] = col
     return col
 end

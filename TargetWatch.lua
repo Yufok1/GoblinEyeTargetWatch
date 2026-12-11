@@ -732,14 +732,37 @@ local function countContacts(roster)
     end
     if addon.PackGradientColor then
         for mobName, grp in pairs(packGroups) do
+            local usedSlots = {}
+            for _, g in pairs(heldPlayers) do
+                if g.packMobName == mobName and g.packSlot then
+                    usedSlots[g.packSlot] = true
+                end
+            end
+            for _, c in ipairs(grp) do
+                local rec = c.plate and tracked[c.plate]
+                if rec and rec.packSlot and rec.packMobName == mobName then
+                    usedSlots[rec.packSlot] = true
+                end
+            end
             table.sort(grp, function(a, b)
                 if a.id ~= b.id then return (a.id or 9999) < (b.id or 9999) end
                 return (a.unit or "") < (b.unit or "")
             end)
-            local total = #grp
-            for idx, c in ipairs(grp) do
-                c.packIndex = idx
-                c.packColor = addon.PackGradientColor(mobName, idx, total)
+            for _, c in ipairs(grp) do
+                local rec = c.plate and tracked[c.plate]
+                local slot = rec and rec.packMobName == mobName and rec.packSlot or nil
+                if not slot then
+                    local cand = 1
+                    while usedSlots[cand] do cand = cand + 1 end
+                    slot = cand
+                    usedSlots[slot] = true
+                    if rec then
+                        rec.packSlot = slot
+                        rec.packMobName = mobName
+                    end
+                end
+                c.packIndex = slot
+                c.packColor = addon.PackGradientColor(mobName, slot)
             end
         end
     end
@@ -880,8 +903,8 @@ local function syncIndividualButtons(roster, counts)
             end
         elseif row.pack then
             row.combatContact, row.combatName = tracked[c.plate], c.mobName
-            local tagCue = (c.id and ("Pack · #" .. ("%02d"):format(c.id))) or "Pack · color-coded"
-            action, cue = "/targetexact " .. c.mobName, tagCue
+            action = "/targetenemy [mod:shift]\n/targetexact [nomod:shift] " .. c.mobName
+            cue = "Click · Shift-cycle"
             for _, member in ipairs(row.pack.members) do
                 if member.ref then cue = "Cycle pack"; break end
             end
@@ -1605,9 +1628,10 @@ local function removeNameplate(unit, silent)
         vanished = true
         addon.AlarmVanished(settings, rec.name, rec.upper, rec.onYouAt ~= nil and GetTime() - rec.onYouAt <= 5)
     end
+    local livingEnemy = settings and rec.name and not rec.dead and not publicTrue(UnitIsDeadOrGhost(unit))
     local heldTag = false
     local holdSec = tonumber(addon.Get("playerHold")) or 0
-    if not silent and livingPlayer and holdSec > 0 then
+    if not silent and livingEnemy and holdSec > 0 then
         local lastRow
         for _, r in ipairs(rows) do
             if r:IsShown() and r.plateToken == unit then
@@ -1616,7 +1640,8 @@ local function removeNameplate(unit, silent)
             end
         end
         if lastRow then
-            local prev = heldPlayers[rec.name]
+            local holdKey = rec.player and rec.name or (rec.guid or (rec.name .. "#" .. tostring(rec.id or 0)))
+            local prev = heldPlayers[holdKey]
             if prev and prev.id and prev.id ~= rec.id then usedTags[prev.id] = nil end
             local hFrac = 1
             local okMin, _, hMax = pcall(lastRow.health.GetMinMaxValues, lastRow.health)
@@ -1625,21 +1650,25 @@ local function removeNameplate(unit, silent)
                 and type(hMax) == "number" and type(hVal) == "number" and hMax > 0 then
                 hFrac = math.max(0, math.min(1, hVal / hMax))
             end
-            heldPlayers[rec.name] = {
+            heldPlayers[holdKey] = {
                 name = rec.name,
+                guid = rec.guid,
+                isPlayer = rec.player == true,
                 id = rec.id,
                 label = rec.label,
+                packSlot = rec.packSlot,
+                packMobName = rec.packMobName,
                 position = lastRow.position,
                 color = lastRow.color,
                 identity = (function()
                     local okId, txt = pcall(lastRow.identity.GetText, lastRow.identity)
                     if okId and not issecretvalue(txt) and type(txt) == "string" and txt ~= "" then return txt end
-                    return "Enemy player"
+                    return rec.player and "Enemy player" or "Enemy"
                 end)(),
                 healthFrac = hFrac,
                 vanished = vanished,
                 expiresAt = GetTime() + holdSec,
-                key = "ghost:" .. rec.name,
+                key = "ghost:" .. holdKey,
                 enemyHealer = lastRow.enemyHealer,
             }
             heldTag = rec.id ~= nil
@@ -2227,6 +2256,31 @@ local function refreshBody()
                     if targetingYou then rec.onYouAt = now end
                 end
             end
+        elseif c.plate and tracked[c.plate] then
+            local rec = tracked[c.plate]
+            local mName = plainName(who)
+            local mGuid = identity(who)
+            if mName then rec.name = mName end
+            if mGuid then rec.guid = mGuid end
+            rec.player = false
+            rec.upper = c.upper
+            local holdKey = mGuid or (mName and rec.id and (mName .. "#" .. tostring(rec.id)) or nil)
+            local held = holdKey and heldPlayers[holdKey] or nil
+            if held then
+                if held.id and held.id ~= rec.id then
+                    if rec.id then usedTags[rec.id] = nil end
+                    rec.id, rec.label = held.id, held.label
+                    usedTags[held.id] = true
+                end
+                if held.packSlot and held.packMobName then
+                    rec.packSlot, rec.packMobName = held.packSlot, held.packMobName
+                end
+                c.returnPosition = held.position
+                if rows[held.position] and rows[held.position].contactKey == held.key then
+                    rows[held.position].contactKey = rec
+                end
+                heldPlayers[holdKey] = nil
+            end
         end
     end
     for _, token in ipairs(nearby) do
@@ -2300,24 +2354,23 @@ local function refreshBody()
             end
         end
 
-        -- Keep currently displayed live enemies (within top maxRows) in their exact slots during the hold window.
-        if holdingLive then
-            local byKey, byName = {}, {}
-            for i = 1, liveCap do
-                local c = roster[i]
-                byKey[c.key] = c
-                if c.isPlayer and c.name and not byName[c.name] then byName[c.name] = c end
-            end
-            for pos, r in ipairs(rows) do
-                if not slotted[pos] then
-                    local c = byKey[r.contactKey]
-                    if not c and r.isGhost and r.name then
-                        local okN, rn = pcall(r.name.GetText, r.name)
-                        if okN and not issecretvalue(rn) and byName[rn] then c = byName[rn] end
-                    end
-                    if c and not assigned[c] then
-                        slotted[pos], assigned[c] = c, true
-                    end
+        -- Keep currently displayed live enemies (during hold window) AND any visible
+        -- same-name pack members locked in their exact slots so packs never jump around.
+        local byKey, byName = {}, {}
+        for i = 1, liveCap do
+            local c = roster[i]
+            byKey[c.key] = c
+            if c.isPlayer and c.name and not byName[c.name] then byName[c.name] = c end
+        end
+        for pos, r in ipairs(rows) do
+            if not slotted[pos] then
+                local c = byKey[r.contactKey]
+                if not c and holdingLive and r.isGhost and r.name then
+                    local okN, rn = pcall(r.name.GetText, r.name)
+                    if okN and not issecretvalue(rn) and byName[rn] then c = byName[rn] end
+                end
+                if c and not assigned[c] and (holdingLive or (c.packSize and c.packSize > 1)) then
+                    slotted[pos], assigned[c] = c, true
                 end
             end
         end
@@ -2538,7 +2591,10 @@ local function applyPackPress(row)
     row.requestedLabel = row.pack.name .. " (any copy)"
     if member and memberAvailable(member, row.pack.name) then
         row.requestedLabel = type(member.key) == "table" and ("#" .. member.key.label) or member.unit
-        action = "/target [nocombat,@" .. member.ref .. ",harm,nodead]\n/targetexact [combat] " .. row.pack.name
+        action = "/target [nocombat,@" .. member.ref .. ",harm,nodead]\n/targetenemy [combat,mod:shift]\n/targetexact [combat,nomod:shift] " .. row.pack.name
+    elseif row.clickBefore == row.pack.name then
+        row.requestedLabel = row.pack.name .. " (cycle next)"
+        action = "/targetenemy"
     end
     if row:GetAttribute("macrotext1") ~= action then row:SetAttribute("macrotext1", action) end
     row.clickAction = action:gsub("\n", " | ")
