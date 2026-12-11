@@ -168,7 +168,7 @@ local function emitOpener(roster, behindFn)
     if mobCount < 2 and casterCount == 0 and behindCount == 0 then return end
     if mobCount == 0 then return end
     if behindCount > 0 then
-        emitVoice(("%d mobs, behind"):format(mobCount), 3.3)
+        emitVoice(("%d mobs, off-screen"):format(mobCount), 3.3)
     elseif casterCount > 0 then
         emitVoice(("%d mobs, %d caster"):format(mobCount, casterCount), 3.3)
     else
@@ -289,7 +289,7 @@ function addon.UpdatePveCombat(roster, inPvp, tankMode, behindFn, now)
     -- Mid-pull add announcement.
     if newAddKind and (now - lastAddAt) >= (newAddKind == "adds" and 12 or 10) then
         if newAddKind == "behind" then
-            emitVoice("Add behind", 3.35)
+            emitVoice("Add off-screen", 3.35)
         elseif newAddKind == "close" then
             emitVoice("Close add", 3.35)
         else

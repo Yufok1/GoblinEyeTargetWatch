@@ -206,7 +206,7 @@ function addon.AlarmArrivals(settings, players)
     local killed = addon.GrudgeCount(settings, first.name)
     if killed then parts[#parts + 1] = ("Seen at %d of your deaths"):format(killed) end
     if first.onYou then parts[#parts + 1] = "targeting you" end
-    if first.behind then parts[#parts + 1] = "behind you" end
+    if first.behind then parts[#parts + 1] = "off-screen" end
     if extra > 0 then parts[#parts + 1] = ("+%d more"):format(extra) end
     local soundChoice = firstThreat == "healer" and healerSound
         or (firstThreat == "stealth" and stealthSound or alertSound)

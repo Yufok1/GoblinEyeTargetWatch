@@ -495,7 +495,8 @@ local function behindCamera(unit)
     if not (C_NamePlateManager and C_NamePlateManager.IsNamePlateUnitBehindCamera) then return false end
     local ok, v = pcall(C_NamePlateManager.IsNamePlateUnitBehindCamera, unit)
     if addon.GateProbeSet then
-        local ctx = addon.InPvpInstance() and "G5_behind_bg_combat" or "G5_behind_ow_combat"
+        local loc = addon.InstanceContext and addon.InstanceContext() or (addon.InPvpInstance() and "bg" or "ow")
+        local ctx = "G5_behind_" .. loc
         local st = (not ok) and "refused" or (issecretvalue(v) and "secret" or tostring(v))
         local sig = (InCombatLockdown() and "combat:" or "ooc:") .. st
         addon.GateProbeSet(ctx, sig)
@@ -2609,6 +2610,9 @@ local function refreshBody()
     if addon.UpdatePveCombat then
         addon.UpdatePveCombat(roster, inPvp, tankMode, behindCamera, now)
     end
+    if addon.UpdateSonarSnapshot then
+        addon.UpdateSonarSnapshot(roster, behindCamera, panel:IsShown(), now)
+    end
     if addon.InPveInstance and addon.InPveInstance() and addon.DrainVoice then
         addon.DrainVoice()
     end
@@ -2874,7 +2878,7 @@ do
     behindGlyph.tex = tex
     local txt = behindGlyph:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     txt:SetPoint("TOP", behindGlyph, "BOTTOM", 0, -2)
-    txt:SetText("BEHIND")
+    txt:SetText("OFF-SCREEN")
     txt:SetTextColor(1, 0.35, 0.35)
     behindGlyph.label = txt
 end
@@ -2894,10 +2898,10 @@ function addon.UpdateBehindGlyph(inPvp, players)
     if anyBehind then
         if anyOnYou then
             behindGlyph.tex:SetVertexColor(1, 0.15, 0.15, 1)
-            behindGlyph.label:SetText("BEHIND · ON YOU")
+            behindGlyph.label:SetText("OFF-SCREEN · ON YOU")
         else
             behindGlyph.tex:SetVertexColor(1, 0.65, 0.15, 0.85)
-            behindGlyph.label:SetText("BEHIND")
+            behindGlyph.label:SetText("OFF-SCREEN")
         end
         behindGlyph:Show()
     else
@@ -2906,6 +2910,7 @@ function addon.UpdateBehindGlyph(inPvp, players)
 end
 
 panel:SetScript("OnHide", function()
+    if addon.HideSonar then addon.HideSonar() end
     lockedPlate, lockedPosition = nil, nil
     clearHeldPlayers()
     refreshPending = false
@@ -3185,6 +3190,7 @@ events:SetScript("OnEvent", function(self, event, unit)
         if addon.ResetBGHealers then addon.ResetBGHealers() end
         if addon.ResetAlertState then addon.ResetAlertState() end
         if addon.ResetPveState then addon.ResetPveState() end
+        if addon.ResetSonarState then addon.ResetSonarState() end
         resetB14()
         behindGlyph:Hide()
         clearHeldPlayers()
@@ -3383,6 +3389,14 @@ SlashCmdList.GOBLINEYETARGETWATCH = function(message)
         if secs == 0 then clearHeldPlayers() end
         print(("Goblin Eye: departed enemy player hold set to %s."):format(secs == 0 and "off" or (secs .. " s")))
         if panel:IsShown() then refresh() end
+    elseif command == "sonar on" or command == "sonar off" then
+        settings.sonar = command == "sonar on"
+        if not settings.sonar and addon.HideSonar then addon.HideSonar() end
+        print(("Goblin Eye: minimap sonar %s (zoom minimap in to see rings)."):format(settings.sonar and "on" or "off"))
+        if settings.sonar and panel:IsShown() then refresh() end
+    elseif command == "sonar rear" then
+        settings.sonarRear = not addon.Get("sonarRear")
+        print(("Goblin Eye: sonar rear-camera half-annulus %s (active only while mouselooking)."):format(settings.sonarRear and "on" or "off"))
     elseif command == "reset" then
         if addon.ResetPosition() then print("Goblin Eye will move the window after combat.") end
     else
@@ -3421,7 +3435,7 @@ function GoblinEyeSayRadar()
         if elites > 0 then parts[#parts + 1] = elites == 1 and "one elite" or (elites .. " elites") end
         if onYou > 0 then parts[#parts + 1] = onYou .. " on you" end
         if casting > 0 then parts[#parts + 1] = casting .. " casting" end
-        if behind > 0 then parts[#parts + 1] = behind .. " behind" end
+        if behind > 0 then parts[#parts + 1] = behind .. " off-screen" end
         if closest then parts[#parts + 1] = ("closest %d yards"):format(closest) end
         phrase = table.concat(parts, ", ") .. "."
     end

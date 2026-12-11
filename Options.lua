@@ -7,7 +7,7 @@ addon.defaults = {
     alertSound = true, alarmGap = 120, vanish = true, vanishRange = 30, pvpAlerts = false, speech = false, recap = true,
     scale = 100, locked = false, plateNumbers = true, hoverFx = "full", redPlateNames = true,
     cyclePacks = true, kickChip = true, kickSpell = "", tankLoose = "auto",
-    focusStrip = true, threatSounds = true, playerHold = 5, burstAlert = true,
+    focusStrip = true, threatSounds = true, playerHold = 5, burstAlert = true, sonar = true, sonarRear = false,
     -- Options-page values kept elsewhere (settings.hidden, settings.playersOnly
     -- and settings.radarOnly); listed so the page's Defaults button restores them.
     shown = true, view = "targets",
