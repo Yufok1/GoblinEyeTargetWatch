@@ -1239,9 +1239,51 @@ function addon.ClearLink(row)
     row.hovered, row.shownUnit, row.plateToken, row.color = false, nil, nil, nil
 end
 
+-- HSV gradient color codification for same-name mob packs (packSize >= 2).
+-- Each mob name hashes to a high-contrast base hue (avoiding red aggro clashes),
+-- and each copy (1..N, ordered stably by #NN id) steps clearly in Hue, Saturation,
+-- and Value so identical mobs are unmistakable at a glance on both rows and plates.
+local packBaseHues = { 185, 48, 128, 282, 332, 212 }
+local packColorCache = {}
+
+local function hsvToRgb(h, s, v)
+    h = h % 360
+    local c = v * s
+    local x = c * (1 - math.abs(((h / 60) % 2) - 1))
+    local m = v - c
+    local r, g, b
+    if h < 60 then r, g, b = c, x, 0
+    elseif h < 120 then r, g, b = x, c, 0
+    elseif h < 180 then r, g, b = 0, c, x
+    elseif h < 240 then r, g, b = 0, x, c
+    elseif h < 300 then r, g, b = x, 0, c
+    else r, g, b = c, 0, x end
+    return r + m, g + m, b + m
+end
+
+function addon.PackGradientColor(name, idx, total)
+    if not readableString(name) or not idx or not total or total < 2 then return nil end
+    local cacheKey = name .. "|" .. idx .. "|" .. total
+    local cached = packColorCache[cacheKey]
+    if cached then return cached end
+    local hash = 0
+    for i = 1, #name do
+        hash = (hash * 31 + name:byte(i)) % 997
+    end
+    local baseHue = packBaseHues[(hash % #packBaseHues) + 1]
+    local t = (idx - 1) / math.max(1, total - 1)
+    local h = (baseHue + 54 * t) % 360
+    local s = 0.55 + 0.40 * t
+    local v = 1.00 - 0.36 * t
+    local r, g, b = hsvToRgb(h, s, v)
+    local col = { r = r, g = g, b = b }
+    packColorCache[cacheKey] = col
+    return col
+end
+
 -- Color a row for its contact and set its number.
-function addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current)
-    local color = tint(unit, classFile, player)
+function addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current, packColor)
+    local color = packColor or tint(unit, classFile, player)
     selected = selected == true
     local repaint = row.color ~= color or row.selected ~= selected or row.player ~= player
         or row.plateToken ~= plateToken or row.isCurrent ~= current

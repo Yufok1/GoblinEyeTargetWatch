@@ -720,9 +720,28 @@ local function countContacts(roster)
             end
         end
     end
+    local packGroups = {}
     for _, c in ipairs(roster) do
         c.duplicateName = c.name and counts[c.name] > 1
         c.packSize = c.mobName and mobs[c.mobName]
+        if c.mobName and c.packSize and c.packSize > 1 then
+            local grp = packGroups[c.mobName]
+            if not grp then grp = {}; packGroups[c.mobName] = grp end
+            grp[#grp + 1] = c
+        end
+    end
+    if addon.PackGradientColor then
+        for mobName, grp in pairs(packGroups) do
+            table.sort(grp, function(a, b)
+                if a.id ~= b.id then return (a.id or 9999) < (b.id or 9999) end
+                return (a.unit or "") < (b.unit or "")
+            end)
+            local total = #grp
+            for idx, c in ipairs(grp) do
+                c.packIndex = idx
+                c.packColor = addon.PackGradientColor(mobName, idx, total)
+            end
+        end
     end
     return counts
 end
@@ -861,7 +880,8 @@ local function syncIndividualButtons(roster, counts)
             end
         elseif row.pack then
             row.combatContact, row.combatName = tracked[c.plate], c.mobName
-            action, cue = "/targetexact " .. c.mobName, "Pack · name only"
+            local tagCue = (c.id and ("Pack · #" .. ("%02d"):format(c.id))) or "Pack · color-coded"
+            action, cue = "/targetexact " .. c.mobName, tagCue
             for _, member in ipairs(row.pack.members) do
                 if member.ref then cue = "Cycle pack"; break end
             end
@@ -1475,7 +1495,7 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     else
         tag = unit == "focus" and "F" or (unit == "target" and "T" or "·")
     end
-    addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current)
+    addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current, contactInfo.packColor)
     row.roleLabel = label
     local pName = player and plainName(unit)
     row.isNemesis = pName and addon.IsNemesis and addon.IsNemesis(pName) or false
@@ -2091,14 +2111,81 @@ local function refreshBody()
         end
         local isHealer = isPlayer and addon.IsEnemyHealer and addon.IsEnemyHealer(who) or false
         c.isHealer = isHealer
+        local mobRank, mobInCombat, mobCasting = nil, false, false
+        if not isPlayer and not c.isMinorPet then
+            local okRk, rk = pcall(UnitClassification, who)
+            if okRk and not issecretvalue(rk) and type(rk) == "string" then mobRank = rk end
+            local okCb, cb = pcall(UnitAffectingCombat, who)
+            if okCb and publicTrue(cb) then mobInCombat = true end
+            mobCasting = exists(castDur)
+            -- Open-world Rare / Boss arrival cue (deduped 60s per mob name).
+            if not inPvp and settings.alarm ~= false and (mobRank == "rare" or mobRank == "rareelite" or mobRank == "worldboss") then
+                local rName = plainName(who)
+                if rName then
+                    addon.NoteRareSeen = addon.NoteRareSeen or {}
+                    local prevAt = addon.NoteRareSeen[rName]
+                    if not prevAt or (now - prevAt) >= 60 then
+                        addon.NoteRareSeen[rName] = now
+                        local kindTxt = mobRank == "worldboss" and "Boss" or "Rare"
+                        addon.ShowCaption(kindTxt .. " nearby (" .. rName .. ")", "caution")
+                        addon.VoiceEvent(kindTxt .. " nearby", 3.2, nil)
+                    end
+                end
+            end
+            -- One-shot PvE combat API probes (P1-P4) so v0.51.0 can wire DoTs, Threat, Execute, and Cast calls cleanly.
+            if not inPvp and InCombatLockdown() and addon.GateProbeSet then
+                if mobCasting then
+                    local okCI, ciName, _, _, _, _, _, _, ciNotInt, ciSpellId = pcall(UnitCastingInfo, who)
+                    if not okCI or not exists(ciName) then
+                        okCI, ciName, _, _, _, _, _, ciNotInt, ciSpellId = pcall(UnitChannelInfo, who)
+                    end
+                    local sNm = (not okCI) and "err" or (issecretvalue(ciName) and "secret" or type(ciName))
+                    local sId = (not okCI) and "err" or (issecretvalue(ciSpellId) and "secret" or type(ciSpellId))
+                    local sNi = (not okCI) and "err" or (issecretvalue(ciNotInt) and "secret" or tostring(ciNotInt))
+                    addon.GateProbeSet("P1_pve_cast", ("name=%s,id=%s,notInt=%s"):format(sNm, sId, sNi))
+                end
+                if targetingYou or c.targetingPet or mobInCombat then
+                    local okTh, thSit = pcall(UnitThreatSituation, "player", who)
+                    local okDt, dtTank, dtStat, dtPct = pcall(UnitDetailedThreatSituation, "player", who)
+                    local sSit = (not okTh) and "err" or (issecretvalue(thSit) and "secret" or tostring(thSit))
+                    local sDet = (not okDt) and "err" or (issecretvalue(dtPct) and "secret" or type(dtPct))
+                    addon.GateProbeSet("P2_pve_threat", ("sit=%s,pct=%s"):format(sSit, sDet))
+                    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+                        local okAu, au = pcall(C_UnitAuras.GetAuraDataByIndex, who, 1, "HARMFUL")
+                        if okAu and au ~= nil then
+                            if issecretvalue(au) or type(au) ~= "table" then
+                                addon.GateProbeSet("P3_pve_auras", "aura=" .. (issecretvalue(au) and "secret" or type(au)))
+                            else
+                                local aId = issecretvalue(au.spellId) and "secret" or type(au.spellId)
+                                local aSrc = issecretvalue(au.sourceUnit) and "secret" or tostring(au.sourceUnit)
+                                local aExp = issecretvalue(au.expirationTime) and "secret" or type(au.expirationTime)
+                                addon.GateProbeSet("P3_pve_auras", ("id=%s,src=%s,exp=%s"):format(aId, aSrc, aExp))
+                            end
+                        end
+                    end
+                    local okHp, hp = pcall(UnitHealth, who)
+                    local okMx, mx = pcall(UnitHealthMax, who)
+                    local sCb = (not okCb) and "err" or (issecretvalue(cb) and "secret" or tostring(cb))
+                    local sHp = (not okHp) and "err" or (issecretvalue(hp) and "secret" or type(hp))
+                    local sMx = (not okMx) and "err" or (issecretvalue(mx) and "secret" or type(mx))
+                    addon.GateProbeSet("P4_pve_health_combat", ("combat=%s,hp=%s,max=%s"):format(sCb, sHp, sMx))
+                end
+            end
+        end
         local castingHigh = (cKind == "cc" or cKind == "heal" or cKind == "lethal")
+        local isBoss = (not isPlayer) and ((type(c.unit) == "string" and c.unit:match("^boss%d+$") ~= nil) or mobRank == "worldboss")
         local pScore = 0
         if c.role == "Target" or c.pinned then pScore = 100
         elseif isPlayer and castingHigh then pScore = 80
+        elseif (not inPvp) and (not isPlayer) and mobCasting and (not c.isMinorPet) then pScore = 85
+        elseif isBoss then pScore = 75
         elseif isHealer then pScore = 70
+        elseif loose then pScore = 65
         elseif isPlayer then pScore = 50
         elseif c.priorityTotem then pScore = 45
-        elseif targetingYou and not c.isMinorPet then pScore = 30
+        elseif targetingYou and not c.isMinorPet then pScore = 50
+        elseif (not inPvp) and (not isPlayer) and (mobInCombat or c.targetingPet) and not c.isMinorPet then pScore = 35
+        elseif (not inPvp) and (mobRank == "rare" or mobRank == "rareelite") then pScore = 25
         end
         c.priorityScore = pScore
         c.priority = pScore > 0
