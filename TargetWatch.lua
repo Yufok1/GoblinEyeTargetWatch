@@ -2249,6 +2249,17 @@ local function refreshBody()
             local okCb, cb = pcall(UnitAffectingCombat, who)
             if okCb and publicTrue(cb) then mobInCombat = true end
             mobCasting = exists(castDur)
+            -- A creature that shares a name on the player grudge list was
+            -- recorded there by mistake (before 0.58.0): move it.
+            if settings.grudges and next(settings.grudges) and addon.MoveGrudgeToMobs then
+                local okP, pl = pcall(UnitIsPlayer, who)
+                if okP and not issecretvalue(pl) and pl == false then
+                    local okN, mName = pcall(UnitName, who)
+                    if okN and not issecretvalue(mName) and type(mName) == "string" and settings.grudges[mName] then
+                        addon.MoveGrudgeToMobs(settings, mName)
+                    end
+                end
+            end
             -- Open-world Rare / Boss arrival cue (deduped 60s per mob name).
             if not inPvp and settings.alarm ~= false and (mobRank == "rare" or mobRank == "rareelite" or mobRank == "worldboss") then
                 local rName = plainName(who)
@@ -3142,6 +3153,7 @@ events:SetScript("OnEvent", function(self, event, unit)
         settings = GoblinEyeTargetWatchDB
         settings.ladderLog = settings.ladderLog or {}
         settings.grudges = settings.grudges or {}
+        if addon.CleanGrudges then addon.CleanGrudges(settings) end
         placePanel()
         panel:SetShown(settings.hidden ~= true)
         return
@@ -3166,18 +3178,22 @@ events:SetScript("OnEvent", function(self, event, unit)
                 C_Timer.After(3, function() finish(tries + 1) end)
                 return
             end
-            local hitters, note, damage = addon.MeterKillers()
+            local hitters, note, damage, mobs = addon.MeterKillers()
+            mobs = mobs or {}
             addon.Probe("death: " .. note)
             local kb, recapNote = addon.FetchRecapKiller()
             local listed, hit, targeting = {}, {}, {}
             for _, name in ipairs(killers) do listed[name], targeting[#targeting+1] = true, name end
             for _, name in ipairs(hitters) do
-                hit[name] = true
-                if not listed[name] then killers[#killers+1], listed[name] = name, true end
+                if not mobs[name] then
+                    hit[name] = true
+                    if not listed[name] then killers[#killers+1], listed[name] = name, true end
+                end
             end
             local nemNames = {}
             for _, name in ipairs(targeting) do nemNames[#nemNames + 1] = name end
-            if kb and kb.name and damage and damage[kb.name] then
+            local kbPlayer = kb and kb.name and damage and damage[kb.name] and not mobs[kb.name]
+            if kbPlayer then
                 nemNames[#nemNames + 1] = kb.name
                 if not listed[kb.name] then
                     hit[kb.name] = true
@@ -3186,21 +3202,17 @@ events:SetScript("OnEvent", function(self, event, unit)
             end
             if addon.MarkNemesis then addon.MarkNemesis(nemNames) end
             addon.RecordGrudges(settings, killers, hit)
-            if not addon.InPvpInstance() and kb and kb.name and (not damage or not damage[kb.name]) then
-                settings.mobGrudges = settings.mobGrudges or {}
-                local g = settings.mobGrudges[kb.name]
-                if g then
-                    g.count = (g.count or 0) + 1
-                    g.last = time()
-                else
-                    settings.mobGrudges[kb.name] = { count = 1, last = time() }
-                    local n, oldestKey, oldestAt = 0, nil, nil
-                    for k, v in pairs(settings.mobGrudges) do
-                        n = n + 1
-                        local t = (type(v) == "table" and v.last) or 0
-                        if not oldestAt or t < oldestAt then oldestKey, oldestAt = k, t end
+            -- Creatures go on their own list, never the player grudge list.
+            if not addon.InPvpInstance() and addon.RecordMobGrudge then
+                local seen = {}
+                for _, name in ipairs(hitters) do
+                    if mobs[name] and not seen[name] then
+                        seen[name] = true
+                        addon.RecordMobGrudge(settings, name)
                     end
-                    if n > 200 and oldestKey then settings.mobGrudges[oldestKey] = nil end
+                end
+                if kb and kb.name and not kbPlayer and not seen[kb.name] then
+                    addon.RecordMobGrudge(settings, kb.name)
                 end
             end
             addon.ShowRecap(targeting, hitters, damage, kb, recapNote)

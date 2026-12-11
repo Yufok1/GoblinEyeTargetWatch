@@ -274,6 +274,19 @@ function addon.GrudgeCount(settings, name)
     return g and g.count
 end
 
+local GRUDGE_CAP = 200
+
+-- Keep a name list at its cap by dropping the entry seen longest ago.
+local function trimOldest(list, cap)
+    local n, oldestKey, oldestAt = 0, nil, nil
+    for k, v in pairs(list) do
+        n = n + 1
+        local t = (type(v) == "table" and tonumber(v.last)) or 0
+        if not oldestAt or t < oldestAt then oldestKey, oldestAt = k, t end
+    end
+    if n > cap and oldestKey then list[oldestKey] = nil end
+end
+
 -- names: enemy players who killed you. hit: names WoW's damage meter
 -- confirms damaged you in that fight.
 function addon.RecordGrudges(settings, names, hit)
@@ -285,8 +298,50 @@ function addon.RecordGrudges(settings, names, hit)
             g.count, g.last = g.count + 1, time()
             if hit and (hit[rawName] or hit[name]) then g.hit = true end
             settings.grudges[name] = g
+            trimOldest(settings.grudges, GRUDGE_CAP)
             print(("Goblin Eye: %s recorded at your death (%d total)."):format(name, g.count))
         end
+    end
+end
+
+-- Creatures that killed you, kept apart from the player grudge list.
+function addon.RecordMobGrudge(settings, name)
+    if not readable(name, "string") or name == "" then return end
+    settings.mobGrudges = settings.mobGrudges or {}
+    local g = settings.mobGrudges[name] or { count = 0 }
+    g.count, g.last = (g.count or 0) + 1, time()
+    settings.mobGrudges[name] = g
+    trimOldest(settings.mobGrudges, GRUDGE_CAP)
+end
+
+-- A name on the player grudge list that WoW shows as a creature moves to the
+-- creature list (entries recorded before 0.58.0 could hold creatures).
+function addon.MoveGrudgeToMobs(settings, name)
+    local g = name and settings.grudges and settings.grudges[name]
+    if not g then return end
+    settings.grudges[name] = nil
+    settings.mobGrudges = settings.mobGrudges or {}
+    local m = settings.mobGrudges[name] or { count = 0 }
+    m.count = (m.count or 0) + (g.count or 0)
+    m.last = math.max(tonumber(m.last) or 0, tonumber(g.last) or 0)
+    settings.mobGrudges[name] = m
+    trimOldest(settings.mobGrudges, GRUDGE_CAP)
+end
+
+-- On load: names already on the creature list leave the player list, and
+-- the player list is held to its cap.
+function addon.CleanGrudges(settings)
+    if type(settings.grudges) ~= "table" then return end
+    if type(settings.mobGrudges) == "table" then
+        for name in pairs(settings.mobGrudges) do
+            if settings.grudges[name] then addon.MoveGrudgeToMobs(settings, name) end
+        end
+    end
+    local n = 0
+    for _ in pairs(settings.grudges) do n = n + 1 end
+    while n > GRUDGE_CAP do
+        trimOldest(settings.grudges, 0)
+        n = n - 1
     end
 end
 
@@ -305,7 +360,7 @@ function addon.MeterKillers()
     local spells = source.combatSpells
     if not readable(spells, "table") then return {}, "meter spells hidden" end
     local myName, myFullName = UnitName("player"), addon.FullPlayerName("player")
-    local damage, order, hidden = {}, {}, 0
+    local damage, order, hidden, mobs = {}, {}, 0, {}
     for _, spell in ipairs(spells) do
         local details = readable(spell, "table") and spell.combatSpellDetails
         if not readable(details, "table") or not readable(details.isMob, "boolean")
@@ -317,14 +372,16 @@ function addon.MeterKillers()
             if name ~= "" and name ~= myFullName and (not readable(myName, "string") or name ~= myName) then
                 if not damage[name] then order[#order + 1] = name end
                 damage[name] = (damage[name] or 0) + spell.totalAmount
+                -- Creatures show in the recap but never on the player grudge list.
+                if details.isMob then mobs[name] = true end
             end
         end
     end
     table.sort(order, function(a, b) return damage[a] > damage[b] end)
     local names = {}
     for i = 1, math.min(3, #order) do names[i] = order[i] end
-    return names, ("meter: %d spells, %d hidden, players %s"):format(#spells, hidden,
-        #names > 0 and table.concat(names, ", ") or "none"), damage
+    return names, ("meter: %d spells, %d hidden, sources %s"):format(#spells, hidden,
+        #names > 0 and table.concat(names, ", ") or "none"), damage, mobs
 end
 
 
