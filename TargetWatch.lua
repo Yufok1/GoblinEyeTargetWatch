@@ -1479,9 +1479,13 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current)
     row.roleLabel = label
     local pName = player and plainName(unit)
+    local mName = (not player) and (not InCombatLockdown()) and plainName(unit) or nil
     row.isNemesis = pName and addon.IsNemesis and addon.IsNemesis(pName) or false
     local killed = pName and addon.GrudgeCount(settings, pName)
-    local grudgeTag = row.isNemesis and "|cffff3060NEMESIS|r" or (killed and ("|cffffa040Death history: %d|r"):format(killed) or nil)
+    local mobKilled = mName and settings and settings.mobGrudges and settings.mobGrudges[mName] and settings.mobGrudges[mName].count or 0
+    local grudgeTag = row.isNemesis and "|cffff3060NEMESIS|r"
+        or (killed and ("|cffffa040Death history: %d|r"):format(killed)
+        or (mobKilled >= 2 and ("Killed you x%d"):format(mobKilled) or nil))
     row.healerOom = row.enemyHealer and row.manaLow == true
     row.allyNames = addon.TeamNames(contact)
     local tfLabel = addon.TeamFocusLabel(contact)
@@ -2141,48 +2145,68 @@ local function refreshBody()
                     end
                 end
             end
-            -- One-shot PvE combat API probes (P1-P4) so v0.51.0 can wire DoTs, Threat, Execute, and Cast calls cleanly.
+            -- E2: Location-tagged one-shot PvE combat probes (ow/party/raid) for v0.54.0+.
             if not inPvp and InCombatLockdown() and addon.GateProbeSet then
+                local okIn, inInst, instType = pcall(IsInInstance)
+                local loc = (okIn and not issecretvalue(instType) and (instType == "party" or instType == "raid")) and instType or "ow"
+                local function fmtVal(ok, v)
+                    if not ok then return "err" end
+                    if issecretvalue(v) then return "secret" end
+                    return tostring(v)
+                end
+                local function probeThreat(u1, u2)
+                    if not UnitExists(u1) then return "none" end
+                    local ok, val = pcall(UnitThreatSituation, u1, u2)
+                    return fmtVal(ok, val)
+                end
                 if mobCasting then
                     local okCI, ciName, _, _, _, _, _, _, ciNotInt, ciSpellId = pcall(UnitCastingInfo, who)
                     if not okCI or not exists(ciName) then
-                        okCI, ciName, _, _, _, _, _, ciNotInt, ciSpellId = pcall(UnitChannelInfo, who)
+                        okCI, ciName, _, _, _, _, _, _, ciNotInt, ciSpellId = pcall(UnitChannelInfo, who)
                     end
                     local sNm = (not okCI) and "err" or (issecretvalue(ciName) and "secret" or type(ciName))
                     local sId = (not okCI) and "err" or (issecretvalue(ciSpellId) and "secret" or type(ciSpellId))
-                    local sNi = (not okCI) and "err" or (issecretvalue(ciNotInt) and "secret" or tostring(ciNotInt))
-                    addon.GateProbeSet("P1_pve_cast", ("name=%s,id=%s,notInt=%s"):format(sNm, sId, sNi))
+                    local sNi = fmtVal(okCI, ciNotInt)
+                    addon.GateProbeSet("P1_" .. loc .. "_cast", ("name=%s,id=%s,notInt=%s"):format(sNm, sId, sNi))
+                end
+                -- Always probe single-token & paired threat + item range on first in-combat PvE plate (no targetingYou gate per F6).
+                addon.GateProbeSet("P2_" .. loc .. "_threat_single", ("pl=%s,pet=%s,p1=%s"):format(
+                    probeThreat("player"), probeThreat("pet"), probeThreat("party1")))
+                local okDt, _, _, dtPct = pcall(UnitDetailedThreatSituation, "player", who)
+                addon.GateProbeSet("P2_" .. loc .. "_threat_pair", ("pl=%s,pct=%s,pet=%s,p1=%s"):format(
+                    probeThreat("player", who),
+                    (not okDt) and "err" or (issecretvalue(dtPct) and "secret" or type(dtPct)),
+                    probeThreat("pet", who),
+                    probeThreat("party1", who)))
+                if C_Item and C_Item.IsItemInRange then
+                    local okI20, r20 = pcall(C_Item.IsItemInRange, 10645, who)
+                    local okI30, r30 = pcall(C_Item.IsItemInRange, 835, who)
+                    addon.GateProbeSet("P7_" .. loc .. "_item_range", ("i20=%s,i30=%s"):format(fmtVal(okI20, r20), fmtVal(okI30, r30)))
                 end
                 if targetingYou or c.targetingPet or mobInCombat then
-                    local okTh, thSit = pcall(UnitThreatSituation, "player", who)
-                    local okDt, dtTank, dtStat, dtPct = pcall(UnitDetailedThreatSituation, "player", who)
-                    local sSit = (not okTh) and "err" or (issecretvalue(thSit) and "secret" or tostring(thSit))
-                    local sDet = (not okDt) and "err" or (issecretvalue(dtPct) and "secret" or type(dtPct))
-                    addon.GateProbeSet("P2_pve_threat", ("sit=%s,pct=%s"):format(sSit, sDet))
                     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
                         local okAu, au = pcall(C_UnitAuras.GetAuraDataByIndex, who, 1, "HARMFUL")
                         if okAu and au ~= nil then
                             if issecretvalue(au) or type(au) ~= "table" then
-                                addon.GateProbeSet("P3_pve_auras", "aura=" .. (issecretvalue(au) and "secret" or type(au)))
+                                addon.GateProbeSet("P3_" .. loc .. "_auras", "aura=" .. (issecretvalue(au) and "secret" or type(au)))
                             else
                                 local aId = issecretvalue(au.spellId) and "secret" or type(au.spellId)
                                 local aSrc = issecretvalue(au.sourceUnit) and "secret" or tostring(au.sourceUnit)
                                 local aExp = issecretvalue(au.expirationTime) and "secret" or type(au.expirationTime)
-                                addon.GateProbeSet("P3_pve_auras", ("id=%s,src=%s,exp=%s"):format(aId, aSrc, aExp))
+                                addon.GateProbeSet("P3_" .. loc .. "_auras", ("id=%s,src=%s,exp=%s"):format(aId, aSrc, aExp))
                             end
                         end
                     end
                     local okHp, hp = pcall(UnitHealth, who)
                     local okMx, mx = pcall(UnitHealthMax, who)
-                    local sCb = (not okCb) and "err" or (issecretvalue(cb) and "secret" or tostring(cb))
+                    local sCb = fmtVal(okCb, cb)
                     local sHp = (not okHp) and "err" or (issecretvalue(hp) and "secret" or type(hp))
                     local sMx = (not okMx) and "err" or (issecretvalue(mx) and "secret" or type(mx))
-                    addon.GateProbeSet("P4_pve_health_combat", ("inCombat=%s,hp=%s,max=%s"):format(sCb, sHp, sMx))
-                    local okIn, inInst, instType = pcall(IsInInstance)
+                    addon.GateProbeSet("P4_" .. loc .. "_health", ("inCombat=%s,hp=%s,max=%s"):format(sCb, sHp, sMx))
                     local sInst = (not okIn) and "err" or (issecretvalue(instType) and "secret" or (tostring(inInst) .. ":" .. tostring(instType)))
                     local okRo, role = pcall(UnitGroupRolesAssigned, "player")
-                    local sRole = (not okRo) and "err" or (issecretvalue(role) and "secret" or tostring(role))
-                    addon.GateProbeSet("P5_pve_instance_role", ("inst=%s,role=%s"):format(sInst, sRole))
+                    local sRole = fmtVal(okRo, role)
+                    addon.GateProbeSet("P5_" .. loc .. "_instance_role", ("inst=%s,role=%s"):format(sInst, sRole))
                     if UnitExists("boss1") then
                         local okBC, bcNm, _, _, _, _, _, _, bcNi, bcId = pcall(UnitCastingInfo, "boss1")
                         if not okBC or not exists(bcNm) then
@@ -2190,8 +2214,8 @@ local function refreshBody()
                         end
                         local bNm = (not okBC) and "err" or (issecretvalue(bcNm) and "secret" or type(bcNm))
                         local bId = (not okBC) and "err" or (issecretvalue(bcId) and "secret" or type(bcId))
-                        local bNi = (not okBC) and "err" or (issecretvalue(bcNi) and "secret" or tostring(bcNi))
-                        addon.GateProbeSet("P6_pve_boss_cast", ("name=%s,id=%s,notInt=%s"):format(bNm, bId, bNi))
+                        local bNi = fmtVal(okBC, bcNi)
+                        addon.GateProbeSet("P6_" .. loc .. "_boss_cast", ("name=%s,id=%s,notInt=%s"):format(bNm, bId, bNi))
                     end
                 end
             end
@@ -2508,6 +2532,10 @@ local function refreshBody()
     end
     -- The voice and team calls see every enemy in view, with a row or not.
     addon.SampleTeamFocus(roster, plainName)
+    if addon.InPveInstance and addon.InPveInstance() and addon.DrainVoice then
+        addon.DrainVoice()
+    end
+    addon.LastRoster = roster
     layoutGroups(displayed)
     local plateRow = {}
     visibleRows = 0
@@ -2918,7 +2946,11 @@ end
 local function playerIsCCd()
     if not (C_LossOfControl and C_LossOfControl.GetActiveLossOfControlData) then return false end
     local ok, data = pcall(C_LossOfControl.GetActiveLossOfControlData, 1)
-    return ok and not issecretvalue(data) and type(data) == "table" and not issecretvalue(data.locType) and data.locType ~= nil
+    if not ok or issecretvalue(data) or type(data) ~= "table" then return false end
+    if not issecretvalue(data.displayType) and type(data.displayType) == "number" then
+        return data.displayType >= 1
+    end
+    return not issecretvalue(data.locType) and data.locType ~= nil
 end
 local burstWatcher = CreateFrame("Frame")
 pcall(burstWatcher.RegisterUnitEvent, burstWatcher, "UNIT_HEALTH", "player")
@@ -3023,6 +3055,23 @@ events:SetScript("OnEvent", function(self, event, unit)
             end
             if addon.MarkNemesis then addon.MarkNemesis(nemNames) end
             addon.RecordGrudges(settings, killers, hit)
+            if not addon.InPvpInstance() and kb and kb.name and (not damage or not damage[kb.name]) then
+                settings.mobGrudges = settings.mobGrudges or {}
+                local g = settings.mobGrudges[kb.name]
+                if g then
+                    g.count = (g.count or 0) + 1
+                    g.last = time()
+                else
+                    settings.mobGrudges[kb.name] = { count = 1, last = time() }
+                    local n, oldestKey, oldestAt = 0, nil, nil
+                    for k, v in pairs(settings.mobGrudges) do
+                        n = n + 1
+                        local t = (type(v) == "table" and v.last) or 0
+                        if not oldestAt or t < oldestAt then oldestKey, oldestAt = k, t end
+                    end
+                    if n > 200 and oldestKey then settings.mobGrudges[oldestKey] = nil end
+                end
+            end
             addon.ShowRecap(targeting, hitters, damage, kb, recapNote)
         end
         C_Timer.After(2, function() finish(0) end)
@@ -3261,4 +3310,42 @@ SlashCmdList.GOBLINEYETARGETWATCH = function(message)
     else
         print("Goblin Eye Enemy Radar: /gewatch options opens the settings. Commands: /gewatch, /gewatch targets, /gewatch players, /gewatch all, /gewatch radar, /gewatch status, /gewatch distance, /gewatch spares <0-12>, /gewatch kick <spell|auto>, /gewatch tank on|off|auto, /gewatch hold <0-10>, /gewatch alarm on|off, /gewatch speech on|off, /gewatch rares on|off, /gewatch grudges, /gewatch grudges clear, /gewatch reset.")
     end
+end
+
+-- G1/Q2: Danger-first spoken radar summary (no unit names, secret-safe, caption fallback).
+function GoblinEyeSayRadar()
+    local list = addon.LastRoster or {}
+    local total, elites, casting, onYou, behind = 0, 0, 0, 0, 0
+    local closest
+    for _, c in ipairs(list) do
+        if not c.expiresAt then
+            total = total + 1
+            local who = c.plate or c.unit
+            if who then
+                local okRk, rk = pcall(UnitClassification, who)
+                if okRk and not issecretvalue(rk) and (rk == "elite" or rk == "rareelite" or rk == "worldboss") then
+                    elites = elites + 1
+                end
+                if exists(UnitCastingDuration(who)) or exists(UnitChannelDuration(who)) then
+                    casting = casting + 1
+                end
+            end
+            if c.targetingYou then onYou = onYou + 1 end
+            if c.plate and behindCamera(c.plate) then behind = behind + 1 end
+            if c.upper and (not closest or c.upper < closest) then closest = c.upper end
+        end
+    end
+    local phrase
+    if total == 0 then
+        phrase = "Clear."
+    else
+        local parts = { total == 1 and "One enemy" or (total .. " enemies") }
+        if elites > 0 then parts[#parts + 1] = elites == 1 and "one elite" or (elites .. " elites") end
+        if onYou > 0 then parts[#parts + 1] = onYou .. " on you" end
+        if casting > 0 then parts[#parts + 1] = casting .. " casting" end
+        if behind > 0 then parts[#parts + 1] = behind .. " behind" end
+        if closest then parts[#parts + 1] = ("closest %d yards"):format(closest) end
+        phrase = table.concat(parts, ", ") .. "."
+    end
+    if addon.SpeakSummary then addon.SpeakSummary(phrase) end
 end

@@ -227,3 +227,50 @@ function addon.UpdateTargetVoice(now, enemies, alliesByEnemy, focus, check, extr
         end
     end
 end
+
+-- F1/F26: Drain queued VoiceEvents inside PvE instances where SampleTeamFocus
+-- returns early. Keeps open-world/PvP UpdateTargetVoice priority untouched.
+function addon.DrainVoice()
+    if not addon.Get("speech") or not addon.Get("alarm") then
+        addon.ResetTargetVoice()
+        return
+    end
+    if #events == 0 then return end
+    local now = GetTime()
+    local best
+    for i = #events, 1, -1 do
+        local e = events[i]
+        if now - e.at > 3 or not fresh(now, e.phrase) then
+            table.remove(events, i)
+        elseif not best or e.weight > best.weight then
+            best = e
+        end
+    end
+    local highUrgency = best and (best.weight or 0) >= 3.3 and (now - lastSpoken >= 2.5)
+    if best and (highUrgency or cautionAllowed(now)) then
+        if say(best.phrase) then
+            lastSpoken = now
+            for i = #events, 1, -1 do
+                if events[i] == best then table.remove(events, i) end
+            end
+            nextCall = now + math.max(highUrgency and 4 or 7, 2 + #best.phrase * 0.09)
+            if not highUrgency then recentCalls[#recentCalls + 1] = now end
+            saidAt[best.phrase] = now
+            if addon.ShowCaption then addon.ShowCaption(best.phrase, "caution", best.label) end
+            return best.phrase
+        end
+    end
+end
+
+-- G1/Q2: On-demand spoken radar summary (interrupts current speech, always shows caption).
+function addon.SpeakSummary(phrase)
+    if type(phrase) ~= "string" or phrase == "" then return false end
+    local spoke = false
+    if addon.Get("speech") then
+        stopSpeech()
+        spoke = say(phrase)
+        if spoke then lastSpoken = GetTime() end
+    end
+    if addon.ShowCaption then addon.ShowCaption(phrase, "caution") end
+    return spoke
+end

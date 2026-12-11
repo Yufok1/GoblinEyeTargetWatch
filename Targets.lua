@@ -8,6 +8,7 @@ local healButtons = {}
 BINDING_HEADER_GOBLINEYE_HEADER = "Goblin Eye Enemy Radar"
 _G["BINDING_NAME_CLICK GoblinEyeHeal1:LeftButton"] = "Target Enemy Healer 1"
 _G["BINDING_NAME_CLICK GoblinEyeHeal2:LeftButton"] = "Target Enemy Healer 2"
+_G["BINDING_NAME_GOBLINEYE_SAY_RADAR"] = "Speak Radar Summary"
 
 -- Pet and party targets are left out: they nearly always point at a mob
 -- that already has its own nameplate row, and a secure button cannot be
