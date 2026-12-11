@@ -6,7 +6,7 @@ Enemy Radar lists the enemies WoW Forever exposes through nameplates, in estimat
 2. Restart WoW and enable **Goblin Eye Enemy Radar** on the AddOns screen.
 3. Turn on enemy nameplates in WoW. `/gewatch targets` (or `/gewatch all`) shows clickable rows, `/gewatch players` lists only enemy players, and `/gewatch radar` is a display-only view.
 
-The radar uses the nameplates WoW makes available under your current settings. Actual detection depends on the client, terrain and unit type. Hostile focus, bosses and arena opponents can appear beyond nameplate range. `/gewatch distance` reports the general and player distance settings. `/gewatch status` reports enemy nameplate visibility, detected and attackable plate counts, and the number of visible rows.
+The radar uses the nameplates WoW makes available under your current settings. Actual detection depends on the client, terrain and unit type. Hostile focus, bosses and arena opponents can appear beyond nameplate range. `/gewatch distance` reports the general and player distance settings, and `/gewatch distance <yards>` (out of combat) asks WoW to raise them so more enemies get plates; WoW may cap the value, and the reply shows what it kept. `/gewatch status` reports enemy nameplate visibility, detected and attackable plate counts, and the number of visible rows.
 
 If an earlier version changed your settings, choose your preferred Enemy Unit Nameplates and Show Offscreen Nameplates settings in WoW. The update keeps your current game settings, since earlier versions did not record the previous values.
 

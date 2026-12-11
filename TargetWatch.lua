@@ -3408,7 +3408,23 @@ SlashCmdList.GOBLINEYETARGETWATCH = function(message)
             end
         end
     elseif command == "distance" or command:match("^distance %d+$") then
-        print(("Goblin Eye: WoW nameplate distance settings are general %s, players %s. Actual visibility can be shorter."):format(
+        -- /gewatch distance <yards> asks WoW for a longer nameplate reach:
+        -- teammates' targets can only be matched to enemies you have plates
+        -- for. WoW may cap the value; the line after shows what it kept.
+        local yards = tonumber(command:match("%d+"))
+        if yards then
+            if InCombatLockdown() then
+                print("Goblin Eye: change the nameplate distance after this fight.")
+            else
+                yards = math.max(10, math.min(100, yards))
+                for _, cvar in ipairs({"nameplateMaxDistance", "nameplatePlayerMaxDistance"}) do
+                    if C_CVar.GetCVar(cvar) ~= nil then pcall(C_CVar.SetCVar, cvar, tostring(yards)) end
+                end
+                addon.Probe(("nameplate distance asked %d, kept general %s, players %s"):format(yards,
+                    tostring(C_CVar.GetCVar("nameplateMaxDistance")), tostring(C_CVar.GetCVar("nameplatePlayerMaxDistance"))))
+            end
+        end
+        print(("Goblin Eye: WoW nameplate distance settings are general %s, players %s. Actual visibility can be shorter. Type /gewatch distance <yards> to change them."):format(
             C_CVar.GetCVar("nameplateMaxDistance") or "unavailable", C_CVar.GetCVar("nameplatePlayerMaxDistance") or "unavailable"))
     elseif command:match("^spares %d+$") then
         addon.SetSpares(tonumber(command:match("%d+")))
@@ -3452,7 +3468,7 @@ SlashCmdList.GOBLINEYETARGETWATCH = function(message)
     elseif command == "reset" then
         if addon.ResetPosition() then print("Goblin Eye will move the window after combat.") end
     else
-        print("Goblin Eye Enemy Radar: /gewatch options opens the settings. Commands: /gewatch, /gewatch targets, /gewatch players, /gewatch all, /gewatch radar, /gewatch status, /gewatch distance, /gewatch spares <0-12>, /gewatch kick <spell|auto>, /gewatch tank on|off|auto, /gewatch hold <0-10>, /gewatch alarm on|off, /gewatch speech on|off, /gewatch rares on|off, /gewatch grudges, /gewatch grudges clear, /gewatch reset.")
+        print("Goblin Eye Enemy Radar: /gewatch options opens the settings. Commands: /gewatch, /gewatch targets, /gewatch players, /gewatch all, /gewatch radar, /gewatch status, /gewatch distance [yards], /gewatch spares <0-12>, /gewatch kick <spell|auto>, /gewatch tank on|off|auto, /gewatch hold <0-10>, /gewatch alarm on|off, /gewatch speech on|off, /gewatch rares on|off, /gewatch grudges, /gewatch grudges clear, /gewatch reset.")
     end
 end
 
