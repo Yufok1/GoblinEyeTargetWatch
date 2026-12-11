@@ -720,51 +720,9 @@ local function countContacts(roster)
             end
         end
     end
-    local packGroups = {}
     for _, c in ipairs(roster) do
         c.duplicateName = c.name and counts[c.name] > 1
         c.packSize = c.mobName and mobs[c.mobName]
-        if c.mobName and c.packSize and c.packSize > 1 then
-            local grp = packGroups[c.mobName]
-            if not grp then grp = {}; packGroups[c.mobName] = grp end
-            grp[#grp + 1] = c
-        end
-    end
-    if addon.PackGradientColor then
-        for mobName, grp in pairs(packGroups) do
-            local usedSlots = {}
-            for _, g in pairs(heldPlayers) do
-                if g.packMobName == mobName and g.packSlot then
-                    usedSlots[g.packSlot] = true
-                end
-            end
-            for _, c in ipairs(grp) do
-                local rec = c.plate and tracked[c.plate]
-                if rec and rec.packSlot and rec.packMobName == mobName then
-                    usedSlots[rec.packSlot] = true
-                end
-            end
-            table.sort(grp, function(a, b)
-                if a.id ~= b.id then return (a.id or 9999) < (b.id or 9999) end
-                return (a.unit or "") < (b.unit or "")
-            end)
-            for _, c in ipairs(grp) do
-                local rec = c.plate and tracked[c.plate]
-                local slot = rec and rec.packMobName == mobName and rec.packSlot or nil
-                if not slot then
-                    local cand = 1
-                    while usedSlots[cand] do cand = cand + 1 end
-                    slot = cand
-                    usedSlots[slot] = true
-                    if rec then
-                        rec.packSlot = slot
-                        rec.packMobName = mobName
-                    end
-                end
-                c.packIndex = slot
-                c.packColor = addon.PackGradientColor(mobName, slot)
-            end
-        end
     end
     return counts
 end
@@ -904,7 +862,7 @@ local function syncIndividualButtons(roster, counts)
         elseif row.pack then
             row.combatContact, row.combatName = tracked[c.plate], c.mobName
             action = "/targetenemy [mod:shift]\n/targetexact [nomod:shift] " .. c.mobName
-            cue = "Click · Shift-cycle"
+            cue = "Click · Tab front"
             for _, member in ipairs(row.pack.members) do
                 if member.ref then cue = "Cycle pack"; break end
             end
@@ -1518,7 +1476,7 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     else
         tag = unit == "focus" and "F" or (unit == "target" and "T" or "·")
     end
-    addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current, contactInfo.packColor)
+    addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current)
     row.roleLabel = label
     local pName = player and plainName(unit)
     row.isNemesis = pName and addon.IsNemesis and addon.IsNemesis(pName) or false
@@ -1628,10 +1586,31 @@ local function removeNameplate(unit, silent)
         vanished = true
         addon.AlarmVanished(settings, rec.name, rec.upper, rec.onYouAt ~= nil and GetTime() - rec.onYouAt <= 5)
     end
+    local function isActiveTargetOrFocus(plateUnit, recGuid)
+        for _, ref in ipairs({"target", "focus"}) do
+            local okEx, ex = pcall(UnitExists, ref)
+            if not okEx or issecretvalue(ex) then
+                return true -- fail closed on secret UnitExists
+            elseif ex then
+                local okSame, same = pcall(UnitIsUnit, plateUnit, ref)
+                if okSame and not issecretvalue(same) then
+                    if same then return true end
+                else
+                    local refGuid = identity(ref)
+                    if recGuid and refGuid then
+                        if recGuid == refGuid then return true end
+                    else
+                        return true -- fail closed on ambiguous/secret comparison to avoid duplicates
+                    end
+                end
+            end
+        end
+        return false
+    end
     local livingEnemy = settings and rec.name and not rec.dead and not publicTrue(UnitIsDeadOrGhost(unit))
     local heldTag = false
     local holdSec = tonumber(addon.Get("playerHold")) or 0
-    if not silent and livingEnemy and holdSec > 0 then
+    if not silent and livingEnemy and holdSec > 0 and not isActiveTargetOrFocus(unit, rec.guid) then
         local lastRow
         for _, r in ipairs(rows) do
             if r:IsShown() and r.plateToken == unit then
@@ -2072,6 +2051,7 @@ local function refreshBody()
     -- about each plate when it drops.
     local players, minorPets, onYou, looseCount, now = {}, {}, 0, 0, GetTime()
     pruneHeldPlayers(now)
+    local claimedGhosts = {}
     local tankMode = isTankMode()
     for _, c in ipairs(roster) do
         local who = c.plate or c.unit
@@ -2264,9 +2244,32 @@ local function refreshBody()
             if mGuid then rec.guid = mGuid end
             rec.player = false
             rec.upper = c.upper
-            local holdKey = mGuid or (mName and rec.id and (mName .. "#" .. tostring(rec.id)) or nil)
-            local held = holdKey and heldPlayers[holdKey] or nil
-            if held then
+            local heldKey, held
+            if mGuid then
+                for k, g in pairs(heldPlayers) do
+                    if not claimedGhosts[k] and not g.isPlayer and g.guid and g.guid == mGuid
+                        and (not g.expiresAt or g.expiresAt > now) then
+                        heldKey, held = k, g
+                        break
+                    end
+                end
+            end
+            if not held and mName then
+                local bestPos, bestId = 9999, 9999
+                for k, g in pairs(heldPlayers) do
+                    if not claimedGhosts[k] and not g.isPlayer and g.name == mName
+                        and (not g.expiresAt or g.expiresAt > now)
+                        and (not mGuid or not g.guid) then
+                        local pos = g.position or 9999
+                        local gid = g.id or 9999
+                        if pos < bestPos or (pos == bestPos and gid < bestId) then
+                            bestPos, bestId, heldKey, held = pos, gid, k, g
+                        end
+                    end
+                end
+            end
+            if held and heldKey then
+                claimedGhosts[heldKey] = true
                 if held.id and held.id ~= rec.id then
                     if rec.id then usedTags[rec.id] = nil end
                     rec.id, rec.label = held.id, held.label
@@ -2279,7 +2282,52 @@ local function refreshBody()
                 if rows[held.position] and rows[held.position].contactKey == held.key then
                     rows[held.position].contactKey = rec
                 end
-                heldPlayers[holdKey] = nil
+                heldPlayers[heldKey] = nil
+            end
+        end
+    end
+    -- Suppress non-player ghosts that duplicate a live no-plate Target/Focus row:
+    -- GUID-equal always clears; name-only clears strictly on 1-to-1 uniqueness.
+    local noPlateUnits, noPlateByName = {}, {}
+    for _, c in ipairs(roster) do
+        if not c.isPlayer and not c.plate and (c.unit == "target" or c.unit == "focus") then
+            local cGuid = identity(c.unit)
+            local cName = plainName(c.unit)
+            local cleared = false
+            if cGuid then
+                for k, g in pairs(heldPlayers) do
+                    if not claimedGhosts[k] and not g.isPlayer and g.guid and g.guid == cGuid then
+                        claimedGhosts[k] = true
+                        if g.id then usedTags[g.id] = nil end
+                        c.returnPosition = c.returnPosition or g.position
+                        heldPlayers[k] = nil
+                        cleared = true
+                        break
+                    end
+                end
+            end
+            if not cleared and cName then
+                noPlateUnits[#noPlateUnits + 1] = { contact = c, name = cName, guid = cGuid }
+                noPlateByName[cName] = (noPlateByName[cName] or 0) + 1
+            end
+        end
+    end
+    for _, entry in ipairs(noPlateUnits) do
+        if noPlateByName[entry.name] == 1 then
+            local matchKey, matchCount = nil, 0
+            for k, g in pairs(heldPlayers) do
+                if not claimedGhosts[k] and not g.isPlayer and g.name == entry.name
+                    and (not entry.guid or not g.guid) then
+                    matchKey = k
+                    matchCount = matchCount + 1
+                end
+            end
+            if matchCount == 1 and matchKey then
+                local g = heldPlayers[matchKey]
+                claimedGhosts[matchKey] = true
+                if g.id then usedTags[g.id] = nil end
+                entry.contact.returnPosition = entry.contact.returnPosition or g.position
+                heldPlayers[matchKey] = nil
             end
         end
     end
