@@ -7,7 +7,7 @@ addon.defaults = {
     alertSound = true, alarmGap = 120, vanish = true, vanishRange = 30, pvpAlerts = false, speech = false, recap = true,
     scale = 100, locked = false, plateNumbers = true, hoverFx = "full", redPlateNames = true,
     cyclePacks = true, kickChip = true, kickSpell = "", tankLoose = "auto",
-    focusStrip = true, threatSounds = true, playerHold = 5, burstAlert = true, sonar = true, sonarRear = false,
+    focusStrip = true, threatSounds = true, playerHold = 5, burstAlert = true,
     -- Options-page values kept elsewhere (settings.hidden, settings.playersOnly
     -- and settings.radarOnly); listed so the page's Defaults button restores them.
     shown = true, view = "targets",
@@ -37,6 +37,17 @@ function addon.InPveInstance()
     if not IsInInstance then return false end
     local _, kind = IsInInstance()
     return not issecretvalue(kind) and (kind == "party" or kind == "raid")
+end
+
+-- Context key: bg / party / raid / ow / secret (never merges dungeons into ow).
+function addon.InstanceContext()
+    if type(IsInInstance) ~= "function" then return "ow" end
+    local ok, inInst, kind = pcall(IsInInstance)
+    if not ok then return "err" end
+    if issecretvalue(inInst) or issecretvalue(kind) then return "secret" end
+    if kind == "pvp" or kind == "arena" then return "bg" end
+    if kind == "party" or kind == "raid" then return kind end
+    return "ow"
 end
 
 -- Options → AddOns → Goblin Eye. Each control reads the live setting when

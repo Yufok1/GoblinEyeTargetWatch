@@ -557,6 +557,8 @@ local function updateDirection(row)
         local ally = addon.AllyTargetName(key)
         if addon.OnHealer(key) then
             cues[#cues + 1] = "|cff40ffa0On healer|r"
+        elseif row.enemyTargetLabel then
+            cues[#cues + 1] = row.enemyTargetLabel
         elseif ally then
             cues[#cues + 1] = "|cffd9c9a3→ " .. ally .. "|r"
         end
@@ -1513,6 +1515,7 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     row.pinned = contactInfo.pinned
     row.targetingYou = contactInfo.targetingYou
     row.targetingPet = contactInfo.targetingPet
+    row.enemyTargetLabel = contactInfo.enemyTargetLabel
     row.youRaw = contactInfo.youRaw
     row.youRawSet = contactInfo.youRawSet
     row.looseMob = contactInfo.looseMob
@@ -2147,6 +2150,7 @@ local function refreshBody()
             okPet, petSame = pcall(UnitIsUnit, c.targetToken, "pet")
         end
         c.targetingPet = okPet and publicTrue(petSame) or false
+        c.enemyTargetLabel = addon.ResolveEnemyTarget and addon.ResolveEnemyTarget(who, c.targetToken, targetingYou, c.targetingPet, inPvp) or nil
         local loose = false
         if tankMode and not isPlayer and not c.isMinorPet and not c.priorityTotem and youKnown and not targetingYou then
             local okHas, hasTgt = pcall(UnitExists, c.targetToken)
@@ -2610,9 +2614,6 @@ local function refreshBody()
     if addon.UpdatePveCombat then
         addon.UpdatePveCombat(roster, inPvp, tankMode, behindCamera, now)
     end
-    if addon.UpdateSonarSnapshot then
-        addon.UpdateSonarSnapshot(roster, behindCamera, panel:IsShown(), now)
-    end
     if addon.InPveInstance and addon.InPveInstance() and addon.DrainVoice then
         addon.DrainVoice()
     end
@@ -2910,7 +2911,6 @@ function addon.UpdateBehindGlyph(inPvp, players)
 end
 
 panel:SetScript("OnHide", function()
-    if addon.HideSonar then addon.HideSonar() end
     lockedPlate, lockedPosition = nil, nil
     clearHeldPlayers()
     refreshPending = false
@@ -3190,7 +3190,6 @@ events:SetScript("OnEvent", function(self, event, unit)
         if addon.ResetBGHealers then addon.ResetBGHealers() end
         if addon.ResetAlertState then addon.ResetAlertState() end
         if addon.ResetPveState then addon.ResetPveState() end
-        if addon.ResetSonarState then addon.ResetSonarState() end
         resetB14()
         behindGlyph:Hide()
         clearHeldPlayers()
@@ -3389,14 +3388,6 @@ SlashCmdList.GOBLINEYETARGETWATCH = function(message)
         if secs == 0 then clearHeldPlayers() end
         print(("Goblin Eye: departed enemy player hold set to %s."):format(secs == 0 and "off" or (secs .. " s")))
         if panel:IsShown() then refresh() end
-    elseif command == "sonar on" or command == "sonar off" then
-        settings.sonar = command == "sonar on"
-        if not settings.sonar and addon.HideSonar then addon.HideSonar() end
-        print(("Goblin Eye: minimap sonar %s (zoom minimap in to see rings)."):format(settings.sonar and "on" or "off"))
-        if settings.sonar and panel:IsShown() then refresh() end
-    elseif command == "sonar rear" then
-        settings.sonarRear = not addon.Get("sonarRear")
-        print(("Goblin Eye: sonar rear-camera half-annulus %s (active only while mouselooking)."):format(settings.sonarRear and "on" or "off"))
     elseif command == "reset" then
         if addon.ResetPosition() then print("Goblin Eye will move the window after combat.") end
     else

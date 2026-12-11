@@ -439,3 +439,77 @@ pveEvents:SetScript("OnEvent", function(_, event, unit)
         if sit ~= nil then prevPlayerSingle = sit end
     end
 end)
+
+local function shortName(unit)
+    local ok, name = pcall(UnitName, unit)
+    if not ok then return nil end
+    local s = publicStr(name)
+    if not s or s == "" then return nil end
+    local bare = s:match("^[^-]+") or s
+    local first = bare:match("^%S+") or bare
+    if #first > 12 then first = first:sub(1, 12) end
+    return first
+end
+
+local function formatAllyTarget(u, role)
+    local nm = shortName(u) or (role == "TANK" and "Tank" or (role == "HEALER" and "Healer" or "Ally"))
+    if role == "TANK" then
+        return "|cff66ccff→ " .. nm .. "|r"
+    elseif role == "HEALER" then
+        return "|cff40ffa0→ " .. nm .. "|r"
+    else
+        return "|cffffaa44→ " .. nm .. "|r"
+    end
+end
+
+-- Resolve who an enemy unit is currently targeting (works in OW, BGs, and Dungeons).
+-- Layer 1: UnitIsUnit(targetToken, ally) / UnitName(targetToken).
+-- Layer 2: UnitThreatSituation(ally, who) == 3 fallback (live in Forever dungeons).
+function addon.ResolveEnemyTarget(who, targetToken, targetingYou, targetingPet, inPvp)
+    if targetingYou then return nil end
+    if targetingPet then return "|cff88ddff→ Pet|r" end
+    if not who then return nil end
+
+    local inGroup = type(IsInGroup) == "function" and IsInGroup()
+    if inGroup then
+        local inRaid = type(IsInRaid) == "function" and IsInRaid()
+        local prefix = inRaid and "raid" or "party"
+        local count = inRaid and (GetNumGroupMembers and GetNumGroupMembers() or 0) or 4
+        if count > 40 then count = 40 end
+
+        -- Layer 1: direct target-of-target unit match against group members.
+        if targetToken then
+            for i = 1, count do
+                local u = prefix .. i
+                if unitExists(u) then
+                    local okSame, same = pcall(UnitIsUnit, targetToken, u)
+                    if okSame and publicBool(same) then
+                        return formatAllyTarget(u, unitRole(u))
+                    end
+                end
+            end
+        end
+
+        -- Layer 2: live threat status == 3 fallback when targetToken is secret in dungeons/raids.
+        if not inPvp then
+            for i = 1, count do
+                local u = prefix .. i
+                if unitExists(u) then
+                    local sit = threatSit(u, who)
+                    if sit and sit >= 3 then
+                        return formatAllyTarget(u, unitRole(u))
+                    end
+                end
+            end
+        end
+    end
+
+    -- Fallback: readable name on targetToken (solo, world NPCs, or ungrouped players).
+    if targetToken then
+        local nm = shortName(targetToken)
+        if nm then
+            return "|cffd9c9a3→ " .. nm .. "|r"
+        end
+    end
+    return nil
+end
