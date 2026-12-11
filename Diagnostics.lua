@@ -17,8 +17,39 @@ local function push(log, line, cap)
     while #log > cap do table.remove(log, 1) end
 end
 
+-- Probe and error lines are kept across reloads (dated, newest last), so a
+-- battleground's answers survive a /reload afterwards.
+local PROBE_CAP, ERROR_CAP = 80, 20
+local function stamp() return date("%m-%d %H:%M:%S ") end
+local function bodyOf(entry)
+    if type(entry) ~= "string" then return "" end
+    return (entry:gsub("^%d%d%-%d%d ", ""):gsub("^%d%d:%d%d:%d%d ", ""))
+end
+
+-- A repeated probe moves to the end instead of filling the log with copies.
+local function pushUnique(log, line, cap)
+    local body = bodyOf(line)
+    for i = #log, 1, -1 do
+        if bodyOf(log[i]) == body then table.remove(log, i) end
+    end
+    push(log, line, cap)
+end
+
 function addon.Probe(line)
-    push(addon.probeLog, date("%H:%M:%S ") .. line, 40)
+    pushUnique(addon.probeLog, stamp() .. line, PROBE_CAP)
+end
+
+-- Older lines first, then this session's, trimmed to the cap.
+local function seed(live, saved, cap)
+    if type(saved) ~= "table" or saved == live then return end
+    local merged = {}
+    for _, entry in ipairs(saved) do
+        if type(entry) == "string" then merged[#merged + 1] = entry end
+    end
+    for _, entry in ipairs(live) do merged[#merged + 1] = entry end
+    while #merged > cap do table.remove(merged, 1) end
+    for i = #live, 1, -1 do live[i] = nil end
+    for i, entry in ipairs(merged) do live[i] = entry end
 end
 
 -- Shared addon version getter (F10): resolved lazily via pcall, fallback "?".
@@ -74,6 +105,17 @@ end
 local focusCounts, pendingFocus, teamFocus = {}, nil, nil
 local focusNames, teamLines = {}, {}
 local nextSample, lastLine, lastWritten = 0, nil, 0
+-- Team focus log: at most this many lines, written only when something you
+-- would act on changes.
+local FOCUS_CAP = 300
+
+-- Some clients answer UnitIsUnit between two different unit tokens (a
+-- teammate's target and an enemy plate) with a plain false even for the same
+-- player. Count how often a readable name finds a pair that UnitIsUnit missed;
+-- after a few such misses with no unit match at all, stop the pairwise loops
+-- until the next loading screen.
+local UNIT_MISS_LIMIT = 5
+local unitHits, unitMisses, unitCompareOff = 0, 0, false
 
 -- Healer watch: two or more enemy players targeting one allied healer. WoW's
 -- group role, the battleground scoreboard, or the teammate's own habit of
@@ -94,6 +136,25 @@ function addon.ResetTeamFocus()
     nextSample, lastLine, lastWritten = 0, nil, 0
     pressure, pendingHealer, healerMisses = nil, nil, 0
     targetHabits, enemyTargets, nearAllies = {}, {}, nil
+    unitHits, unitMisses, unitCompareOff = 0, 0, false
+end
+
+-- False once this instance has shown that UnitIsUnit cannot match a
+-- teammate's or enemy's target to another unit token.
+function addon.UnitCompareWorks() return not unitCompareOff end
+
+local function noteUnitMatch(method)
+    if method == "unit" then unitHits = unitHits + 1 end
+end
+
+local function noteNameMatch()
+    if unitCompareOff then return end
+    unitMisses = unitMisses + 1
+    if unitHits == 0 and unitMisses >= UNIT_MISS_LIMIT then
+        unitCompareOff = true
+        addon.Probe(("unit compare off: %d name matches UnitIsUnit missed (%s)"):format(
+            unitMisses, addon.InPvpInstance() and "battleground" or "world"))
+    end
 end
 
 local function probeBool(fn, ...)
@@ -181,6 +242,7 @@ end
 local function matchUnit(index, target, guid)
     if guid and index.byGuid[guid] then return index.byGuid[guid], "ID" end
     local restricted = false
+    if unitCompareOff then return nil, nil, false end
     for _, entry in ipairs(guid and index.unknown or index.all) do
         local same = probeBool(UnitIsUnit, target, entry.plate or entry.unit)
         if same then return entry, "unit" end
@@ -189,7 +251,11 @@ local function matchUnit(index, target, guid)
     return nil, nil, restricted
 end
 
-local function sampleFocus(member, enemies, byName, guidOf, names)
+local function bareName(name)
+    return name and (name:match("^[^-]+") or name)
+end
+
+local function sampleFocus(member, enemies, byName, guidOf, names, roster)
     if member.restricted then return "self check restricted" end
     local target = member.target
     local observed = probeBool(UnitExists, target)
@@ -197,13 +263,16 @@ local function sampleFocus(member, enemies, byName, guidOf, names)
     if not observed then return "no visible target" end
     local guid = readableString(UnitGUID, target)
     local match, method, restricted = matchUnit(enemies, target, guid)
+    noteUnitMatch(method)
     local name = member.targetName
     local named = name and byName[name]
     if not match and named and not (guid and guidOf[named])
         and probeBool(UnitIsPlayer, target) and probeBool(UnitCanAttack, "player", target) then
         match, method = named, "name"
+        noteNameMatch()
     end
     if not match then
+        if name and roster and roster[bareName(name)] then return "ally (" .. name .. ")" end
         local reason = restricted and "match restricted" or "outside visible enemy rows"
         return reason .. " (" .. (name or "name unavailable") .. ")"
     end
@@ -218,6 +287,7 @@ end
 local function sampleGroup(enemies, byName, guidOf, nameOf)
     local raid, prefix, size = groupUnits()
     local members, roster, allies = {}, {}, unitIndex()
+    allies.byName = {}
     local mine = nameOf("player")
     if mine then roster[mine] = true end
     for i = 1, size do
@@ -234,8 +304,13 @@ local function sampleGroup(enemies, byName, guidOf, nameOf)
                 if not member.restricted then
                     member.target = ally .. "target"
                     member.targetName = readableString(GetUnitName, member.target, true)
-                    indexUnit(allies, member, ally)
-                    if name then roster[name] = true end
+                    member.guid = indexUnit(allies, member, ally)
+                    if name then
+                        roster[name] = true
+                        -- A name shared by two teammates identifies neither.
+                        if allies.byName[name] == nil then allies.byName[name] = member
+                        else allies.byName[name] = false end
+                    end
                 end
             end
         end
@@ -249,7 +324,18 @@ local function sampleGroup(enemies, byName, guidOf, nameOf)
     if #allies.all > 0 then
         for _, c in ipairs(candidates) do
             local target = c.targetToken
-            local m = matchUnit(allies, target, readableString(UnitGUID, target))
+            local guid = readableString(UnitGUID, target)
+            local m, method = matchUnit(allies, target, guid)
+            noteUnitMatch(method)
+            if not m then
+                -- The enemy's target by readable name: the same path that
+                -- finds teammates' targets when GUIDs and UnitIsUnit say nothing.
+                local named = allies.byName[bareName(readableString(GetUnitName, target, true)) or ""]
+                if named and not (guid and named.guid) and probeBool(UnitIsPlayer, target) ~= false then
+                    m = named
+                    noteNameMatch()
+                end
+            end
             if m then
                 m.attackers = m.attackers or {}
                 m.attackers[c.key], m.count = true, (m.count or 0) + 1
@@ -261,7 +347,7 @@ local function sampleGroup(enemies, byName, guidOf, nameOf)
         if not m.position then
             assignments[#assignments + 1] = m.unit .. "=roster restricted"
         else
-            local result = sampleFocus(m, enemies, byName, guidOf, names)
+            local result = sampleFocus(m, enemies, byName, guidOf, names, roster)
             local allyName = m.name or ("Group member " .. m.position)
             assignments[#assignments + 1] = m.unit .. "(" .. allyName .. ")=" .. result
             if not m.restricted then
@@ -365,17 +451,30 @@ function addon.SampleTeamFocus(displayed, nameOf)
             break
         end
     end
-    local line = ("call=%s | yours=%s | enemies: %s | teammates: %s | healers: %s"):format(
-        reason, mine or "unavailable", table.concat(summary, ", "), table.concat(assignments, ", "), healerNote)
-    if pressure then line = line .. (" | on healer=%s x%d"):format(pressure.unit, pressure.count) end
-    if spoken then line = line .. " | voice=" .. spoken end
-    -- In the open world, only samples with enemy players in view are kept.
-    local worth = addon.InPvpInstance() or #candidates > 0
-    if worth and (line ~= lastLine or now - lastWritten >= 30) then
+    -- Teammates: counts by outcome, and only the matched ones by name.
+    local noTarget, beyond, onAllies, restricted, matched = 0, 0, 0, 0, {}
+    for _, a in ipairs(assignments) do
+        local result = a:match("=(.*)$") or ""
+        if result:sub(1, 1) == "#" then matched[#matched + 1] = a
+        elseif result == "no visible target" then noTarget = noTarget + 1
+        elseif result:find("^outside visible enemy rows") then beyond = beyond + 1
+        elseif result:find("^ally") then onAllies = onAllies + 1
+        else restricted = restricted + 1 end
+    end
+    local key = ("call=%s | yours=%s | enemies: %s"):format(
+        reason, mine or "unavailable", table.concat(summary, ", "))
+    if pressure then key = key .. (" | on healer=%s x%d"):format(pressure.unit, pressure.count) end
+    if spoken then key = key .. " | voice=" .. spoken end
+    -- Only samples with enemy players in view, and only when the call, your
+    -- target, the enemies in view or a spoken cue changed (or every 30 s).
+    if #candidates > 0 and (key ~= lastLine or now - lastWritten >= 30) then
+        local line = ("%s | teammates: %d matched, %d no target, %d beyond plates, %d on allies, %d restricted%s | healers: %s"):format(
+            key, #matched, noTarget, beyond, onAllies, restricted,
+            #matched > 0 and (" (" .. table.concat(matched, ", ") .. ")") or "", healerNote)
         local db = GoblinEyeTargetWatchDB
         db.teamFocusLog = db.teamFocusLog or {}
-        push(db.teamFocusLog, date("%Y-%m-%d %H:%M:%S ") .. line, 900)
-        lastLine, lastWritten = line, now
+        push(db.teamFocusLog, date("%Y-%m-%d %H:%M:%S ") .. line, FOCUS_CAP)
+        lastLine, lastWritten = key, now
     end
 end
 
@@ -411,7 +510,7 @@ local previousHandler = geterrorhandler()
 seterrorhandler(function(message, ...)
     pcall(function()
         local line = text(message)
-        if line:find(addonName, 1, true) then push(errors, date("%H:%M:%S ") .. line:sub(1, 300), 10) end
+        if line:find(addonName, 1, true) then pushUnique(errors, stamp() .. line:sub(1, 300), ERROR_CAP) end
     end)
     return previousHandler(message, ...)
 end)
@@ -448,6 +547,11 @@ watcher:SetScript("OnEvent", function(self, event, a, b)
                     end
                 end
             end
+            seed(errors, db.errorLog, ERROR_CAP)
+            seed(addon.probeLog, db.probeLog, PROBE_CAP)
+            if type(db.teamFocusLog) == "table" then
+                while #db.teamFocusLog > FOCUS_CAP do table.remove(db.teamFocusLog, 1) end
+            end
             db.plateLog, db.errorLog = plates, errors
             db.colorLog, db.probeLog, db.gateLog = addon.colorLog, addon.probeLog, addon.gateLog
             self:UnregisterEvent(event)
@@ -460,7 +564,7 @@ watcher:SetScript("OnEvent", function(self, event, a, b)
         addon.GateProbe("G2_bg_system_msg", st .. " (" .. event .. ")")
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         if a == addonName then
-            push(errors, ("%s %s %s"):format(date("%H:%M:%S"), event, text(b)), 10)
+            pushUnique(errors, ("%s%s %s"):format(stamp(), event, text(b)), ERROR_CAP)
         end
     else
         local entry = date("%H:%M:%S ")

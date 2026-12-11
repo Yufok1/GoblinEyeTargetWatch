@@ -478,7 +478,9 @@ function addon.ResolveEnemyTarget(who, targetToken, targetingYou, targetingPet, 
         if count > 40 then count = 40 end
 
         -- Layer 1: direct target-of-target unit match against group members.
-        if targetToken then
+        -- Skipped once this instance has shown UnitIsUnit can't compare a
+        -- target token with a group token (the name fallback below still runs).
+        if targetToken and (not addon.UnitCompareWorks or addon.UnitCompareWorks()) then
             for i = 1, count do
                 local u = prefix .. i
                 if unitExists(u) then
