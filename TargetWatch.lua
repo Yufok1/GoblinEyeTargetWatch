@@ -686,6 +686,34 @@ local function plainName(unit)
     end
 end
 
+-- Names of you and your group, refreshed at most once a second.
+local teamNameCache, teamNameAt = {}, -1
+local function teamNames()
+    local now = GetTime()
+    if now - teamNameAt < 1 then return teamNameCache end
+    teamNameAt = now
+    for k in pairs(teamNameCache) do teamNameCache[k] = nil end
+    local me = plainName("player")
+    if me then teamNameCache[me] = true end
+    local okRaid, raid = pcall(IsInRaid)
+    raid = okRaid and publicTrue(raid)
+    local okN, n = pcall(GetNumGroupMembers)
+    n = (okN and not issecretvalue(n) and type(n) == "number") and n or 0
+    local prefix, size = raid and "raid" or "party", raid and math.min(n, 40) or 4
+    for i = 1, size do
+        local name = plainName(prefix .. i)
+        if name then teamNameCache[name] = true end
+    end
+    return teamNameCache
+end
+
+-- What one pcall'd answer was, for a probe line.
+local function answerOf(ok, value)
+    if not ok then return "refused" end
+    if issecretvalue(value) then return "secret" end
+    return tostring(value)
+end
+
 -- Forever hides nameplate units from secure macro conditions, so no state
 -- driver can show these buttons. Outside combat the addon shows, hides and
 -- binds them itself. During combat WoW freezes every button as it is.
@@ -2190,10 +2218,23 @@ local function refreshBody()
             local okAtk, atk = pcall(UnitCanAttack, "player", t)
             local okFr, fr = pcall(UnitIsFriend, who, t)
             local okDead, dead = pcall(UnitIsDeadOrGhost, t)
-            if okEx and publicTrue(ex) and okPl and publicTrue(pl)
+            local isDead = okDead and publicTrue(dead)
+            local friendly = okEx and publicTrue(ex) and okPl and publicTrue(pl)
                 and okAtk and publicTrue(atk) and okFr and publicTrue(fr)
-                and not (okDead and publicTrue(dead)) then
+            -- Cast names and the friend check can be hidden in combat. The
+            -- target's name is not: a cast at a player on their side (on the
+            -- scoreboard or seen as an enemy here, and not in your group) is
+            -- a heal.
+            local tName = plainName(t)
+            local theirSide = tName ~= nil and not teamNames()[tName]
+                and ((addon.ScoreboardHasName and addon.ScoreboardHasName(tName)) or hSeenAt[tName] ~= nil)
+            if (friendly or theirSide) and not isDead then
                 cKind = "heal"
+            end
+            if addon.ProbeOnce then
+                addon.ProbeOnce("bg heal check", ("exists=%s player=%s attackable=%s friend=%s name=%s side=%s"):format(
+                    answerOf(okEx, ex), answerOf(okPl, pl), answerOf(okAtk, atk), answerOf(okFr, fr),
+                    tName and "readable" or "none", theirSide and "theirs" or "unknown"))
             end
         end
         if isPlayer and cKind == "heal" and addon.ObserveHealCast then
