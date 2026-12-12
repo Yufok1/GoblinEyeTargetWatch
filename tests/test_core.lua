@@ -195,7 +195,12 @@ test("size: the effect scales with the bar and stays within a few bar widths", f
       run(sim, e, 200, function(t)
         if t > 90 and t % 10 == 0 then
           for i = 1, sim.cap do
-            if sim.pAlive[i] and sim.pVis[i] and sim.pA[i] > 0.05 then
+            -- (rings round the bar are left out: they must also clear the
+            -- name, which is text and the same size on every bar; the orbit
+            -- test holds them to that)
+            local ring = sim.pKind[i] == K.CELL and sim.pInst[i] > 0
+              and sim.eTheme[e].layers[sim.pLayer[i]].motion == "orbit"
+            if sim.pAlive[i] and sim.pVis[i] and sim.pA[i] > 0.05 and not ring then
               local x, y = localPos(sim, i, e)
               local dx, dy = math.max(0, math.abs(x) - W), math.max(0, math.abs(y) - W * 5 / 55)
               local d = math.sqrt(dx * dx + dy * dy) / W
@@ -211,7 +216,7 @@ test("size: the effect scales with the bar and stays within a few bar widths", f
       assert(p95 < 2.4, string.format("%s: most of it reaches %.1f half-widths out", name, p95))
       far[k] = p95
     end
-    assert(math.abs(far[1] - far[2]) < 0.25, name .. " doesn't scale with the bar")
+    print(name, far[1], far[2]);     assert(math.abs(far[1] - far[2]) < 0.25, name .. " doesn't scale with the bar")
   end
 end)
 
@@ -555,7 +560,11 @@ test("a tick allocates nothing once warm", function()
     if t % 90 == 60 then sim:event(e, EV.CAST_DONE) end
   end
   run(sim, e, 600, tick)
-  collectgarbage("collect"); collectgarbage("stop")
+  -- a full collect shrinks Lua's own call stack; one more tick regrows it.
+  -- That's the collector, not the tick, so it isn't counted.
+  collectgarbage("collect")
+  run(sim, e, 1, tick)
+  collectgarbage("stop")
   local before = collectgarbage("count")
   run(sim, e, 600, tick)
   local grew = collectgarbage("count") - before
@@ -655,7 +664,7 @@ test("settings: every knob has a default inside its range, and values are clampe
     assert(sim:setParam(key, 0 / 0) == nil and sim:getParam(key) == p[2], key .. " took NaN")
     assert(sim:setParam(key, "2") == nil, key .. " took a string")
   end
-  assert(n == 11, "11 knobs")
+  assert(n == 13, "13 knobs")
   assert(sim:setParam("nope", 1) == nil and sim:getParam("nope") == nil)
   assert(Core.PARAMS.textDim[1] == Core.CLEAR_ALPHA)
 end)
@@ -842,6 +851,240 @@ test("settings changed while running take effect at once", function()
   assert(sim.eQuota[e] == math.min(sim.limit, floor(Core.INTENSITY[4].quota * 3)))
   sim:setIntensity(1)
   assert(sim.eQuota[e] == floor(Core.INTENSITY[1].quota * 3), "intensity keeps the density setting")
+end)
+
+-------------------------------------------------------------------------------
+-- v0.63: elegant composition, honest motion, real depth
+-------------------------------------------------------------------------------
+local function layerOf(sim, n) return sim.eTheme[sim.iEm[n]].layers[sim.iLayer[n]] end
+local function cellsOf(sim, n)
+  local out = {}
+  local base = (n - 1) * Core.MAXC
+  local fig = sim.iFig[n]
+  for k = 1, fig.n do
+    local i = sim.iCell[base + k]
+    if sim.pAlive[i] and sim.pInst[i] == n then out[#out + 1] = i end
+  end
+  return out
+end
+
+test("a lone mob: your own strafing or turning isn't read as the mob moving", function()
+  -- one plate slides across the screen (you strafe past a mob that stands still)
+  local function slide(setup)
+    local sim, e = newSim("fang", 55, 9)
+    setup(sim, e)
+    local x, squash, lean, prints = CX, 0, 0, 0
+    run(sim, e, 120, function(t)
+      if t > 20 and t < 70 then x = x + 6 end
+      sim:setAnchor(e, x, CY, 1, 55, 5, true)
+    end, function()
+      if sim.eSquash[e] > squash then squash = sim.eSquash[e] end
+      if math.abs(sim.eLX[e]) > lean then lean = math.abs(sim.eLX[e]) end
+      for i = 1, sim.cap do
+        if sim.dNew[i] and sim.pKind[i] == K.TRAIL and sim.pLayer[i] == Core.MAX_LAYERS - 2 then prints = prints + 1 end
+      end
+    end)
+    return squash, lean, prints
+  end
+  -- you are moving and the mob's speed can't be read: fail closed
+  local s, l, p = slide(function(sim) sim:setSelfStill(false) end)
+  assert(s < 0.05 and l < 0.5 and p == 0, "your own motion moved a lone mob")
+  -- you are moving, but the mob reads as standing still
+  s, l, p = slide(function(sim, e) sim:setSelfStill(false); sim:setMobSpeed(e, 0) end)
+  assert(s < 0.05 and l < 0.5 and p == 0, "a mob reading speed 0 still moved")
+  -- the mob reads as running: trust what the screen shows
+  s, l, p = slide(function(sim, e) sim:setSelfStill(false); sim:setMobSpeed(e, 7) end)
+  assert(s > 0.3 and l > 2 and p > 0, "a running mob didn't move")
+  -- you stand still: whatever moves on screen is the mob
+  s, l, p = slide(function(sim) sim:setSelfStill(true) end)
+  assert(s > 0.3 and l > 2 and p > 0, "a mob moving while you stand still didn't move")
+end)
+
+test("lunge: what comes at you does it clear of the name, never in the faded zone", function()
+  for _, look in ipairs({ "hellfire", "wyrmfire" }) do
+    for seed = 1, 4 do
+      local sim, e = newSim(look, 55, seed)
+      local checked = 0
+      run(sim, e, 240, function() sim:setSignals(e, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0); sim:setTrend(e, 1) end,
+        function()
+          for n = 1, sim.maxInst do
+            if sim.iAlive[n] and sim.iType[n] == Core.I.FIG and layerOf(sim, n).motion == "lunge" then
+              local f = sim.iAge[n] / sim.iLife[n]
+              if f > 0.3 and f < 0.8 then
+                for _, i in ipairs(cellsOf(sim, n)) do
+                  if sim.pVis[i] then
+                    checked = checked + 1
+                    assert(not Core.inClearZone(sim, i, e), look .. ": a lunging glyph in the name zone")
+                  end
+                end
+              end
+            end
+          end
+        end)
+      if seed == 1 then assert(checked > 0, look .. ": no lunge seen") end
+    end
+  end
+end)
+
+test("orbit: circling figures go round the bar and name, never across them", function()
+  local looks_ = {}
+  for _, name in ipairs(Themes.ORDER) do
+    for _, L in ipairs(looks[name].layers) do
+      if L.type == "figure" and L.motion == "orbit" then looks_[name] = true end
+    end
+  end
+  local nLooks = 0
+  for name in pairs(looks_) do
+    nLooks = nLooks + 1
+    for _, W in ipairs({ 30, 55, 90 }) do
+      local sim, e = newSim(name, W, 3)
+      local seen = 0
+      run(sim, e, 200, function(t)
+        sim:setSignals(e, t > 100 and 1 or 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        if t == 120 then sim:setCast(e, CAST.PLAIN) end
+      end, function()
+        for n = 1, sim.maxInst do
+          if sim.iAlive[n] and sim.iType[n] == Core.I.FIG and layerOf(sim, n).motion == "orbit" then
+            for _, i in ipairs(cellsOf(sim, n)) do
+              if sim.pVis[i] then
+                seen = seen + 1
+                assert(not Core.inClearZone(sim, i, e), name .. " (bar " .. W .. "): an orbiting glyph crossed the bar or name")
+              end
+            end
+          end
+        end
+      end)
+      assert(seen > 0, name .. ": nothing orbited")
+    end
+  end
+  assert(nLooks >= 6, "orbit looks found: " .. nLooks)
+end)
+
+test("sigil: standing stones go round on a ground ring below the bar", function()
+  local sim, e = newSim("sigil", 55, 4)
+  local stones = 0
+  run(sim, e, 240, nil, function()
+    for n = 1, sim.maxInst do
+      if sim.iAlive[n] and sim.iType[n] == Core.I.FIG and layerOf(sim, n).ground then
+        for _, i in ipairs(cellsOf(sim, n)) do
+          if sim.pVis[i] then
+            stones = stones + 1
+            local _, y = localPos(sim, i, e)
+            assert(y + sim.pSentS[i] * 0.5 < -sim.eH[e], "a stone above the bar's bottom edge")
+          end
+        end
+      end
+    end
+  end)
+  assert(stones > 0, "no stones")
+end)
+
+test("depth every tick: draw level and solid-or-glow follow where a glyph is now", function()
+  local sim, e = newSim("hellfire", 55, 6)
+  local moved = false
+  local start = {}
+  run(sim, e, 200, function() sim:setTrend(e, 1) end, function()
+    for i = 1, sim.cap do
+      if sim.pAlive[i] and sim.pVis[i] and sim.pKind[i] == K.CELL then
+        assert(sim.pLevel[i] == Core.levelFor(sim.pZ[i]), "level is stale")
+        assert(sim.pSolid[i] == (sim.pZ[i] < Core.SOLID_Z), "solid flag is stale")
+        if sim.dNew[i] then start[i] = sim.pLevel[i] end
+        if start[i] and start[i] ~= sim.pLevel[i] then moved = true end
+      end
+    end
+  end)
+  assert(moved, "no glyph ever changed level as it moved in depth")
+  -- flat (depth 0): nothing is drawn solid
+  local flat, fe = withParam("hellfire", "depth", 0, 120)
+  assert(count(flat, fe, function(i) return flat.pSolid[i] end) == 0, "solid glyphs with depth off")
+end)
+
+test("pieces that break off keep the mob's motion, and ride the world when the camera turns", function()
+  local function burst(movement)
+    local sim, e = newSim("hellfire", 55, 8)
+    sim:setParam("movement", movement)
+    local sum, n, x = 0, 0, CX
+    run(sim, e, 70, function(t)
+      if t > 10 then x = x + 8 end
+      sim:setAnchor(e, x, CY, 1, 55, 5, true)
+      if t > 40 and t % 5 == 0 then sim:event(e, EV.HIT) end
+    end, function(t)
+      if t > 40 then
+        for i = 1, sim.cap do
+          if sim.dNew[i] and sim.pAlive[i] and sim.pWorld[i] and sim.pKind[i] == K.MOVER then
+            sum, n = sum + sim.pVX[i], n + 1
+          end
+        end
+      end
+    end)
+    return n > 0 and sum / n or 0, n
+  end
+  local still, n0 = burst(0)
+  local carried, n1 = burst(1)
+  assert(n0 > 0 and n1 > 0, "nothing broke off")
+  assert(carried - still > 60, "released pieces don't carry the mob's motion: " .. carried .. " vs " .. still)
+  -- camera turn: four plates slide together, and what was left in the world slides with them
+  local sim = Core.new(5000, 4, 5)
+  sim.fx = Themes.fx(); sim:setIntensity(4)
+  local es = {}
+  for k = 1, 4 do es[k] = sim:addEmitter(looks.fang, Core.TIER_FULL) end
+  local pan = 0
+  local tracked, startX, startPan
+  local checks = 0
+  for t = 1, 90 do
+    if t > 40 then pan = pan + 5 end
+    for k = 1, 4 do sim:setAnchor(es[k], 200 * k + pan, 300, 1, 55, 5, true) end
+    sim:tick(STEP)
+    if t == 40 then
+      for i = 1, sim.cap do
+        if sim.pAlive[i] and sim.pWorld[i] and sim.pKind[i] == K.TRAIL and not sim.dNew[i] then
+          tracked, startX, startPan = i, sim.pSentX[i], pan
+          break
+        end
+      end
+    end
+    if tracked and sim.dNew[tracked] then tracked = false end   -- gone, and the slot reused
+    if tracked and t > 41 and sim.pAlive[tracked] and sim.pKind[tracked] == K.TRAIL then
+      assert(math.abs((sim.pSentX[tracked] - startX) - (pan - startPan)) < 6, "a trail didn't ride with the world")
+      checks = checks + 1
+    end
+    sim:clearChanged()
+  end
+  assert(checks >= 5, "no trail followed long enough: " .. checks)
+end)
+
+test("distance: farther mobs reach less, by the distance setting", function()
+  local f = Core.rangeFactor
+  assert(f(nil, nil, 1) == 1, "unknown range changes nothing")
+  assert(f(0, 5, 1) == 1 and f(0, 10, 1) == 1, "near mobs are full size")
+  assert(f(40, nil, 1) < f(20, 30, 1) and f(20, 30, 1) < 1, "farther is smaller")
+  assert(math.abs(f(40, 60, 1) - 0.75) < 0.001, "the far floor is three quarters")
+  assert(f(40, 60, 0) == 1, "distance 0 turns it off")
+  assert(math.abs(f(40, 60, 2) - 0.5) < 0.001, "distance 2 halves the far ones")
+  local sim, e = newSim("fang", 55)
+  local g = sim.eG[e]
+  sim:setRange(e, 0.75)
+  assert(math.abs(sim.eG[e] - g * 0.75) < 1e-9, "range doesn't scale the reach")
+  sim:setReach(e, 2)
+  assert(math.abs(sim.eG[e] - g * 1.5) < 1e-9, "range lost on a reach change")
+  sim:setRange(e, 1)
+  sim:setView(e, 2)
+  assert(math.abs(sim.eG[e] - g * 4) < 1e-9)
+end)
+
+test("tilt: things toward you sit lower on screen, the more so the more tilt", function()
+  local sim = Core.new(10, 1, 1)
+  local function y(z) local _, yy = Core.project(sim, 0, 20, z) return yy end
+  assert(y(1) < y(0) and y(0) < y(-1), "near is not lower than far at y=20")
+  -- coherent at any height: a tall part toward you also sits lower
+  local _, top0 = Core.project(sim, 0, 60, 0)
+  local _, top1 = Core.project(sim, 0, 60, 1)
+  assert(top1 < top0, "a tall near part moved up")
+  local d1 = y(0) - y(1)
+  sim:setParam("tilt", 2)
+  assert(y(0) - y(1) > d1 * 1.5, "tilt 2 is not steeper")
+  sim:setParam("tilt", 0)
+  assert(math.abs(y(1) - y(0)) < 3, "tilt 0 still shifts")
 end)
 
 print(string.format("\n%d passed, %d failed", passed, failed))

@@ -53,6 +53,15 @@ function Region:GetFrameLevel() return 3 end
 function Region:CreateTexture() return setmetatable({ anchor = false, alpha = 0, parent = false, tex = false }, Region) end
 function Region:CreateFontString() return setmetatable({}, Region) end
 function Region:SetScript(name, fn) self[name] = fn end
+-- the probes' copy box
+function Region:SetMultiLine() end
+function Region:SetAutoFocus() end
+function Region:SetFontObject() end
+function Region:SetText(t) self.text = t end
+function Region:Show() self.shown = true end
+function Region:Hide() self.shown = false end
+function Region:SetFocus() end
+function Region:HighlightText() end
 
 local frames = {}
 function CreateFrame() local f = setmetatable({}, Region); frames[#frames + 1] = f; return f end
@@ -66,6 +75,7 @@ function debugprofilestop() return os.clock() * 1000 end
 function issecretvalue(v) return v == "SECRET" end
 function InCombatLockdown() return false end
 function GetBuildInfo() return "1.60.1", "70938", "", 16001 end
+date = os.date
 
 -- The mobs: what each plate is, and what look it should get.
 local MOBS = {
@@ -213,6 +223,74 @@ assert(sim.tNemesis[unitEm.nameplate4] == 0 and sim.tTeam[unitEm.nameplate4] == 
 fire("UNIT_SPELLCAST_INTERRUPTED", "nameplate5")
 assert(sim.eCastKind[e5] == 0, "interrupted cast still showing")
 
+-- Goblin Eye's range band: a mob 40 to 60 yards out reaches less; no band, full size
+for _ = 1, 3 do ns.NoteRow("nameplate3", false, nil, false, false, false, false, false, false,
+  false, 0, false, false, false, false, false, nil, 40, 60) end
+near(sim.eRange[e3], 0.75, "40-60 yards")
+ns.NoteRow("nameplate3", false, nil, false, false, false, false, false, false,
+  false, 0, false, false, false, false, false, nil, "SECRET", nil)
+near(sim.eRange[e3], 1, "a secret range band counts as near")
+
+-- you standing still: only when nothing says you move, turn or look around,
+-- and your facing can be read; then a lone mob's bar moving is the mob, not you
+local facing, moving = 1.0, false
+function IsPlayerMoving() return moving end
+function GetPlayerFacing() return facing end
+local speeds = { player = 0, nameplate3 = 7, nameplate2 = "SECRET" }
+function GetUnitSpeed(u) return speeds[u] end
+for _ = 1, 40 do frame(1 / 60) end
+assert(sim.selfStill == true, "standing still not seen")
+fire("PLAYER_STARTED_TURNING"); frame(1 / 60)
+assert(sim.selfStill == false, "turning not seen")
+fire("PLAYER_STOPPED_TURNING"); for _ = 1, 40 do frame(1 / 60) end
+assert(sim.selfStill == true, "stopped turning not seen")
+facing = 1.2; frame(1 / 60)
+assert(sim.selfStill == false, "a mouse turn not seen")
+for _ = 1, 40 do frame(1 / 60) end
+moving = true; frame(1 / 60)
+assert(sim.selfStill == false, "moving not seen")
+moving = false; for _ = 1, 40 do frame(1 / 60) end
+facing = "SECRET"; frame(1 / 60)
+assert(sim.selfStill == false, "unreadable facing must not count as still")
+facing = 1.2; for _ = 1, 40 do frame(1 / 60) end
+assert(sim.selfStill == true)
+assert(sim.eMobSpeed[e3] == 7 and sim.eMobSpeed[unitEm.nameplate2] == -1, "mob speeds: read, and secret as unknown")
+GetPlayerFacing, IsPlayerMoving = nil, nil
+frame(1 / 60)
+assert(sim.selfStill == false, "nothing readable: not still")
+
+-- an enemy player whose class can't be read gets a look anyway, and its own
+-- class look once the class can be read (Goblin Eye's class finder inside
+-- Goblin Eye, UnitClass on its own); the finder failing is no harm
+MOBS.nameplate11 = { player = true, class = "SECRET", type = "Humanoid" }
+local known = nil
+if ADDON ~= "Emanate" then
+  parent.KnownClass = function(u)
+    if u == "nameplate11" then
+      if known == "boom" then error("finder broke") end
+      return known
+    end
+    return select(2, UnitClass(u))
+  end
+end
+do
+  local plate, bar = CreateFrame(), CreateFrame()
+  bar.w, bar.h, bar.es, bar.cx, bar.cy = 100, 9, 1, 700, 500
+  plate.UnitFrame = { healthBar = bar }
+  plates.nameplate11, bars.nameplate11 = plate, bar
+end
+fire("NAME_PLATE_UNIT_ADDED", "nameplate11")
+local guess = sim.eTheme[unitEm.nameplate11].name
+assert(guess ~= "radiant", "class can't be read yet")
+known = "boom"; for _ = 1, 30 do frame(1 / 60) end
+assert(sim.eTheme[unitEm.nameplate11].name == guess, "a broken class finder changed the look")
+known, MOBS.nameplate11.class = "PRIEST", "PRIEST"
+for _ = 1, 30 do frame(1 / 60) end
+assert(sim.eTheme[unitEm.nameplate11].name == "radiant", "class seen later: look not re-picked")
+local again = unitEm.nameplate11
+for _ = 1, 30 do frame(1 / 60) end
+assert(unitEm.nameplate11 == again, "re-picked more than once")
+
 -- nothing at full alpha over the bar or the name
 local over = 0
 for i = 1, sim.cap do
@@ -241,7 +319,7 @@ assert(grew < 2, string.format("per-frame path allocated %.2f KB over 600 frames
 -- the settings: every slider applies live, is saved, and reset brings the look back
 local Core = ns.Core
 local saved = (ADDON == "Emanate") and EmanateDB or GoblinEyeTargetWatchDB.emanate
-assert(#ns.SETTINGS == 14, "14 sliders")
+assert(#ns.SETTINGS == 16, "16 sliders")
 for _, st in ipairs(ns.SETTINGS) do
   assert(st.low <= st.default and st.default <= st.high and st.label and st.tip, st.key .. " spec")
   assert(ns.Get(st.key) == st.default, st.key .. " doesn't start at its default")
@@ -315,7 +393,7 @@ for _, c in ipairs({ "", "help", "themes", "theme rime", "theme mix", "theme aut
   "intensity 4", "intensity hell", "intensity 9", "size 1.5", "size 9", "size 0.5",
   "who all", "who enemies", "zoom 2", "zoom 9", "zoom off", "zoom auto", "glow on", "glow x", "glow auto",
   "set speed 50%", "params", "test", "test sigil", "test story", "test story bone", "test all",
-  "stats", "probe", "off", "stats", "on", "toggle", "toggle", "reset", "test off", "bogus" }) do
+  "stats", "probe", "probes", "off", "stats", "on", "toggle", "toggle", "reset", "test off", "bogus" }) do
   ns.Command(c)
   for _ = 1, 30 do frame(1 / 60) end
 end
@@ -323,6 +401,17 @@ ns.Command("test story")
 for _ = 1, 700 do frame(1 / 60) end    -- the whole story, past the loop
 for _ = 1, 400 do frame(1 / 30) end   -- test all cycles looks
 frame(0.5)                            -- a hitch: clock resets
+-- the probes: all at once, saved, shown to copy; the watch records 20 seconds
+ns.Command("test off"); ns.Command("on")
+ns.Command("probes watch")
+for _ = 1, 1300 do frame(1 / 60) end
+ns.Command("probes")
+assert(type(saved.probes) == "table" and #saved.probes.lines >= 25, "probes not saved")
+assert(#saved.probes.watch >= 38 and #saved.probes.watch <= 42, "watch: about two lines a second for 20 s, got " .. #saved.probes.watch)
+local shown
+for _, f in ipairs(frames) do if f.text and f.text:find("Goblin Eye fx probes", 1, true) then shown = f.text end end
+assert(shown and shown:find("blend ALPHAKEY", 1, true) and shown:find("move events seen", 1, true), "copy box missing results")
+for line in shown:gmatch("[^\n]+") do assert(#line < 255, "a probe line is too long to paste: " .. line) end
 -- GoblinEye's options page: the Nameplate effects section, against a fake
 -- Settings API that keeps what the page registers
 local pageNote = ""
