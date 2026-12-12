@@ -1265,6 +1265,71 @@ test("on your pet: a claw rakes off the end of the bar", function()
   assert(reacting(sim, e, "onPet") == 1, "nothing at your pet")
 end)
 
+test("more of your side on it: spears close in, once for each one who joins", function()
+  local sim, e = newSim("fang", 55)
+  local function sig(n) sim:setSignals(e, 1, 0, 0, 0, 0, 0, n, 0, 0, 0, 0, 1, 0) end
+  run(sim, e, 5, function() sig(0) end)
+  sig(1)
+  assert(reacting(sim, e, "team") == 1, "no spears when your side got on it")
+  sig(2)
+  assert(reacting(sim, e, "team") == 2, "no spears for the second one")
+  run(sim, e, 300, function() sig(2) end)
+  assert(reacting(sim, e, "team") == 0, "spears kept coming with nobody new")
+end)
+
+-- one figure for a call that comes once: it fires as the call starts, and
+-- only then
+local function once(look, name, arg)
+  local sim, e = newSim(look, 55)
+  local a = {}
+  local function sig(v)
+    for k = 1, 14 do a[k] = 0 end
+    a[1], a[12] = 1, 1
+    if arg ~= 12 then a[arg] = v else a[12] = v end
+    sim:setSignals(e, a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14])
+  end
+  run(sim, e, 5, function() sig(0) end)
+  sig(1)
+  assert(reacting(sim, e, name) == 1, "nothing when " .. name .. " came on")
+  return sim, e, sig
+end
+
+test("the fight starts: two blades swing in and end crossed over it", function()
+  local sim, e, sig = once("warband", "combat", 12)
+  local li = sim.eTheme[e].reactions.combat.li
+  local last = 0
+  run(sim, e, 300, function() sig(1) end, function()
+    for k = 1, sim.maxInst do
+      if sim.iAlive[k] and sim.iEm[k] == e and sim.iLayer[k] == li then
+        assert(sim.iFrame[k] >= last, "the blades swung back apart")
+        last = sim.iFrame[k]
+      end
+    end
+  end)
+  assert(last >= 3, "the blades never crossed")
+  assert(reacting(sim, e, "combat") == 0, "blades again in the same fight")
+end)
+
+test("quest, rare and tapped each show once as the call starts", function()
+  for _, c in ipairs({ { "quest", 9 }, { "rare", 13 }, { "tapped", 10 } }) do
+    local sim, e, sig = once("hellfire", c[1], c[2])
+    run(sim, e, 300, function() sig(1) end)
+    assert(reacting(sim, e, c[1]) == 0, c[1] .. " came back while the call held")
+  end
+end)
+
+test("a totem to kill first is marked, and marked again while it stands", function()
+  local sim, e, sig = once("monolith", "totem", 14)
+  local again, gone = 0, false
+  run(sim, e, 300, function() sig(1) end, function()
+    local n = reacting(sim, e, "totem")
+    if n == 0 then gone = true elseif gone then again = again + 1; gone = false end
+  end)
+  assert(again >= 1, "the totem wasn't marked again")
+  run(sim, e, 300, function() sig(0) end)
+  assert(reacting(sim, e, "totem") == 0, "still marked once the call ended")
+end)
+
 test("call-outs go past the plate's share of glyphs, so a busy plate still shows them", function()
   local sim, e = newSim("hellfire", 55)
   sim:setIntensity(1)
@@ -1287,8 +1352,9 @@ test("call-outs allocate nothing once warm", function()
     local on = ph > 20 and ph < 150 and 1 or 0
     local q = t % 300
     sim:setSignals(e, 1, on, (q > 40 and q < 90) and 1 or 0, (q > 30 and q < 250) and 1 or 0,
-      (q > 180) and 1 or 0, (t % 400) < 200 and 1 or 0, 0, (q > 120 and q < 160) and 1 or 0, 0, 0,
-      (ph > 60 and ph < 100) and 1 or 0, 1, 0)
+      (q > 180) and 1 or 0, (t % 400) < 200 and 1 or 0, floor((t % 360) / 90), (q > 120 and q < 160) and 1 or 0,
+      (q > 60 and q < 200) and 1 or 0, (q > 100 and q < 220) and 1 or 0, (ph > 60 and ph < 100) and 1 or 0,
+      (t % 320) < 200 and 1 or 0, (q > 10 and q < 130) and 1 or 0, (q > 140 and q < 290) and 1 or 0)
     if ph == 50 then sim:setCast(e, CAST.LETHAL) end
     if ph == 110 then sim:event(e, t % 480 < 240 and EV.CAST_BROKEN or EV.CAST_DONE) end
   end

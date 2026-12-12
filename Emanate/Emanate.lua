@@ -97,6 +97,7 @@ local emPosFrom, emPlate = {}, {}
 local sgTarget, sgCombat, sgTapped, sgRare, sgOnYou = {}, {}, {}, {}, {}
 local geSeen, geOnYou, geOnPet, geHealer, geOom, geNemesis, geTeam = {}, {}, {}, {}, {}, {}, {}
 local geLoose, geQuest, geKick, geCombat, geBoss, geTrend = {}, {}, {}, {}, {}, {}
+local geTotem = {}
 local unitEm = {}
 local U0, U1, V0, V1 = {}, {}, {}, {}
 local UNIT_TOKENS, TARGET_TOKENS = {}, {}
@@ -190,6 +191,7 @@ local function createPool()
     sgTarget[e], sgCombat[e], sgTapped[e], sgRare[e], sgOnYou[e] = 0, 0, 0, 0, 0
     geSeen[e], geOnYou[e], geOnPet[e], geHealer[e], geOom[e], geNemesis[e], geTeam[e] = -99, 0, 0, 0, 0, 0, 0
     geLoose[e], geQuest[e], geKick[e], geCombat[e], geBoss[e], geTrend[e] = 0, 0, 0, 0, 0, 0
+    geTotem[e] = 0
   end
   for i = 1, CAP do
     local t = field:CreateTexture(nil, "ARTWORK")
@@ -534,7 +536,7 @@ local function applySignals(e)
   sim:setSignals(e, sgTarget[e], onYou,
     ge and geOnPet[e] or 0, ge and geHealer[e] or 0, ge and geOom[e] or 0,
     ge and geNemesis[e] or 0, ge and geTeam[e] or 0, ge and geLoose[e] or 0,
-    ge and geQuest[e] or 0, sgTapped[e], ge and geKick[e] or 0, combat, rare)
+    ge and geQuest[e] or 0, sgTapped[e], ge and geKick[e] or 0, combat, rare, ge and geTotem[e] or 0)
   sim:setTrend(e, ge and geTrend[e] or 0)
 end
 
@@ -981,9 +983,10 @@ end
 --   loose, quest, kick, combat, boss
 --   trend        "closing", "opening" or nil
 --   rangeLow, rangeHigh  Goblin Eye's range band in yards (either may be nil)
+--   totem        a totem Goblin Eye says to kill first
 ---------------------------------------------------------------------------
 function ns.NoteRow(unit, casting, castKind, shielded, castOnYou, onYou, onPet, healer, oom,
-                    nemesis, team, loose, quest, kick, combat, boss, trend, rangeLow, rangeHigh)
+                    nemesis, team, loose, quest, kick, combat, boss, trend, rangeLow, rangeHigh, totem)
   local e = emitterFor(unit)
   if not e then return end
   -- Goblin Eye's range band (yards, either end may be missing): far mobs reach less
@@ -995,6 +998,7 @@ function ns.NoteRow(unit, casting, castKind, shielded, castOnYou, onYou, onPet, 
   geOnPet[e], geHealer[e], geOom[e] = num(plain(onPet)), num(plain(healer)), num(plain(oom))
   geNemesis[e], geLoose[e], geQuest[e] = num(plain(nemesis)), num(plain(loose)), num(plain(quest))
   geKick[e], geCombat[e], geBoss[e] = num(plain(kick)), num(plain(combat)), num(plain(boss))
+  geTotem[e] = num(plain(totem))
   local n = (not issecret(team) and type(team) == "number") and team or 0
   if n > 5 then n = 5 end
   geTeam[e] = n

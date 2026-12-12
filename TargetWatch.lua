@@ -1599,7 +1599,7 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
             row.targetingYou, row.targetingPet, row.enemyHealer, row.healerOom, row.isNemesis,
             addon.TeamFocusCount and addon.TeamFocusCount(contact) or 0, row.looseMob, row.isQuest,
             row.kickReady, contact and contact.mobInCombat, contact and contact.isBoss, row.trendDirection,
-            contactInfo.lower, contactInfo.upper)
+            contactInfo.lower, contactInfo.upper, row.priorityTotem)
     end
     updateDirection(row)
     row:Show()

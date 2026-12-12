@@ -573,6 +573,204 @@ make.streak = function(p)
   end
 end
 
+-- Converging spears: everyone's on it. Three to five spears driving in from
+-- above and both sides at one point over the plate, closing on it.
+make.converge = function(p)
+  local R = S[2] * 0.95
+  local cy = R * 0.75
+  local k = S[1] + 1                         -- 3 .. 5 spears
+  local gap = R * (0.42 - p * 0.24)          -- how far the points still stand off
+  for i = 1, k do
+    local f = (i - 1) / (k - 1)
+    local a = pi * (0.08 + f * 0.84) + (S[4 + i] - 0.5) * 0.18
+    local ca, sa = cos(a), sin(a)
+    local len = R * (0.75 + S[4 + ((i + 3) % 8)] * 0.3)
+    local tu, tv = ca * gap, cy + sa * gap
+    local hu, hv = ca * (gap + R * 0.32), cy + sa * (gap + R * 0.32)
+    local bu, bv = ca * (gap + len), cy + sa * (gap + len)
+    -- the shaft, then the head: a hard leaf point
+    stroke(bu, bv, (bu + hu) * 0.5, (bv + hv) * 0.5, hu, hv, 0.06, 0.08, P_D, P_A, 0.5, false)
+    stroke(hu, hv, (hu + tu) * 0.5 - sa * 0.05, (hv + tv) * 0.5 + ca * 0.05, tu, tv,
+      0.2 + S[10] * 0.08, 0.03, P_A, P_T, 0.3, true, 0.08)
+  end
+  if p > 0.6 then blob(0, cy, 0.22 + (p - 0.6) * 0.5, 0, 1, 0, P_H, false) end
+end
+
+-- Crossed blades: the fight is on. Two long swords swinging in from either
+-- side until they meet and cross over the plate, a spark where they bite.
+make.clash = function(p)
+  local H = S[2] * 1.2
+  local sp = S[3] * 0.9
+  local sw = -0.3 + p * 0.72                  -- leaning out, swinging in until they cross
+  for s2 = -1, 1, 2 do
+    local a = pi / 2 - s2 * sw                -- leaning in from its own side
+    local ca, sa = cos(a), sin(a)
+    local gu, gv = -s2 * sp, H * 0.08         -- the guard
+    -- the grip and pommel below the guard
+    stroke(gu - ca * H * 0.16, gv - sa * H * 0.16, gu - ca * H * 0.08, gv - sa * H * 0.08, gu, gv,
+      0.12, 0.12, P_D, P_D, 1, false)
+    blob(gu - ca * H * 0.18, gv - sa * H * 0.18, 0.18, ca, sa, 0, P_D, false)
+    -- the crossguard
+    stroke(gu + sa * H * 0.12, gv - ca * H * 0.12, gu, gv + 0.05, gu - sa * H * 0.12, gv + ca * H * 0.12,
+      0.08, 0.08, P_D, P_D, 1, false)
+    -- the blade: a long straight taper with a fuller down it
+    local eu, ev = gu + ca * H, gv + sa * H
+    stroke(gu, gv, (gu + eu) * 0.5, (gv + ev) * 0.5, eu, ev, 0.22 + S[10] * 0.06, 0.03, P_A, P_T, 0.8, true)
+    stroke(gu + ca * 0.3, gv + sa * 0.3, gu + ca * H * 0.4, gv + sa * H * 0.4, gu + ca * H * 0.7, gv + sa * H * 0.7,
+      0.04, 0.03, P_H, P_H, 1, false)
+  end
+  -- where they bite
+  if sw > 0.1 then
+    local cy = H * 0.08 + sp / math.tan(sw)
+    if cy < H * 0.9 then
+      blob(0, cy, 0.25 + (p - 0.5) * 0.4, 0, 1, 0, P_H, false)
+      for j = 1, 4 do
+        local a = S[9] * 6.28 + j * 1.57 + p
+        spike(0, cy, a, S[2] * 0.12 * (0.6 + S[4 + j] * 0.6), 0.06, P_A, P_T, 0.3)
+      end
+    end
+  end
+end
+
+-- A seal: a thing worth having. A cut gem standing on its point, a smaller
+-- one inside it, short rays of light round it breathing.
+-- the stone's corners, top round to the right
+local function cornerU(j, wd) j = j % 4 return (j == 1 and wd) or (j == 3 and -wd) or 0 end
+local function cornerV(j, R) j = j % 4 return (j == 0 and R) or (j == 2 and -R) or 0 end
+make.seal = function(p)
+  local R = S[2] * 0.52
+  local cy = R * 1.25
+  local wd = R * (0.62 + S[5] * 0.12)
+  -- the outer stone, then the inner one
+  local r2 = 0.45
+  for j = 0, 3 do
+    local u0, v0, u1, v1 = cornerU(j, wd), cy + cornerV(j, R), cornerU(j + 1, wd), cy + cornerV(j + 1, R)
+    local pt = j < 2 and P_A or P_D
+    stroke(u0, v0, (u0 + u1) * 0.5, (v0 + v1) * 0.5, u1, v1, 0.1, 0.1, pt, pt, 1, false)
+  end
+  for j = 0, 3 do
+    local u0, v0, u1, v1 = cornerU(j, wd) * r2, cy + cornerV(j, R) * r2, cornerU(j + 1, wd) * r2, cy + cornerV(j + 1, R) * r2
+    stroke(u0, v0, (u0 + u1) * 0.5, (v0 + v1) * 0.5, u1, v1, 0.07, 0.07, P_H, P_H, 1, false)
+  end
+  -- facets from the inner stone out to the corners
+  for j = 0, 3 do
+    local u, v = cornerU(j, wd), cornerV(j, R)
+    stroke(u * r2, cy + v * r2, u * 0.7, cy + v * 0.7, u * 0.95, cy + v * 0.95, 0.04, 0.03, P_D, P_A, 1, false)
+  end
+  -- rays round it, breathing
+  local n = 8
+  for j = 1, n do
+    local a = (j - 0.5) / n * 2 * pi
+    local ca, sa = cos(a), sin(a)
+    local r0 = R * 1.25
+    local len = R * (0.3 + ((p + j * 0.29) % 1) * 0.35) * (j % 2 == 0 and 1 or 0.6)
+    stroke(ca * r0 * 0.8, cy + sa * r0, ca * (r0 + len * 0.5) * 0.8, cy + sa * (r0 + len * 0.5),
+      ca * (r0 + len) * 0.8, cy + sa * (r0 + len), 0.06, 0.02, P_A, P_T, 0.4, true)
+  end
+end
+
+-- Pinions: something above the rest. A great pair of wings spreading wide
+-- behind the plate, long flight feathers fanning out as they open.
+make.pinions = function(p)
+  local H = S[2] * 0.9
+  local spread = 0.55 + p * 0.35
+  for s2 = -1, 1, 2 do
+    local ru, rv = s2 * S[3] * 0.35, H * 0.25
+    -- the leading edge: shoulder to wrist to tip
+    local wu, wv = ru + s2 * H * 0.55 * spread, H * (0.75 + p * 0.1)
+    local tu, tv = wu + s2 * H * 0.65 * spread, H * (1.05 + S[5] * 0.15)
+    stroke(ru, rv, ru + s2 * H * 0.2, H * 0.7, wu, wv, 0.2, 0.15, P_D, P_A, 0.5, false)
+    stroke(wu, wv, wu + s2 * H * 0.3, wv + H * 0.12, tu, tv, 0.15, 0.03, P_A, P_T, 0.6, true)
+    -- the flight feathers hanging off it, fanning out and down
+    local nf = 5 + (S[1] > 3 and 1 or 0)
+    for j = 1, nf do
+      local t = (j - 0.5) / nf
+      local bu, bv
+      if t < 0.5 then
+        local q = t * 2
+        bu, bv = qp(ru, ru + s2 * H * 0.2, wu, q), qp(rv, H * 0.7, wv, q)
+      else
+        local q = (t - 0.5) * 2
+        bu, bv = qp(wu, wu + s2 * H * 0.3, tu, q), qp(wv, wv + H * 0.12, tv, q)
+      end
+      local fa = -pi / 2 + s2 * (0.15 + t * 1.15 * spread)
+      local len = H * (0.45 + t * 0.35) * (0.85 + S[4 + (j % 8)] * 0.3)
+      local eu, ev = bu + cos(fa) * len, bv + sin(fa) * len
+      stroke(bu, bv, (bu + eu) * 0.5 + s2 * len * 0.06, (bv + ev) * 0.5, eu, ev,
+        0.13, 0.03, P_A, P_T, 0.55, true, 0.06)
+    end
+  end
+end
+
+-- A chain: not yours. A slack run of iron links hung across the plate,
+-- flat and edge-on by turns, giving way in the middle as it goes.
+make.chain = function(p)
+  local W = S[2] * 1.25
+  local sag = S[2] * 0.25
+  local n = 9
+  local brk = p > 0.45                         -- it has snapped
+  local drop = brk and (p - 0.45) * S[2] * 1.1 or 0
+  local step = W * 2 / (n - 1)
+  for i = 1, n do
+    local t = (i - 1) / (n - 1)
+    local u = -W + t * 2 * W
+    local v = S[2] * 0.6 - sag * (1 - (2 * t - 1) * (2 * t - 1))
+    local side = t < 0.5 and -1 or 1
+    if brk then v = v - drop * (1 - abs(2 * t - 1)) end
+    local tilt = side * (1 - abs(2 * t - 1)) * 0.45 + (brk and side * (1 - abs(2 * t - 1)) * 0.6 or 0)
+    local ct, st = cos(tilt), sin(tilt)
+    if brk and i == (n + 1) / 2 then
+      -- the link that broke: two open hooks hanging off either side
+      for s2 = -1, 1, 2 do
+        local hu, hv = u + s2 * step * 0.45, v
+        stroke(hu, hv, hu - s2 * step * 0.1, hv - step * 0.35, hu - s2 * step * 0.32, hv - step * 0.2,
+          0.1, 0.03, P_A, P_T, 0.6, true)
+      end
+    elseif i % 2 == 1 then
+      -- flat: an oval ring, its near side bright
+      local a2, b2 = step * 0.72, step * 0.38
+      for q = 0, 3 do
+        local a0, a1 = q * pi / 2, (q + 1) * pi / 2
+        local am = (a0 + a1) / 2
+        local x0, y0 = cos(a0) * a2, sin(a0) * b2
+        local xm, ym = cos(am) * a2 * 1.41, sin(am) * b2 * 1.41
+        local x1, y1 = cos(a1) * a2, sin(a1) * b2
+        stroke(u + x0 * ct - y0 * st, v + x0 * st + y0 * ct, u + xm * ct - ym * st, v + xm * st + ym * ct,
+          u + x1 * ct - y1 * st, v + x1 * st + y1 * ct, 0.11, 0.11, q >= 2 and P_A or P_D, q >= 2 and P_A or P_D, 1, false)
+      end
+    else
+      -- edge-on: a thick bar through its neighbours' eyes
+      local a2 = step * 0.78
+      stroke(u - a2 * ct, v - a2 * st, u, v + 0.02, u + a2 * ct, v + a2 * st, 0.17, 0.17, P_A, P_A, 1, false)
+      stroke(u - a2 * 0.6 * ct, v - a2 * 0.6 * st, u, v, u + a2 * 0.6 * ct, v + a2 * 0.6 * st, 0.05, 0.05, P_H, P_H, 1, false)
+    end
+  end
+end
+
+-- A mark: kill this one. Two cuts slashed across each other, drawn out
+-- longer as they're made, inside four hard corner brackets closing in.
+make.mark = function(p)
+  local R = S[2] * 0.55
+  local cy = R * 1.25
+  local len = R * (0.8 + p * 0.45)
+  for s2 = -1, 1, 2 do
+    local a = pi / 4 * s2 + (S[4 + (s2 + 2)] - 0.5) * 0.25
+    local ca, sa = cos(a), sin(a)
+    -- a cut: sharp at both ends, widest a little past its middle, bowed
+    stroke(-ca * len, cy - sa * len, -sa * len * 0.08, cy + ca * len * 0.08, ca * len, cy + sa * len,
+      0.03, 0.03, P_A, P_T, 0.5, true, 0.16 + S[10] * 0.08)
+  end
+  local br = R * (1.5 - p * 0.3)
+  local arm = R * 0.42
+  for j = 0, 3 do
+    local su = (j == 0 or j == 3) and 1 or -1
+    local sv = j < 2 and 1 or -1
+    local u, v = su * br, cy + sv * br
+    stroke(u - su * arm, v, u, v, u, v - sv * arm, 0.09, 0.09, P_D, P_D, 1, false)
+  end
+  blob(0, cy, 0.14 + p * 0.14, 0, 1, 0, P_H, false)
+end
+
 -- Fangs: two long curved serpent fangs, dripping.
 make.fangs = function(p)
   local H, sp = S[2], S[3] * 0.9

@@ -849,6 +849,16 @@ P.ash = {
   h = { ramp = { "ffffff", "e8e8e4" }, t = 0.0 },
   x = { ramp = { "c0c0bc", "5a5a58" }, t = 0.15 },
 }
+P.prize = {
+  a = { ramp = { "fffbe8", "ffe39a", "f0b830", "a06a08", "3a2402" }, t = 0.1, grad = 0.45, shim = 0.15 },
+  d = { ramp = { "e0a830", "8a5a08", "2a1a02" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fff0b0", "ffc830" }, t = 0.05, shim = 0.2 },
+  m = { ramp = { "fff8d8", "ffd060", "c08a10" }, t = 0.2 },
+  t = { ramp = { "ffffff", "fffbe8", "ffe8a8" }, t = 0.0 },
+  f = { ramp = { "fff4c8", "ffcc40", "c08a10", "3a2402" }, t = 0.3, shim = 0.2 },
+  h = { ramp = { "ffffff", "fffcf0" }, t = 0.0 },
+  x = { ramp = { "ffd84a", "a07010" }, t = 0.15 },
+}
 P.hunt = {
   a = { ramp = { "fff4e0", "ffd08a", "f09a2a", "a05a0a", "3a1e02" }, t = 0.1, grad = 0.5, shim = 0.12 },
   d = { ramp = { "e09a3a", "8a4a0a", "2a1402" }, t = 0.2 },
@@ -1457,6 +1467,30 @@ local REACTIONS = {
   -- on your pet: a claw rakes off the end of the bar
   onPet = { li = 34, count = 1, spec = { type = "figure", shapes = { "claw", "talon" }, palette = "hunt",
     motion = "flash", endShare = 1, reach = 3, size = 6, life = 0.8, vy = 0, z0 = 0, z1 = 0.4,
+    dissolve = "embers" } },
+  -- more of your side on it: spears drive in from all round and close on it
+  team = { li = 35, count = 1, spec = { type = "figure", shapes = { "converge" }, palette = "blade",
+    motion = "claw", size = 8, life = 1.5, reach = 2, once = true, spread = 0.2, z0 = 0, z1 = 0.4,
+    dissolve = "embers" } },
+  -- the fight starts: two blades swing in and cross over it
+  combat = { li = 36, count = 1, spec = { type = "figure", shapes = { "clash" }, palette = "steel",
+    motion = "claw", size = 8, life = 1.3, reach = 1, once = true, spread = 0.15, z0 = 0, z1 = 0.4,
+    dissolve = "embers" } },
+  -- one for your quest: a gold stone stands over it, rays breathing
+  quest = { li = 37, count = 1, spec = { type = "figure", shapes = { "seal" }, palette = "prize",
+    motion = "claw", size = 6, life = 2.4, reach = 2, anim = 1.5, spread = 0.2, z0 = -0.1, z1 = 0.3,
+    dissolve = "embers" } },
+  -- rare, elite or a boss: great wings spread behind it, beating slowly
+  rare = { li = 38, count = 1, spec = { type = "figure", shapes = { "pinions" }, palette = "radiant",
+    motion = "claw", size = 9, life = 2.6, reach = 0, anim = 1.2, pingpong = true, spread = 0, z0 = -0.4, z1 = 0,
+    dissolve = "embers" } },
+  -- tagged by someone else: a chain hung across it snaps
+  tapped = { li = 39, count = 1, spec = { type = "figure", shapes = { "chain" }, palette = "ash",
+    motion = "claw", size = 7, life = 1.8, reach = 1, once = true, spread = 0, z0 = 0, z1 = 0.3,
+    dissolve = "embers" } },
+  -- a totem to kill first: it's cut across and marked, again and again
+  totem = { li = 40, count = 1, spec = { type = "figure", shapes = { "mark" }, palette = "rage",
+    motion = "claw", size = 6.5, life = 1.2, reach = 1.5, once = true, spread = 0, z0 = 0.1, z1 = 0.4,
     dissolve = "embers" } },
 }
 Themes.REACTIONS = REACTIONS

@@ -159,8 +159,8 @@ local EMITTER_FIELDS = {
   "sTarget", "tTarget", "sOnYou", "tOnYou", "sOnPet", "tOnPet", "sHealer", "tHealer",
   "sOom", "tOom", "sNemesis", "tNemesis", "sTeam", "tTeam", "sLoose", "tLoose",
   "sQuest", "tQuest", "sTapped", "tTapped", "sKick", "tKick", "sCombat", "tCombat",
-  "sCast", "tCast", "sTrend", "tTrend", "sRare", "tRare",
-  "eCastKind", "eCastRamp", "eCastSet", "eLooseSide", "eBeat", "eSnap", "eDread", "eMend", "eAcquire", "eRecoil",
+  "sCast", "tCast", "sTrend", "tTrend", "sRare", "tRare", "tTotem",
+  "eCastKind", "eCastRamp", "eCastSet", "eLooseSide", "eBeat", "eSnap", "eDread", "eMend", "eMark", "eAcquire", "eRecoil",
   "eTintR", "eTintG", "eTintB", "eTintA", "eMobSpeed", "eRange", "eWait",
 }
 
@@ -1003,8 +1003,9 @@ function Sim:react(e, name, n)
 end
 
 function Sim:setSignals(e, target, onYou, onPet, healer, oom, nemesis, team, loose, quest,
-                        tapped, kick, combat, rare)
+                        tapped, kick, combat, rare, totem)
   if self.eState[e] ~= E_LIVE then return end
+  totem = totem or 0
   if target > 0.5 and self.tTarget[e] < 0.5 then self:event(e, EV_ACQUIRED) end
   if combat > 0.5 and self.tCombat[e] < 0.5 then self:event(e, EV_COMBAT) end
   -- the calls that start now: it turns on you, it can be kicked, a nemesis
@@ -1033,6 +1034,16 @@ function Sim:setSignals(e, target, onYou, onPet, healer, oom, nemesis, team, loo
   end
   if loose > 0.5 and self.tLoose[e] < 0.5 then self:react(e, "loose") end
   if onPet > 0.5 and self.tOnPet[e] < 0.5 then self:react(e, "onPet") end
+  -- more of your side piling onto it: spears close in, once per newcomer
+  if team > self.tTeam[e] + 0.5 then self:react(e, "team") end
+  if combat > 0.5 and self.tCombat[e] < 0.5 then self:react(e, "combat") end
+  if quest > 0.5 and self.tQuest[e] < 0.5 then self:react(e, "quest") end
+  if rare > 0.5 and self.tRare[e] < 0.5 then self:react(e, "rare") end
+  if tapped > 0.5 and self.tTapped[e] < 0.5 then self:react(e, "tapped") end
+  if totem > 0.5 and self.tTotem[e] < 0.5 then
+    self:react(e, "totem")
+    self.eMark[e] = 3 + rnd(self)
+  end
   if nemesis > 0.5 and self.tNemesis[e] < 0.5 then
     self:react(e, "nemesis")
     self.eDread[e] = 4 + rnd(self) * 2
@@ -1041,6 +1052,7 @@ function Sim:setSignals(e, target, onYou, onPet, healer, oom, nemesis, team, loo
   self.tHealer[e], self.tOom[e], self.tNemesis[e] = healer, oom, nemesis
   self.tTeam[e], self.tLoose[e], self.tQuest[e] = team, loose, quest
   self.tTapped[e], self.tKick[e], self.tCombat[e], self.tRare[e] = tapped, kick, combat, rare
+  self.tTotem[e] = totem
 end
 
 -- -1 the gap is opening, 0, 1 the mob is closing on you.
@@ -1636,6 +1648,13 @@ local function figFrame(sim, n, L, t)
   local nf = fig.nf
   if nf <= 1 then return 1 end
   local rate = L.anim * (1 + sim.eEnergy[sim.iEm[n]] * 0.5 + sim.sCombat[sim.iEm[n]] * 0.5)
+  if L.once then
+    -- plays through once while it stands at full height, then holds its last
+    local q = (t / sim.iLife[n] - 0.25) / 0.4
+    local k = 1 + floor(q * nf)
+    if k < 1 then k = 1 elseif k > nf then k = nf end
+    return k
+  end
   local f = floor(t * rate + sim.iPh[n])
   if L.pingpong and nf > 2 then
     local p = f % (2 * nf - 2)
@@ -2510,6 +2529,15 @@ function Sim:_signals(e, dt, base)
       t = 6 + rnd(self) * 2
     end
     self.eMend[e] = t
+  end
+  -- A totem to kill first: marked again every few seconds while it stands.
+  if self.tTotem[e] > 0.5 then
+    local t = self.eMark[e] - dt
+    if t <= 0 then
+      self:react(e, "totem")
+      t = 3 + rnd(self)
+    end
+    self.eMark[e] = t
   end
   -- A nemesis: its horns rise again every few seconds while it lives.
   if self.tNemesis[e] > 0.5 then
