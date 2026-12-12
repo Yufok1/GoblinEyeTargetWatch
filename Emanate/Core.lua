@@ -75,6 +75,8 @@ local Z_MIN, Z_MAX = -1.8, 1.6
 -- Behind this depth a glyph is drawn solid (blended) instead of glowing
 -- (added), so what's behind reads darker and what's in front covers it.
 local SOLID_Z = -0.15
+-- colour is pushed this much past the palettes: strong, rich colour, not pastel
+local VIVID = 1.4
 Core.SOLID_Z = SOLID_Z
 
 -- The clear zone: the bar and the name above it.
@@ -289,7 +291,7 @@ local function setColor(sim, i, r, g, b)
     local k = grey * 0.8
     r, g, b = r + (l - r) * k, g + (l - g) * k, b + (l - b) * k
   end
-  local sat, br = sim.satK, sim.brightK
+  local sat, br = sim.satK * VIVID, sim.brightK
   if sat ~= 1 then
     local l = r * 0.3 + g * 0.59 + b * 0.11
     r, g, b = l + (r - l) * sat, l + (g - l) * sat, l + (b - l) * sat
@@ -552,7 +554,7 @@ Core.project = project
 local function depthAlpha(sim, z)
   local f = (z + 1.4) / 2.6
   if f < 0 then f = 0 elseif f > 1 then f = 1 end
-  local a = 1 - 0.58 * (1 - f) * sim.depthK
+  local a = 1 - 0.4 * (1 - f) * sim.depthK
   if a < 0.15 then a = 0.15 end
   return a
 end
@@ -564,7 +566,7 @@ local FAR_R, FAR_G, FAR_B = 0.22, 0.27, 0.42
 local function coolDepth(sim, r, g, b, z)
   if z >= 0 then return r, g, b end
   local k = -z * 0.3 * sim.depthK
-  if k > 0.45 then k = 0.45 end
+  if k > 0.25 then k = 0.25 end
   return r + (FAR_R - r) * k, g + (FAR_G - g) * k, b + (FAR_B - b) * k
 end
 Core.coolDepth = coolDepth
@@ -1497,7 +1499,8 @@ function Sim:_updateFigure(n, e, dt)
     -- up out of the bar (25%), reach and grasp (50%), back down (25%)
     local up = smooth(f / 0.25) - smooth((f - 0.75) / 0.25)
     up = up * (1 - recoil)
-    by = h - figH + (figH + self.iA[n]) * up
+    -- it climbs clear of the name: under the name it would only be faded out
+    by = h - figH + (figH + NAME_ROOM + scale + self.iA[n]) * up
     bx = bx + self.iVX[n] * dt
     self.iX[n] = bx
     clipLow = h
@@ -1510,7 +1513,7 @@ function Sim:_updateFigure(n, e, dt)
     end
   elseif motion == "rise" then
     local up = smooth(f / 0.2)
-    by = h - figH + (figH + self.iA[n]) * up + (f > 0.2 and (f - 0.2) * L.vy * g * life or 0)
+    by = h - figH + (figH + NAME_ROOM + scale + self.iA[n]) * up + (f > 0.2 and (f - 0.2) * L.vy * g * life or 0)
     bx = bx + (self.iVX[n] + sin(age * L.swayRate + self.iPh2[n]) * L.sway * g) * dt
     self.iX[n] = bx
     z = z + L.vz * dt
