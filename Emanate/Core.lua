@@ -124,7 +124,7 @@ local PARTICLE_FIELDS = {
   "pDrag", "pSize", "pSize0", "pDepth", "pAge", "pLife", "pGlyph", "pFlip", "pR", "pG",
   "pB", "pA", "pABase", "pFlick", "pPh", "pU", "pW", "pSet", "pRamp", "pSpeed", "pAcc",
   "pSteps", "pStep", "pVis", "pCurl", "pWorld", "pTint", "pLevel", "pTrail", "pPitch",
-  "pSentX", "pSentY", "pSentS",
+  "pSentX", "pSentY", "pSentS", "pRawR", "pRawG", "pRawB", "pRawA",
   "dNew", "dPos", "dGlyph", "dColor", "dAlpha", "dVis", "dMark",
 }
 
@@ -198,30 +198,14 @@ function Core.new(cap, maxEmitters, seed, maxInstances)
   for k = 1, slots do sim.eAcc[k], sim.eCount[k], sim.eInst[k], sim.eRot[k] = 0, 0, 0, 0 end
 
   sim.mult = 1
-  sim.quota = 1000
+  sim.baseQuota, sim.quota = 1000, 1000
+  for _, p in pairs(Core.PARAMS) do sim[p[4]] = p[1] end
+  sim.persp, sim.lift = PERSP, LIFT
   sim.time = 0
   sim.youX, sim.youY = 0, -400
   sim.camVX, sim.camVY = 0, 0
   sim.fx = false
   return sim
-end
-
--- Intensity: how much of each thing there is. 4 is the default: everything.
-local INTENSITY = {
-  { mult = 0.45, quota = 260 },
-  { mult = 0.7, quota = 480 },
-  { mult = 1.0, quota = 800 },
-  { mult = 1.4, quota = 1400 },
-}
-Core.INTENSITY = INTENSITY
-
-function Sim:setIntensity(level)
-  local p = INTENSITY[level] or INTENSITY[4]
-  self.mult = p.mult
-  self.quota = p.quota
-  for e = 1, self.maxEm do
-    if self.eState[e] ~= E_FREE then self.eQuota[e] = p.quota end
-  end
 end
 
 ---------------------------------------------------------------------------
@@ -278,6 +262,8 @@ end
 -- Colour, with the emitter's tint (on you burns red, a nemesis crimson) and
 -- greyed out for a mob someone else has tapped.
 local function setColor(sim, i, r, g, b)
+  -- kept as asked for, so a settings change can redraw it at once
+  sim.pRawR[i], sim.pRawG[i], sim.pRawB[i] = r, g, b
   local e = sim.pEm[i]
   local ta = sim.eTintA[e] * sim.pTint[i]
   if ta > 0.001 then
@@ -290,6 +276,20 @@ local function setColor(sim, i, r, g, b)
     local l = (r * 0.3 + g * 0.59 + b * 0.11) * 0.8
     local k = grey * 0.8
     r, g, b = r + (l - r) * k, g + (l - g) * k, b + (l - b) * k
+  end
+  local sat, br = sim.satK, sim.brightK
+  if sat ~= 1 then
+    local l = r * 0.3 + g * 0.59 + b * 0.11
+    r, g, b = l + (r - l) * sat, l + (g - l) * sat, l + (b - l) * sat
+    if r < 0 then r = 0 end
+    if g < 0 then g = 0 end
+    if b < 0 then b = 0 end
+  end
+  if br ~= 1 then r, g, b = r * br, g * br, b * br end
+  if sat ~= 1 or br ~= 1 then
+    if r > 1 then r = 1 end
+    if g > 1 then g = 1 end
+    if b > 1 then b = 1 end
   end
   local dr, dg, db = r - sim.pR[i], g - sim.pG[i], b - sim.pB[i]
   if dr > 0.02 or dr < -0.02 or dg > 0.02 or dg < -0.02 or db > 0.02 or db < -0.02 then
@@ -317,13 +317,86 @@ Core.inClearZone = inClearZone
 -- Alpha, always passed through the clear zone. A theme can't get round this:
 -- it's applied here, after every layer has chosen its alpha.
 local function setAlpha(sim, i, a)
+  sim.pRawA[i] = a
+  a = a * sim.alphaK
   if a > 1 then a = 1 elseif a < 0 then a = 0 end
-  if a > 0 and inClearZone(sim, i, sim.pEm[i]) then a = a * CLEAR_ALPHA end
+  if a > 0 and inClearZone(sim, i, sim.pEm[i]) then a = a * sim.clearA end
   local d = a - sim.pA[i]
   if d > 0.012 or d < -0.012 or (a == 0 and sim.pA[i] ~= 0) then
     sim.pA[i] = a
     sim.dAlpha[i] = true
     mark(sim, i)
+  end
+end
+
+-- Settings: knobs the options panel and slash commands turn. Each is a
+-- multiplier (1 = the look as designed) except textDim, the alpha glyphs are
+-- kept to over the name and health numbers. { default, low, high, field }
+--   density    how much of everything        figures    how many figures climb out
+--   speed      how fast everything animates  depth      perspective, parallax, fade behind
+--   opacity    how see-through               brightness colour gain
+--   saturation 0 grey .. 2 vivid             trails     how long rain trails last
+--   movement   lean, footprints, impact      signals    every reaction to the game
+Core.PARAMS = {
+  density = { 1, 0.25, 3, "densK" }, figures = { 1, 0, 3, "figK" }, speed = { 1, 0.25, 3, "speedK" },
+  depth = { 1, 0, 2, "depthK" }, opacity = { 1, 0.1, 1, "alphaK" }, brightness = { 1, 0.5, 2, "brightK" },
+  saturation = { 1, 0, 2, "satK" }, trails = { 1, 0.25, 3, "trailK" }, movement = { 1, 0, 3, "moveK" },
+  signals = { 1, 0, 3, "sigK" }, textDim = { CLEAR_ALPHA, 0, 0.4, "clearA" },
+}
+
+local function effectiveQuota(sim)
+  local q = floor(sim.baseQuota * sim.densK)
+  if q > sim.limit then q = sim.limit end
+  return q
+end
+
+-- Set one knob; returns the value used (clamped), or nil for an unknown key
+-- or a value that isn't a number.
+function Sim:setParam(key, v)
+  local p = Core.PARAMS[key]
+  if not p or type(v) ~= "number" or v ~= v then return nil end
+  if v < p[2] then v = p[2] elseif v > p[3] then v = p[3] end
+  self[p[4]] = v
+  if key == "opacity" or key == "textDim" then
+    for i = 1, self.cap do
+      if self.pAlive[i] and self.pR[i] >= 0 then setAlpha(self, i, self.pRawA[i]) end
+    end
+  elseif key == "brightness" or key == "saturation" then
+    for i = 1, self.cap do
+      if self.pAlive[i] and self.pR[i] >= 0 then setColor(self, i, self.pRawR[i], self.pRawG[i], self.pRawB[i]) end
+    end
+  elseif key == "depth" then
+    self.persp, self.lift = PERSP * v, LIFT * v
+  elseif key == "density" then
+    self.quota = effectiveQuota(self)
+    for e = 1, self.maxEm do
+      if self.eState[e] ~= E_FREE then self.eQuota[e] = self.quota end
+    end
+  end
+  return v
+end
+
+function Sim:getParam(key)
+  local p = Core.PARAMS[key]
+  return p and self[p[4]]
+end
+
+-- Intensity: how much of each thing there is. 4 is the default: everything.
+local INTENSITY = {
+  { mult = 0.45, quota = 260 },
+  { mult = 0.7, quota = 480 },
+  { mult = 1.0, quota = 800 },
+  { mult = 1.4, quota = 1400 },
+}
+Core.INTENSITY = INTENSITY
+
+function Sim:setIntensity(level)
+  local p = INTENSITY[level] or INTENSITY[4]
+  self.mult = p.mult
+  self.baseQuota = p.quota
+  self.quota = effectiveQuota(self)
+  for e = 1, self.maxEm do
+    if self.eState[e] ~= E_FREE then self.eQuota[e] = self.quota end
   end
 end
 
@@ -448,27 +521,31 @@ end
 Core.barPoint = barPoint
 
 -- Perspective about the bar. Returns display x, y and the scale.
-local function project(x, y, z)
+local function project(sim, x, y, z)
   if z < Z_MIN then z = Z_MIN elseif z > Z_MAX then z = Z_MAX end
-  local s = 1 / (1 - z * PERSP)
-  return x * s, y * s - z * LIFT, s
+  local d = z * sim.persp
+  if d > 0.75 then d = 0.75 end
+  local s = 1 / (1 - d)
+  return x * s, y * s - z * sim.lift, s
 end
 Core.project = project
 
 -- How bright something is at depth z: behind the bar is dimmer.
-local function depthAlpha(z)
+local function depthAlpha(sim, z)
   local f = (z + 1.4) / 2.6
   if f < 0 then f = 0 elseif f > 1 then f = 1 end
-  return 0.42 + 0.58 * f
+  local a = 1 - 0.58 * (1 - f) * sim.depthK
+  if a < 0.15 then a = 0.15 end
+  return a
 end
 Core.depthAlpha = depthAlpha
 
 -- Far things are cooler as well as dimmer: colour drifts toward a night blue
 -- behind the bar (aerial perspective).
 local FAR_R, FAR_G, FAR_B = 0.22, 0.27, 0.42
-local function coolDepth(r, g, b, z)
+local function coolDepth(sim, r, g, b, z)
   if z >= 0 then return r, g, b end
-  local k = -z * 0.3
+  local k = -z * 0.3 * sim.depthK
   if k > 0.45 then k = 0.45 end
   return r + (FAR_R - r) * k, g + (FAR_G - g) * k, b + (FAR_B - b) * k
 end
@@ -488,13 +565,13 @@ local function attachedShow(sim, i, e, x, y, z, size)
   local h = sim.eH[e]
   local lean = (y - h) / (sim.eW[e] * 0.9)
   if lean < 0 then lean = 0 elseif lean > 1.5 then lean = 1.5 end
-  local par = 1 + z * 0.5
+  local par = 1 + z * 0.5 * sim.depthK
   local sq = sim.eSquash[e]
   local lx = sim.eLX[e] * (0.25 + lean) * par
   local ly = sim.eLY[e] * (0.25 + lean) * par
   local ax = x * (1 + sq * 0.22)
   local ay = h + (y - h) * (1 - sq * 0.3)
-  local px, py, s = project(ax, ay, z)
+  local px, py, s = project(sim, ax, ay, z)
   px, py = px + lx, py + ly
   local sh = sim.eShake[e]
   if sh > 0.03 then
@@ -564,7 +641,7 @@ local function cellToRain(sim, i, e, dx, dy, steps, set, ramp)
   sim.pSteps[i] = steps
   sim.pStep[i], sim.pAcc[i] = 0, rnd(sim)
   sim.pSet[i], sim.pRamp[i] = set, ramp
-  sim.pTrail[i], sim.pPitch[i] = 0.55, 0.95
+  sim.pTrail[i], sim.pPitch[i] = 0.55 * sim.trailK, 0.95
   sim.pDepth[i], sim.pCurl[i] = 0.2, 0
   sim.pSize0[i] = sim.pSentS[i]
   sim.pABase[i] = sim.pA[i] > 0.05 and sim.pA[i] or 0.5
@@ -796,7 +873,7 @@ local function rainFrom(sim, e, layer, x, y, dx, dy, set, ramp, size, steps, rat
   sim.pSpeed[i] = rate * (0.8 + rnd(sim) * 0.4)
   sim.pSteps[i] = steps
   sim.pSet[i], sim.pRamp[i] = set, ramp
-  sim.pTrail[i], sim.pPitch[i] = trail, 0.95
+  sim.pTrail[i], sim.pPitch[i] = trail * sim.trailK, 0.95
   sim.pDepth[i], sim.pCurl[i] = depth, curl
   sim.pU[i] = zig
   sim.pABase[i] = 1
@@ -813,7 +890,8 @@ function Sim:event(e, ev)
   if not fx then return end
   local L = Core.MAX_LAYERS
   local th = self.eTheme[e]
-  local mult = self.mult
+  if self.sigK <= 0 then return end
+  local mult = self.mult * self.densK * self.sigK
   if ev == EV_HIT then
     -- Chips knocked off the bar, and every figure flinches.
     self.eShake[e] = 1
@@ -972,7 +1050,7 @@ function Sim:release(e, dramatic)
   if dramatic then
     -- The soul goes: columns of the theme's rain rise off the whole bar.
     local w, h = self.eW[e], self.eH[e]
-    local n = floor(22 * self.mult)
+    local n = floor(22 * self.mult * self.densK)
     for k = 1, n do
       local x = ((k - 0.5) / n * 2 - 1) * w
       local hr, hg, hb = rampColor(theme.rainRamp, 0)
@@ -1076,10 +1154,12 @@ spawn.figure = function(sim, e, L, li, slot)
   local figW = fig.w * scale * 0.56
   if motion == "claw" or motion == "rise" or motion == "lunge" then
     local spread = (w - figW * 0.3) * L.spread
-    local x, room = pickX(sim, e, spread, figW * 0.9)
+    -- the figures setting above 1 lets them crowd closer, so more fit on a bar
+    local crowd = sim.figK > 1 and sim.figK or 1
+    local x, room = pickX(sim, e, spread, figW * 0.9 / crowd)
     -- no room on the bar: it waits, rather than climb through another figure
-    if room < figW * 0.6 then idissolve(sim, n, 0) return false end
-    holdX(sim, e, x, sim.iLife[n] * 0.6)
+    if room < figW * 0.6 / crowd then idissolve(sim, n, 0) return false end
+    holdX(sim, e, x, sim.iLife[n] * 0.6 / crowd)
     sim.iX[n] = x
     sim.iY[n] = h - fig.h * scale * 0.9            -- bottom row, starts inside the bar
     sim.iA[n] = L.reach * g * (0.7 + rnd(sim) * 0.6)  -- how far it climbs
@@ -1403,7 +1483,7 @@ function Sim:_updateFigure(n, e, dt)
   local pitchX, pitchY = scale * 0.56, scale * 0.9
   local cols, rows = fig.w, fig.h
   local base = (n - 1) * MAXC
-  local da = depthAlpha(z) * L.alpha * fade
+  local da = depthAlpha(self, z) * L.alpha * fade
   local energy = self.eEnergy[e] + self.sCombat[e] * 0.3
   local flick = L.flick
   local burn = (1 - fade) * 0.35
@@ -1430,7 +1510,7 @@ function Sim:_updateFigure(n, e, dt)
         -- shimmering where the part glows, cooler and darker behind the bar
         local t = fig.tone[k] + fig.shim[k] * sin(age * 7.3 + k * 1.7) - energy * 0.08 + burn
         local r, gg, b = rampColor(fig.cramp[k], t)
-        r, gg, b = coolDepth(r, gg, b, z)
+        r, gg, b = coolDepth(self, r, gg, b, z)
         setColor(self, i, r, gg, b)
         setAlpha(self, i, da * fig.bright[k])
       end
@@ -1469,7 +1549,7 @@ function Sim:_updateFlame(n, e, dt)
   local nx, ny = self.iNX[n], self.iNY[n]
   -- a flame on an end of the bar leans outward, then up
   local x0, y0, z = self.iX[n], self.iY[n], self.iZ[n]
-  local da = depthAlpha(z) * L.alpha
+  local da = depthAlpha(self, z) * L.alpha
   local ph, ph2 = self.iPh[n], self.iPh2[n]
   local base = (n - 1) * MAXC
   local shown = hc * grow * (1 - castPull * 0.45)
@@ -1495,7 +1575,7 @@ function Sim:_updateFlame(n, e, dt)
         end
         local t = fr * 0.85 + (1 - grow) * 0.15 + (sin(age * 13 + row * 2 + ph) * 0.06)
         local r, g, b = rampColor(ramp, t)
-        r, g, b = coolDepth(r, g, b, z)
+        r, g, b = coolDepth(self, r, g, b, z)
         setColor(self, i, r, g, b)
         setAlpha(self, i, da * (1 - fr * 0.45) * (0.5 + 0.5 * grow))
       end
@@ -1509,7 +1589,7 @@ function Sim:_updateFlame(n, e, dt)
       local tipX = x0 + sin(age * L.freq - hc * 0.85 + ph) * sway
       local tipY = y0 + hc * pitchY * grow
       local r, gg, b = rampColor(L.emberRamp, 0)
-      local px, py, s = project(tipX, tipY, z)
+      local px, py, s = project(self, tipX, tipY, z)
       born(self, i, px, py, scale * 0.8 * s, pick(self, L.emberSet), r, gg, b, 0.9)
       self.pVX[i], self.pVY[i] = (rnd(self) - 0.5) * 30 * g, (30 + rnd(self) * 50) * g
       self.pDrag[i], self.pLife[i] = 0.7, 0.5 + rnd(self) * 0.7
@@ -1540,7 +1620,7 @@ function Sim:_updateTendril(n, e, dt)
   local wave = L.wave
   local ph = self.iPh[n]
   local base = (n - 1) * MAXC
-  local da = depthAlpha(z) * L.alpha
+  local da = depthAlpha(self, z) * L.alpha
   local h = self.eH[e]
   -- grip: a cast pulls the tentacles tight against the bar
   local tight = 1 - self.sCast[e] * 0.5
@@ -1563,7 +1643,7 @@ function Sim:_updateTendril(n, e, dt)
         local ramp = L.ramp
         if k == len or (L.accent and L.accent[((k - 1) % #L.accent) + 1]) then ramp = L.tipRamp end
         local r, g, b = rampColor(ramp, fr + sin(age * 5 + k) * 0.05)
-        r, g, b = coolDepth(r, g, b, z)
+        r, g, b = coolDepth(self, r, g, b, z)
         setColor(self, i, r, g, b)
         local tip = (k > shown - 1.5) and 1.15 or 1
         setAlpha(self, i, da * (1 - fr * 0.35) * tip)
@@ -1768,7 +1848,8 @@ function Sim:_motion(e, dt)
   -- Lag spring: the attached figures trail behind the motion and swing past
   -- when it stops (a damped spring, so they overshoot a little).
   local maxLag = self.eW[e] * 0.55
-  local tx, ty = -svx / k * 0.075, -svy / k * 0.06
+  local mk = self.moveK
+  local tx, ty = -svx / k * 0.075 * mk, -svy / k * 0.06 * mk
   if tx > maxLag then tx = maxLag elseif tx < -maxLag then tx = -maxLag end
   if ty > maxLag then ty = maxLag elseif ty < -maxLag then ty = -maxLag end
   local ovx = self.eOVX[e] + ((tx - self.eLX[e]) * 160 - self.eOVX[e] * 15) * dt
@@ -1790,10 +1871,10 @@ function Sim:_motion(e, dt)
   self.ePeak[e] = peak * (1 - 3 * dt)
   self.eSpeed[e] = speed
   -- Footprints: one print every stride of travel.
-  if speed > 15 and self.eWorld[e] and self.eState[e] == E_LIVE then
+  if speed > 15 and mk > 0 and self.eWorld[e] and self.eState[e] == E_LIVE then
     local stride = self.eStride[e] + speed * dt
     local th = self.eTheme[e]
-    local len = (th.strideLen or 22) * self.eG[e]
+    local len = (th.strideLen or 22) * self.eG[e] / mk
     if stride >= len then
       stride = stride - len
       self:_footprint(e, svx / k, svy / k)
@@ -1831,15 +1912,16 @@ function Sim:_footprint(e, vx, vy)
 end
 
 function Sim:_impact(e)
-  if not self.fx then return end
-  self.eSquash[e] = 1
+  local mk = self.moveK
+  if not self.fx or mk <= 0 then return end
+  self.eSquash[e] = mk < 1.5 and mk or 1.5
   local th = self.eTheme[e]
   local dx, dy = self.eDirX[e], self.eDirY[e]
   local d = sqrt(dx * dx + dy * dy)
   if d < 0.01 then return end
   dx, dy = dx / d, dy / d
   local w, h, g = self.eW[e], self.eH[e], self.eG[e]
-  local n = floor(16 * self.mult)
+  local n = floor(16 * self.mult * self.densK * mk)
   for _ = 1, n do
     local i = alloc(self, e, K_MOVER, Core.MAX_LAYERS)
     if not i then break end
@@ -1874,7 +1956,7 @@ end
 -- Each GoblinEye signal has its own shape on top of the theme.
 function Sim:_signals(e, dt, base)
   local fx = self.fx
-  local mult = self.mult
+  local mult = self.mult * self.densK * self.sigK
   local th = self.eTheme[e]
   local g = self.eG[e]
   local w, h = self.eW[e], self.eH[e]
@@ -2008,12 +2090,15 @@ function Sim:_signals(e, dt, base)
   end
 end
 
-function Sim:tick(dt)
-  self.time = self.time + dt
+function Sim:tick(rdt)
+  self.time = self.time + rdt
   local MAXL = Core.MAX_LAYERS
-  local mult = self.mult
+  local mult = self.mult * self.densK
+  local figK = self.figK
   local fx = self.fx
-  self:_camera(dt)
+  self:_camera(rdt)
+  -- everything animates at the speed setting; the bars' own motion stays real time
+  local dt = rdt * self.speedK
 
   for e = 1, self.maxEm do
     local state = self.eState[e]
@@ -2057,8 +2142,10 @@ function Sim:tick(dt)
           self.eTintR[e], self.eTintG[e], self.eTintB[e] = fx.nemR, fx.nemG, fx.nemB
           self.eTintA[e] = nem * 0.4
         end
+        local ta = self.eTintA[e] * self.sigK
+        self.eTintA[e] = ta < 0.9 and ta or 0.9
       end
-      self:_motion(e, dt)
+      self:_motion(e, rdt)
 
       if state == E_LIVE then
         local theme = self.eTheme[e]
@@ -2071,7 +2158,7 @@ function Sim:tick(dt)
           local L = layers[li]
           local slot = base + li
           if L.persistent then
-            local want = L.n
+            local want = (L.type == "figure" and figK <= 0) and 0 or L.n
             local guard = 0
             while self.eInst[slot] < want and guard < 4 do
               guard = guard + 1
@@ -2079,6 +2166,7 @@ function Sim:tick(dt)
             end
           else
             local rate = L.rate * mult * surge * outward
+            if L.type == "figure" then rate = rate * figK end
             local acc = self.eAcc[slot] + rate * dt
             local guard = 0
             while acc >= 1 and guard < 6 do
@@ -2090,7 +2178,7 @@ function Sim:tick(dt)
             self.eAcc[slot] = acc
           end
         end
-        if fx then self:_signals(e, dt, base) end
+        if fx and self.sigK > 0 then self:_signals(e, dt, base) end
       end
     end
   end
