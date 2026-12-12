@@ -1598,7 +1598,8 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
         addon.Emanate.NoteRow(plateToken, row.cast:IsShown(), row.castKind, row.castShielded, row.castYouOn,
             row.targetingYou, row.targetingPet, row.enemyHealer, row.healerOom, row.isNemesis,
             addon.TeamFocusCount and addon.TeamFocusCount(contact) or 0, row.looseMob, row.isQuest,
-            row.kickReady, contact and contact.mobInCombat, contact and contact.isBoss, row.trendDirection)
+            row.kickReady, contact and contact.mobInCombat, contact and contact.isBoss, row.trendDirection,
+            contactInfo.lower, contactInfo.upper)
     end
     updateDirection(row)
     row:Show()

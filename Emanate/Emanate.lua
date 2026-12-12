@@ -75,6 +75,10 @@ local SETTINGS = {
     tip = "How much the figures lean when the mob runs, the footprints it leaves and the burst when it stops. 0 = none." },
   { key = "signals", label = "Reaction strength", low = 0, high = 3, step = 0.05, scale = 100, unit = "%", default = 1,
     tip = "How strongly it reacts to the game: targeted, on you, casting, hit, kicked, healers, nemesis and the rest. 0 = none." },
+  { key = "tilt", label = "Camera tilt", low = 0, high = 2, step = 0.05, scale = 100, unit = "%", default = 1,
+    tip = "How much lower things toward you sit, as seen from a camera looking down. 0 = no tilt." },
+  { key = "distance", label = "Distance scaling", low = 0, high = 2, step = 0.05, scale = 100, unit = "%", default = 1,
+    tip = "How much smaller far mobs' effects are (Goblin Eye's range). 100% = three quarters size at 40 yards. 0 = off." },
   { key = "textDim", label = "Glyphs over name and numbers", low = 0, high = 0.4, step = 0.01, scale = 100, unit = "%",
     default = Core.CLEAR_ALPHA,
     tip = "How visible glyphs are where they cross the name and health numbers. Lower keeps the text clearer. 0 = hidden there." },
@@ -89,7 +93,7 @@ local compiled = {}
 local field                                -- full-screen frame for what has left the bar
 local textures, texHome, texShown, texLevel, texBlend = {}, {}, {}, {}, {}
 local emFrames, emUnit, emBar, emBarless, emScale, emBlend = {}, {}, {}, {}, {}, {}
-local emHitT, emCastKind = {}, {}
+local emHitT, emCastKind, emRepick = {}, {}, {}
 -- signals per emitter: from the game (polled) and from GoblinEye (NoteRow)
 local sgTarget, sgCombat, sgTapped, sgRare, sgOnYou = {}, {}, {}, {}, {}
 local geSeen, geOnYou, geOnPet, geHealer, geOom, geNemesis, geTeam = {}, {}, {}, {}, {}, {}, {}
@@ -109,6 +113,14 @@ local stats = { avg = 0, peak = 0, peakTime = 0, frames = 0 }
 local eventOK = {}
 local worldScale = 1
 local camK, camTarget, camSource = 1, 1, "none"
+-- You: whether you are moving, turning or zooming. With fewer than 3
+-- plates on screen the core can't tell your own motion from a mob's, so it
+-- trusts a lone plate's motion only while we're sure you stand still.
+local youMoving, youTurning, youLooking = false, false, false
+local youFacing, youZoom, youActive, youStill = nil, nil, -99, false
+local SETTLE = 0.35                         -- seconds after you stop before a lone plate counts
+local evCount = {}                          -- how often each movement event fired (for the probes)
+local watchTick                              -- the movement watch of "probes watch" (set further down)
 
 local function say(msg)
   if DEFAULT_CHAT_FRAME then
@@ -172,7 +184,7 @@ local function createPool()
     behind(f)
     f:Hide()
     emFrames[e], emUnit[e], emBar[e], emBarless[e], emScale[e], emBlend[e] = f, false, false, false, 1, "ADD"
-    emHitT[e], emCastKind[e] = 0, 0
+    emHitT[e], emCastKind[e], emRepick[e] = 0, 0, false
     sgTarget[e], sgCombat[e], sgTapped[e], sgRare[e], sgOnYou[e] = 0, 0, 0, 0, 0
     geSeen[e], geOnYou[e], geOnPet[e], geHealer[e], geOom[e], geNemesis[e], geTeam[e] = -99, 0, 0, 0, 0, 0, 0
     geLoose[e], geQuest[e], geKick[e], geCombat[e], geBoss[e], geTrend[e] = 0, 0, 0, 0, 0, 0
@@ -218,7 +230,7 @@ local function render()
   local changed = sim.changed
   local pAlive, pEm, pVis, pWorld, pLevel = sim.pAlive, sim.pEm, sim.pVis, sim.pWorld, sim.pLevel
   local pX, pY, pS, pGlyph, pFlip = sim.pSentX, sim.pSentY, sim.pSentS, sim.pGlyph, sim.pFlip
-  local pR, pG, pB, pA = sim.pR, sim.pG, sim.pB, sim.pA
+  local pR, pG, pB, pA, pSolid = sim.pR, sim.pG, sim.pB, sim.pA, sim.pSolid
   local dNew, dPos, dGlyph, dColor, dAlpha = sim.dNew, sim.dPos, sim.dGlyph, sim.dColor, sim.dAlpha
   for n = 1, sim.nChanged do
     local i = changed[n]
@@ -239,6 +251,8 @@ local function render()
         moved = true
       end
       local bl = emBlend[e]
+      -- auto: solid behind the bar, glowing in front
+      if bl == "AUTO" then bl = pSolid[i] and "BLEND" or "ADD" end
       if bl ~= texBlend[i] then t:SetBlendMode(bl); texBlend[i] = bl end
       local lv = pLevel[i]
       if lv ~= texLevel[i] then t:SetDrawLayer("ARTWORK", lv); texLevel[i] = lv end
@@ -342,6 +356,31 @@ local function viewFor(screenW)
   return v
 end
 
+-- Read whether you're moving or turning (every frame). Still only with
+-- positive evidence: moving readable and false, facing readable and
+-- unchanged, no turn or free look held, the camera not zooming, for a moment.
+local function readYou()
+  local t = now()
+  local mv = safe(IsPlayerMoving)
+  local sp = safe(GetUnitSpeed, "player")
+  local f = safe(GetPlayerFacing)
+  local z = safe(GetCameraZoom)
+  if mv == true or (type(sp) == "number" and sp > 0) then youActive = t end
+  if type(f) == "number" then
+    if youFacing and abs(f - youFacing) > 0.0015 then youActive = t end
+    youFacing = f
+  else
+    youFacing = nil
+  end
+  if type(z) == "number" then
+    if youZoom and abs(z - youZoom) > 0.01 then youActive = t end
+    youZoom = z
+  end
+  if youMoving or youTurning or youLooking then youActive = t end
+  youStill = (mv == false or (type(sp) == "number" and sp == 0)) and youFacing ~= nil and t - youActive > SETTLE
+  sim:setSelfStill(youStill)
+end
+
 local function track(e)
   local bar, f = emBar[e], emFrames[e]
   local es = readScale(bar)
@@ -374,14 +413,33 @@ end
 ---------------------------------------------------------------------------
 -- Choosing the look: by player class, else beast family, else creature type.
 ---------------------------------------------------------------------------
+-- A player's class file, or nil. Inside Goblin Eye this is its class finder
+-- (what WoW shows now, what was seen before the fight, or the battleground
+-- scoreboard); otherwise UnitClass. Anything unreadable or secret is nil, and
+-- then the look doesn't guess (fail closed).
+local function classOf(unit)
+  local cf
+  if MODULE and type(parent.KnownClass) == "function" then
+    local ok, v = pcall(parent.KnownClass, unit)
+    if ok then cf = v end
+  elseif UnitClass then
+    local ok, _, v = pcall(UnitClass, unit)
+    if ok then cf = v end
+  end
+  if type(cf) == "string" and not issecret(cf) and cf ~= "" then return cf end
+  return nil
+end
+
+local lookGuessed = false   -- the last look was picked for a player whose class couldn't be read
 local function lookFor(unit)
+  lookGuessed = false
   local mode = db.theme
   if compiled[mode] then return compiled[mode] end
   if mode ~= "mix" and unit ~= "test" then
     local classFile
-    if safe(UnitIsPlayer, unit) == true and UnitClass then
-      local ok, _, cf = pcall(UnitClass, unit)
-      if ok and type(cf) == "string" and not issecret(cf) then classFile = cf end
+    if safe(UnitIsPlayer, unit) == true then
+      classFile = classOf(unit)
+      lookGuessed = classFile == nil
     end
     local family = safe(UnitCreatureFamily, unit)
     local ctype = safe(UnitCreatureType, unit)
@@ -425,6 +483,9 @@ local function poll(e)
   sgRare[e] = num(c == "rare" or c == "rareelite" or c == "worldboss")
   local tt = TARGET_TOKENS[u]
   sgOnYou[e] = num(tt ~= nil and safe(UnitIsUnit, tt, "player") == true)
+  -- the mob's own speed, when the game lets us read it (-1: unknown)
+  local ms = safe(GetUnitSpeed, u)
+  sim:setMobSpeed(e, (type(ms) == "number" and ms == ms and ms >= 0) and ms or -1)
   applySignals(e)
 end
 
@@ -443,13 +504,16 @@ local function resetSignals(e)
   sgTarget[e], sgCombat[e], sgTapped[e], sgRare[e], sgOnYou[e] = 0, 0, 0, 0, 0
   geSeen[e] = -99
   emHitT[e], emCastKind[e] = 0, 0
+  sim:setRange(e, 1)
+  sim:setMobSpeed(e, -1)
 end
 
--- Glow: the look's own blend, or every look additive (glowing) or solid.
+-- Glow: auto (solid behind the bar, glowing in front, unless the look sets
+-- its own), or everything additive (glowing), or everything solid.
 local function blendFor(theme)
   local g = db.glow
   if g == "ADD" or g == "BLEND" then return g end
-  return theme.blend or "ADD"
+  return theme.blend or "AUTO"
 end
 
 local function addPlate(unit)
@@ -476,6 +540,7 @@ local function addPlate(unit)
   end
   emScale[e] = 0
   emUnit[e], emBar[e], emBarless[e], emBlend[e] = unit, bar, barless, blendFor(theme)
+  emRepick[e] = lookGuessed
   unitEm[unit] = e
   resetSignals(e)
   sim:setReach(e, db.size)
@@ -564,6 +629,8 @@ local function startTest(themeName, story)
   f:SetScale(1)
   emScale[e], emBlend[e], emUnit[e], emBar[e] = 1, blendFor(theme), "test", false
   resetSignals(e)
+  -- the test plate's motion is made up, so it's always the mob's own
+  sim:setMobSpeed(e, 7)
   sim:setReach(e, db.size)
   testEmitter, testStory, storyT, testX, testY = e, story and true or false, 0, 0, 0
   placeTest()
@@ -610,6 +677,12 @@ end
 ---------------------------------------------------------------------------
 local driver = CreateFrame("Frame")
 local slowTimer = 0
+-- your own movement, turning (right mouse) and free look (left mouse)
+local MOVE_EVENTS = {
+  PLAYER_STARTED_MOVING = true, PLAYER_STOPPED_MOVING = false,
+  PLAYER_STARTED_TURNING = true, PLAYER_STOPPED_TURNING = false,
+  PLAYER_STARTED_LOOKING = true, PLAYER_STOPPED_LOOKING = false,
+}
 
 local function onUpdate(_, elapsed)
   if not ready then return end
@@ -620,6 +693,8 @@ local function onUpdate(_, elapsed)
   if ww and wh then sim:setYou(ww * 0.5, wh * 0.38) end
   local a = elapsed * 3
   camK = camK + (camTarget - camK) * (a < 1 and a or 1)
+  readYou()
+  watchTick()
   for e = 1, MAX_EM do
     if emBar[e] then track(e) end
   end
@@ -640,7 +715,16 @@ local function onUpdate(_, elapsed)
     slowTimer = 0
     camTarget = readCamera()
     for e = 1, MAX_EM do
-      if emBar[e] then poll(e) end
+      if emBar[e] then
+        poll(e)
+        -- a player whose class couldn't be read when the plate came: once
+        -- it can (Goblin Eye saw it, the scoreboard filled), give it its look
+        if emRepick[e] and emUnit[e] and classOf(emUnit[e]) then
+          local u = emUnit[e]
+          removePlate(u)
+          addPlate(u)
+        end
+      end
     end
   end
   if testCycle then
@@ -770,11 +854,19 @@ driver:SetScript("OnEvent", function(_, event, arg1)
     for e = 1, MAX_EM do if emBar[e] then sim:event(e, Core.EV.COMBAT) end end
   elseif event == "PLAYER_ENTERING_WORLD" then
     rebuild()
+  elseif MOVE_EVENTS[event] ~= nil then
+    evCount[event] = (evCount[event] or 0) + 1
+    local on = MOVE_EVENTS[event]
+    if event == "PLAYER_STARTED_MOVING" or event == "PLAYER_STOPPED_MOVING" then youMoving = on
+    elseif event == "PLAYER_STARTED_TURNING" or event == "PLAYER_STOPPED_TURNING" then youTurning = on
+    else youLooking = on end
+    youActive = now()
   end
 end)
 
 driver:RegisterEvent("ADDON_LOADED")
 driver:RegisterEvent("PLAYER_LOGIN")
+for ev in pairs(MOVE_EVENTS) do tryRegister(ev) end
 for _, ev in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED",
   "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "UNIT_HEALTH",
   "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_STOP",
@@ -796,11 +888,16 @@ end
 --   team         how many allies are on it (0 = none)
 --   loose, quest, kick, combat, boss
 --   trend        "closing", "opening" or nil
+--   rangeLow, rangeHigh  Goblin Eye's range band in yards (either may be nil)
 ---------------------------------------------------------------------------
 function ns.NoteRow(unit, casting, castKind, shielded, castOnYou, onYou, onPet, healer, oom,
-                    nemesis, team, loose, quest, kick, combat, boss, trend)
+                    nemesis, team, loose, quest, kick, combat, boss, trend, rangeLow, rangeHigh)
   local e = emitterFor(unit)
   if not e then return end
+  -- Goblin Eye's range band (yards, either end may be missing): far mobs reach less
+  local lo = (type(rangeLow) == "number" and not issecret(rangeLow) and rangeLow > 0) and rangeLow or nil
+  local hi = (type(rangeHigh) == "number" and not issecret(rangeHigh)) and rangeHigh or nil
+  sim:setRange(e, Core.rangeFactor(lo, hi, sim:getParam("distance")))
   geSeen[e] = now()
   geOnYou[e] = num(plain(onYou) or plain(castOnYou))
   geOnPet[e], geHealer[e], geOom[e] = num(plain(onPet)), num(plain(healer)), num(plain(oom))
@@ -889,6 +986,208 @@ local function probe()
   else
     say("  target effect: none on the target")
   end
+end
+
+---------------------------------------------------------------------------
+-- Probes: everything about this client that couldn't be checked outside
+-- the game, run at once. Results are saved (SavedVariables, under probes)
+-- and shown in a box you can copy from. "probes watch" also records 20
+-- seconds of your movement and the target's, for the steps that need you
+-- to move. Only runs when asked; nothing here is on the per-frame path.
+---------------------------------------------------------------------------
+local copyBox
+local watchUntil, watchNext, watchLog = 0, 0, nil
+local probeTex
+
+local function showCopy(text)
+  if not copyBox then
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetSize(560, 320)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    f:SetFrameStrata("DIALOG")
+    local bg = f:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(f)
+    bg:SetColorTexture(0, 0, 0, 0.85)
+    local box = CreateFrame("EditBox", nil, f)
+    box:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -10)
+    box:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 10)
+    box:SetMultiLine(true)
+    box:SetAutoFocus(false)
+    box:SetFontObject("ChatFontSmall")
+    box:SetScript("OnEscapePressed", function() f:Hide() end)
+    f.box = box
+    copyBox = f
+  end
+  copyBox.box:SetText(text)
+  copyBox:Show()
+  copyBox.box:SetFocus()
+  copyBox.box:HighlightText()
+end
+
+-- one probe: a label and what came back, never an error
+local function try(lines, label, fn, ...)
+  local ok, a, b, c, d = pcall(fn, ...)
+  local v
+  if not ok then v = "error"
+  else
+    v = describe(a)
+    if b ~= nil then v = v .. ", " .. describe(b) end
+    if c ~= nil then v = v .. ", " .. describe(c) end
+    if d ~= nil then v = v .. ", " .. describe(d) end
+  end
+  lines[#lines + 1] = label .. ": " .. (v:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+local function has(path)
+  local t = _G
+  for part in path:gmatch("[^%.]+") do
+    if type(t) ~= "table" then return false end
+    local ok, v = pcall(getField, t, part)
+    if not ok then return false end
+    t = v
+  end
+  return t ~= nil
+end
+
+local function targetPlate()
+  for u, e in pairs(unitEm) do
+    if safe(UnitIsUnit, u, "target") == true then return u, e end
+  end
+  local u = next(unitEm)
+  return u, u and unitEm[u]
+end
+
+local function runProbes()
+  local L = {}
+  local _, build, _, iface = GetBuildInfo()
+  L[1] = "Goblin Eye fx probes, build " .. tostring(build) .. ", interface " .. tostring(iface)
+  try(L, "in combat", InCombatLockdown)
+  -- what exists
+  local missing = {}
+  for _, name in ipairs({ "GetUnitSpeed", "IsPlayerMoving", "GetPlayerFacing", "GetCameraZoom", "C_CVar.GetCVar",
+    "C_CVar.GetCVarDefault", "C_Commentator.GetCamera", "UnitPosition", "CheckInteractDistance", "C_PvP.GetScoreInfo",
+    "UnitRace", "GetFramerate", "issecretvalue", "C_NamePlate.GetNamePlateForUnit" }) do
+    if not has(name) then missing[#missing + 1] = name end
+  end
+  L[#L + 1] = "API missing: " .. (#missing > 0 and table.concat(missing, ", ") or "none")
+  -- textures: blend modes, rotation, 8-number texture coordinates
+  if not probeTex then probeTex = field:CreateTexture(nil, "ARTWORK"); probeTex:Hide() end
+  local t = probeTex
+  t:SetTexture(TEXTURE)
+  for _, m in ipairs({ "DISABLE", "BLEND", "ALPHAKEY", "ADD", "MOD" }) do
+    local ok = pcall(t.SetBlendMode, t, m)
+    local okGet, back = pcall(t.GetBlendMode, t)
+    L[#L + 1] = "blend " .. m .. ": " .. (ok and "set" or "refused") .. ", reads " .. (okGet and describe(back) or "error")
+  end
+  t:SetBlendMode("ADD")
+  L[#L + 1] = "SetRotation: " .. (pcall(t.SetRotation, t, 0.3) and "ok" or "refused")
+  L[#L + 1] = "SetTexCoord 8 numbers: " .. (pcall(t.SetTexCoord, t, 0, 0, 0, 1, 1, 0, 1, 1) and "ok" or "refused")
+  -- you
+  try(L, "IsPlayerMoving", IsPlayerMoving)
+  try(L, "GetUnitSpeed player", GetUnitSpeed, "player")
+  try(L, "GetPlayerFacing", GetPlayerFacing)
+  try(L, "GetCameraZoom", GetCameraZoom)
+  local getCVar = (C_CVar and C_CVar.GetCVar) or GetCVar
+  try(L, "cameraFov", getCVar, "cameraFov")
+  if C_CVar and C_CVar.GetCVarDefault then try(L, "cameraFov default", C_CVar.GetCVarDefault, "cameraFov") end
+  try(L, "max zoom setting", getCVar, "cameraDistanceMaxZoomFactor")
+  if C_Commentator and C_Commentator.GetCamera then try(L, "commentator camera", C_Commentator.GetCamera) end
+  try(L, "framerate", GetFramerate)
+  if ChatFrame1EditBox then try(L, "chat box max letters", ChatFrame1EditBox.GetMaxLetters, ChatFrame1EditBox) end
+  local evs = {}
+  for ev in pairs(MOVE_EVENTS) do
+    evs[#evs + 1] = ev:gsub("PLAYER_", ""):lower() .. (eventOK[ev] and "" or " (not registered)") .. " " .. (evCount[ev] or 0)
+  end
+  table.sort(evs)
+  L[#L + 1] = "move events seen: " .. table.concat(evs, ", ")
+  L[#L + 1] = "you still: " .. tostring(youStill) .. ", plates for the camera: " .. tostring(sim.camN)
+  -- the plates
+  local n, speedOK, speedSecret = 0, 0, 0
+  for u in pairs(unitEm) do
+    n = n + 1
+    local ok, v = pcall(GetUnitSpeed, u)
+    if ok and issecret(v) then speedSecret = speedSecret + 1 elseif ok and type(v) == "number" then speedOK = speedOK + 1 end
+  end
+  L[#L + 1] = string.format("plates with effects: %d, mob speed readable %d, secret %d", n, speedOK, speedSecret)
+  try(L, "personal plate", function() return C_NamePlate.GetNamePlateForUnit("player") ~= nil end)
+  local u, e = targetPlate()
+  if u then
+    L[#L + 1] = "plate probed: " .. u .. (safe(UnitIsUnit, u, "target") == true and " (your target)" or " (not your target)")
+    local plate = safe(C_NamePlate.GetNamePlateForUnit, u)
+    if type(plate) == "table" then
+      try(L, "plate scale, effective", function() return plate:GetScale(), plate:GetEffectiveScale() end)
+      try(L, "plate alpha, effective", function() return plate:GetAlpha(), plate:GetEffectiveAlpha() end)
+      try(L, "plate strata, level", function() return plate:GetFrameStrata(), plate:GetFrameLevel() end)
+    end
+    local bar = emBar[e]
+    if bar then
+      try(L, "bar centre", bar.GetCenter, bar)
+      try(L, "bar size", bar.GetSize, bar)
+      try(L, "bar alpha, effective", function() return bar:GetAlpha(), bar:GetEffectiveAlpha() end)
+      try(L, "bar strata, level", function() return bar:GetFrameStrata(), bar:GetFrameLevel() end)
+    end
+    try(L, "mob speed", GetUnitSpeed, u)
+    try(L, "UnitRace", UnitRace, u)
+    try(L, "UnitClass", UnitClass, u)
+    if MODULE and parent.KnownClass then try(L, "Goblin Eye class", parent.KnownClass, u) end
+    try(L, "CheckInteractDistance 1-4", function()
+      local a = { CheckInteractDistance(u, 1), CheckInteractDistance(u, 2), CheckInteractDistance(u, 3), CheckInteractDistance(u, 4) }
+      return a[1], a[2], a[3], a[4]
+    end)
+    L[#L + 1] = string.format("effect: look %s, glyphs %d, distance size x%.2f, mob speed %s",
+      sim.eTheme[e].name, sim.eUsed[e], sim.eRange[e], tostring(sim.eMobSpeed[e]))
+  else
+    L[#L + 1] = "plate probed: none (no nameplate with an effect on screen)"
+  end
+  -- the battleground scoreboard (secret inside a live match, per the docs)
+  if C_PvP and C_PvP.GetScoreInfo then
+    try(L, "scoreboard row 1 class", function()
+      local info = C_PvP.GetScoreInfo(1)
+      if issecret(info) then return info end
+      if type(info) ~= "table" then return nil end
+      return info.classToken, info.className
+    end)
+  end
+  if MODULE then
+    L[#L + 1] = string.format("Goblin Eye logs: probeLog %d, colorLog %d, gateLog %s",
+      type(parent.probeLog) == "table" and #parent.probeLog or 0,
+      type(parent.colorLog) == "table" and #parent.colorLog or 0,
+      type(parent.gateLog) == "table" and (next(parent.gateLog) and "has entries" or "empty") or "none")
+  end
+  return L
+end
+
+local function probes(rest)
+  if rest == "watch" then
+    watchLog = { "watch, " .. date("%m-%d %H:%M:%S") .. ": time, you still, moving, turning, looking, facing, " ..
+      "camera plates, target mob speed, its motion, lean, impact" }
+    watchUntil, watchNext = now() + 20, 0
+    db.probes = db.probes or {}
+    db.probes.watch = watchLog
+    say("watching for 20 seconds: do the moving steps now; " .. CMD .. " probes shows the results after")
+    return
+  end
+  local L = runProbes()
+  db.probes = { time = date("%Y-%m-%d %H:%M:%S"), lines = L, watch = watchLog or (db.probes and db.probes.watch) }
+  local text = table.concat(L, "\n")
+  if db.probes.watch then text = text .. "\n" .. table.concat(db.probes.watch, "\n") end
+  say(string.format("probes: %d results, saved (they are in the SavedVariables file after /reload or logout)", #L))
+  say("  a box with all of them is open: press Ctrl+C to copy, Escape to close")
+  showCopy(text)
+end
+
+-- One line of the movement watch (twice a second while it runs).
+function watchTick()
+  local t = now()
+  if t > watchUntil or t < watchNext then return end
+  watchNext = t + 0.5
+  local _, e = targetPlate()
+  watchLog[#watchLog + 1] = string.format("%.1f, %s, %s, %s, %s, %s, %d, %s, %s, %s, %s",
+    20 - (watchUntil - t), tostring(youStill), tostring(youMoving), tostring(youTurning), tostring(youLooking),
+    youFacing and string.format("%.3f", youFacing) or "unreadable", sim.camN,
+    e and tostring(sim.eMobSpeed[e]) or "-", e and string.format("%.0f", sim.eSpeed[e]) or "-",
+    e and string.format("%.1f", sim.eLX[e]) or "-", e and (sim.eSquash[e] > 0.3 and "yes" or "no") or "-")
+  if t + 0.5 > watchUntil then say("watch done; " .. CMD .. " probes shows it with the rest") end
 end
 
 ---------------------------------------------------------------------------
@@ -1000,10 +1299,11 @@ local function help()
   say("  intensity 1-4  (4 = everything, the default)")
   say("  size 25%-300%  (how big, how far it reaches out of the bar)  -  who enemies|all")
   say("  zoom auto|off|1-3  (bigger when the camera is far out; auto reads the camera)")
-  say("  glow auto|on|off  (the look's own, all glowing, or all solid)")
+  say("  glow auto|on|off  (solid behind the bar and glowing in front, all glowing, or all solid)")
   say("  set <setting> <value>  (e.g. set density 150%)  -  params  (list them)")
   if MODULE then say("  all of these are also in Options, AddOns, Goblin Eye, under Nameplate effects") end
   say("  test [look|all|story|story <look>|off]   -  stats   -  probe   -  reset")
+  say("  probes  (check this client, saved and shown to copy)  -  probes watch  (20 s of you moving)")
 end
 
 function ns.Command(msg)
@@ -1093,6 +1393,8 @@ function ns.Command(msg)
       sim.used, CAP, live, stats.avg, stats.peak))
   elseif cmd == "probe" then
     probe()
+  elseif cmd == "probes" then
+    probes(rest)
   elseif cmd == "reset" then
     ns.Reset()
     say("settings reset")
