@@ -97,6 +97,7 @@ Commands:
 - `/gewatch fx test story` shows a stand-in health bar in the middle of the screen running through every signal in a 10-second loop: moving, targeted, targeting you, a lethal cast that lands, hits, kick ready, a crowd-control cast that gets kicked. `/gewatch fx test story <look>` does it with one look, `/gewatch fx test all` cycles the looks, `/gewatch fx test off` ends it.
 - `/gewatch fx themes` lists the 24 looks; `/gewatch fx theme <look>` uses one for every enemy, `auto` (default) picks by mob, `mix` varies it per enemy.
 - `/gewatch fx intensity 1-4` sets how much there is (4, the default, is everything). `/gewatch fx size 0.5-1.5` sets how far it reaches out of the bar. `/gewatch fx who enemies|all` picks which plates get it.
+- `/gewatch fx zoom auto|off|1-3`: with `auto` (the default) everything is drawn bigger the further out the camera is (about 1.8 times at a 2.4 zoom setting), so the figures still read when you play zoomed out. A number sets the factor yourself; `off` sizes it to the bar alone. Either way a bar that's small on screen is drawn as if it were a readable size.
 - `/gewatch fx stats` shows the frame cost. `/gewatch fx probe` checks the game features it relies on on your current target; paste its output when reporting a problem.
 - `/gewatch fx reset` restores the defaults.
 
