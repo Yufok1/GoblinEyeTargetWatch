@@ -829,9 +829,21 @@ local function compileLayer(spec, look, palette)
   if L.type == "figure" then
     local figs = {}
     local pal = spec.palette and compilePalette(P[spec.palette]) or palette
-    for i, name in ipairs(spec.figures) do
-      assert(ART[name], "no figure " .. name)
-      figs[i] = compileFigure(ART[name], pal)
+    if spec.shapes then
+      -- made fresh every time by Shapes.lua
+      for _, name in ipairs(spec.shapes) do
+        assert(not ns.Shapes or ns.Shapes.KINDS[name], "no shape " .. name)
+      end
+      L.kinds = spec.shapes
+      L.pal = pal
+      L.shapeSize = spec.shapeSize or 7
+      -- made shapes gather out of the light instead of climbing out
+      L.form = spec.motion == "claw"
+    else
+      for i, name in ipairs(spec.figures) do
+        assert(ART[name], "no figure " .. name)
+        figs[i] = compileFigure(ART[name], pal)
+      end
     end
     L.figures = figs
     L.persistent = L.motion == "attach"
@@ -905,9 +917,9 @@ LOOKS.hellfire = {
     aura(),
     { type = "flame", edge = 1, rate = 10, h0 = 3, h1 = 4, w0 = 1, w1 = 2, size = 9, z0 = -0.1, z1 = 0.4, life = 0.8,
       embers = 1.0 },
-    { type = "figure", figures = { "claw", "claw", "talon" }, motion = "claw", rate = 1.0, size = 9, life = 1.6,
+    { type = "figure", shapes = { "claw", "horns" }, motion = "claw", rate = 1.0, size = 5.5, life = 1.6,
       reach = 0, z0 = -0.3, z1 = 0.8, anim = 2.5, pingpong = true, dissolve = "embers" },
-    { type = "figure", figures = { "rake" }, motion = "flash", rate = 0.7, size = 9, life = 0.45, reach = 4,
+    { type = "figure", shapes = { "claw" }, motion = "flash", rate = 0.7, size = 4.5, life = 0.45, reach = 4,
       endShare = 1.0, z0 = -0.2, z1 = 1.0, dissolve = "none" },
     { type = "rain", rate = 3, rate2 = 18, steps = 4, edge = 1, up = 1.2, spread = 0.6, fan = 0.4, size = 8,
       head = "ffe0a0", z0 = -0.1, z1 = 0.6, trail = 0.6 },
@@ -922,11 +934,11 @@ LOOKS.felfire = {
   wakeSet = "#@%", wake = { "aaff3a", "2a8a10", "041a02" }, strideLen = 16,
   layers = {
     aura(),
-    { type = "figure", figures = { "glaive" }, motion = "claw", rate = 0.9, size = 9, life = 1.5, reach = 0,
+    { type = "figure", shapes = { "glaive" }, motion = "claw", rate = 0.9, size = 4.5, life = 1.5, reach = 0,
       z0 = -0.3, z1 = 0.8, anim = 6, dissolve = "embers" },
-    { type = "figure", figures = { "claw", "talon" }, motion = "claw", rate = 0.7, size = 9, life = 1.6, reach = 0,
+    { type = "figure", shapes = { "claw", "talon" }, motion = "claw", rate = 0.7, size = 4.5, life = 1.6, reach = 0,
       z0 = -0.3, z1 = 0.8, anim = 2.5, pingpong = true, dissolve = "embers" },
-    { type = "figure", figures = { "wing" }, motion = "attach", size = 10, anim = 3, pingpong = true,
+    { type = "figure", shapes = { "feather" }, motion = "attach", size = 5, anim = 3, pingpong = true,
       anchors = { { -1, 3, false, -0.3 }, { 1, 3, true, -0.3 } }, lift = 3 },
     { type = "rain", rate = 3, rate2 = 20, steps = 4, edge = 1, up = 1.2, spread = 0.5, size = 8,
       head = "f4ffd0", z0 = -0.1, z1 = 0.4, trail = 0.6 },
@@ -941,9 +953,9 @@ LOOKS.bone = {
   wakeSet = "∴", wake = { "c8ffe0", "4ab884", "0a3020" }, strideLen = 20,
   layers = {
     aura({ baseSet = "@%#", midSet = "(){}", tipSet = "'`.,", rate = 20 }),
-    { type = "figure", figures = { "bonehand" }, motion = "claw", rate = 1.2, size = 9, life = 1.8, reach = 0,
+    { type = "figure", shapes = { "claw" }, motion = "claw", rate = 1.2, size = 4.5, life = 1.8, reach = 0,
       z0 = -0.3, z1 = 0.8, anim = 2, pingpong = true, dissolve = "rain" },
-    { type = "figure", figures = { "scythe" }, motion = "claw", rate = 0.5, size = 9, life = 1.8, reach = 0,
+    { type = "figure", shapes = { "scythe" }, motion = "claw", rate = 0.5, size = 4.5, life = 1.8, reach = 0,
       z0 = -0.3, z1 = 0.6, dissolve = "rain" },
     { type = "rain", rate = 4, rate2 = 14, steps = 5, edge = 2, up = -1.2, spread = 0.4, fan = 0.2, size = 8,
       head = "e8fff4", z0 = -0.1, z1 = 0.5, trail = 0.9 },
@@ -958,9 +970,9 @@ LOOKS.rime = {
   wakeSet = "*", wake = { "e8fbff", "6ab8e8", "0e2a50" }, strideLen = 18,
   layers = {
     aura({ baseSet = "#*x", midSet = "*+x", tipSet = "'.°", rate = 20, life = 0.9 }),
-    { type = "figure", figures = { "shard" }, motion = "claw", rate = 1.2, size = 9, life = 1.6, reach = 0,
+    { type = "figure", shapes = { "shard" }, motion = "claw", rate = 1.2, size = 4.5, life = 1.6, reach = 0,
       z0 = -0.3, z1 = 0.8, anim = 3, dissolve = "rain" },
-    { type = "figure", figures = { "sword", "bonehand" }, motion = "claw", rate = 0.7, size = 9, life = 1.6,
+    { type = "figure", shapes = { "sword", "claw" }, motion = "claw", rate = 0.7, size = 4.5, life = 1.6,
       reach = 0, z0 = -0.3, z1 = 0.9, anim = 2, pingpong = true },
     { type = "rain", rate = 4, rate2 = 14, steps = 4, edge = 0, up = 0.6, spread = 0.9, size = 8,
       head = "ffffff", z0 = -0.1, z1 = 0.6, trail = 0.9 },
@@ -974,11 +986,11 @@ LOOKS.fang = {
   rain = { "f0d8a8", "b08a50", "5a4024" }, embers = "dust", emberRamp = { "f0d8b0", "a8865a", "4a3420" },
   wakeSet = "∴", wake = { "e8c890", "8a6438", "2a1c0e" }, strideLen = 18, wakeMirror = true,
   layers = {
-    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.9, size = 9, life = 1.4, reach = 0,
+    { type = "figure", shapes = { "fangs" }, motion = "claw", rate = 0.9, size = 4.5, life = 1.4, reach = 0,
       z0 = -0.3, z1 = 0.9, anim = 4, dissolve = "embers" },
-    { type = "figure", figures = { "claw" }, motion = "claw", rate = 0.8, size = 9, life = 1.6, reach = 0,
+    { type = "figure", shapes = { "claw" }, motion = "claw", rate = 0.8, size = 4.5, life = 1.6, reach = 0,
       z0 = -0.3, z1 = 0.8, anim = 2.5, pingpong = true, dissolve = "embers" },
-    { type = "figure", figures = { "rake" }, motion = "flash", rate = 1.2, size = 10, life = 0.45, reach = 4,
+    { type = "figure", shapes = { "claw" }, motion = "flash", rate = 1.2, size = 5, life = 0.45, reach = 4,
       endShare = 0.7, z0 = -0.3, z1 = 1.1, dissolve = "none" },
     { type = "rain", rate = 3, rate2 = 18, steps = 4, edge = 2, up = -0.6, spread = 1.0, size = 8,
       head = "fff0d0", z0 = -0.1, z1 = 0.6, trail = 0.6 },
@@ -992,11 +1004,11 @@ LOOKS.brute = {
   rain = { "e8d0b0", "a08060", "4a3828" }, embers = "dust", emberRamp = { "e8d8c0", "a08868", "4a3c2c" },
   wakeSet = "∴", wake = { "d8b890", "8a6a48", "2a2014" }, strideLen = 24, wakeMirror = true,
   layers = {
-    { type = "figure", figures = { "claw" }, motion = "claw", rate = 1.1, size = 10, life = 1.7, reach = 0,
+    { type = "figure", shapes = { "claw" }, motion = "claw", rate = 1.1, size = 5, life = 1.7, reach = 0,
       z0 = -0.3, z1 = 0.9, anim = 2.5, pingpong = true, dissolve = "embers" },
-    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.5, size = 10, life = 1.4, reach = 0,
+    { type = "figure", shapes = { "fangs" }, motion = "claw", rate = 0.5, size = 5, life = 1.4, reach = 0,
       z0 = -0.3, z1 = 0.6, anim = 4, palette = "fang", dissolve = "embers" },
-    { type = "figure", figures = { "rake" }, motion = "flash", rate = 1.0, size = 11, life = 0.45, reach = 4,
+    { type = "figure", shapes = { "claw" }, motion = "flash", rate = 1.0, size = 5.5, life = 0.45, reach = 4,
       endShare = 0.7, z0 = -0.2, z1 = 1.1, dissolve = "none", palette = "fang" },
     { type = "rain", rate = 4, rate2 = 16, steps = 4, edge = 2, up = -0.4, spread = 1.2, fan = 0.6, size = 8,
       head = "fff0d8", z0 = -0.1, z1 = 0.7, trail = 0.6 },
@@ -1010,9 +1022,9 @@ LOOKS.venom = {
   rain = { "f0ffb0", "a8f02a", "4a9a10", "142a04" }, embers = "!:.'", emberRamp = { "e8ffa0", "8ae02a", "2a6a0a" },
   wakeSet = ":", wake = { "d8ff8a", "6ab01a", "1a3a04" }, strideLen = 10,
   layers = {
-    { type = "figure", figures = { "fangs" }, motion = "claw", rate = 0.9, size = 9, life = 1.8, reach = 0,
+    { type = "figure", shapes = { "fangs" }, motion = "claw", rate = 0.9, size = 4.5, life = 1.8, reach = 0,
       anim = 2.5, z0 = -0.3, z1 = 0.9 },
-    { type = "figure", figures = { "sting", "pincer" }, motion = "claw", rate = 0.8, size = 9, life = 1.8,
+    { type = "figure", shapes = { "pincer" }, motion = "claw", rate = 0.8, size = 4.5, life = 1.8,
       reach = 0, anim = 2, pingpong = true, z0 = -0.3, z1 = 0.4 },
     { type = "rain", rate = 5, rate2 = 15, steps = 5, edge = 2, up = -1.5, spread = 0.3, fan = 0.2, size = 8,
       head = "f0ffb0", z0 = -0.1, z1 = 0.4, trail = 0.9 },
@@ -1026,9 +1038,9 @@ LOOKS.gale = {
   rain = { "ffffff", "c8e4ff", "6aa8e0", "1e3c68" }, embers = "'.,`", emberRamp = { "f4fbff", "a8c8e8", "4a6a90" },
   wakeSet = "v", wake = { "e8f4ff", "8ab0d8", "2a3c5a" }, strideLen = 26,
   layers = {
-    { type = "figure", figures = { "talon" }, motion = "claw", rate = 1.1, size = 9, life = 1.5, reach = 0,
+    { type = "figure", shapes = { "talon" }, motion = "claw", rate = 1.1, size = 4.5, life = 1.5, reach = 0,
       z0 = -0.3, z1 = 0.9, anim = 3, dissolve = "rain" },
-    { type = "figure", figures = { "beak" }, motion = "flash", rate = 0.6, size = 9, life = 0.9, reach = 3,
+    { type = "figure", shapes = { "feather" }, motion = "flash", rate = 0.6, size = 4.5, life = 0.9, reach = 3,
       endShare = 1.0, z0 = -0.3, z1 = 0.6, anim = 4, dissolve = "rain" },
     { type = "rain", rate = 6, rate2 = 24, steps = 6, edge = 3, up = 0.2, spread = 0.4, fan = 0.0, curl = 1.4,
       size = 8, head = "ffffff", z0 = -0.1, z1 = 0.8, trail = 0.7 },
@@ -1042,9 +1054,9 @@ LOOKS.tide = {
   rain = { "ffffff", "a8f0ff", "2aa8d8", "0a2a4a" }, embers = "water", emberRamp = { "ffffff", "8ae8ff", "2a7ab0" },
   wakeSet = "~", wake = { "c8f8ff", "4ab0d8", "0a2a48" }, strideLen = 16,
   layers = {
-    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.7, size = 9, life = 1.6, reach = 0,
+    { type = "figure", shapes = { "fangs" }, motion = "claw", rate = 0.7, size = 4.5, life = 1.6, reach = 0,
       anim = 3, z0 = -0.3, z1 = 0.6, palette = "marsh", dissolve = "rain" },
-    { type = "figure", figures = { "pincer" }, motion = "claw", rate = 0.9, size = 9, life = 1.6, reach = 0,
+    { type = "figure", shapes = { "pincer" }, motion = "claw", rate = 0.9, size = 4.5, life = 1.6, reach = 0,
       anim = 2.5, pingpong = true, z0 = -0.3, z1 = 0.8, dissolve = "rain" },
     { type = "rain", rate = 7, rate2 = 15, steps = 5, edge = 2, up = -1.5, spread = 0.3, fan = 0.2, size = 8,
       head = "ffffff", z0 = -0.1, z1 = 0.4, trail = 0.9 },
@@ -1059,11 +1071,11 @@ LOOKS.wild = {
   rain = { "e8f8b0", "9ac850", "4a7020", "142008" }, embers = "dust", emberRamp = { "e0e8c0", "8a9a68", "3a4428" },
   wakeSet = "∴", wake = { "d8e0b0", "7a8a58", "1e2414" }, strideLen = 18, wakeMirror = true,
   layers = {
-    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.7, size = 9, life = 1.4, reach = 0,
+    { type = "figure", shapes = { "fangs" }, motion = "claw", rate = 0.7, size = 4.5, life = 1.4, reach = 0,
       z0 = -0.3, z1 = 0.9, anim = 4, palette = "fang", dissolve = "embers" },
-    { type = "figure", figures = { "claw" }, motion = "claw", rate = 0.6, size = 9, life = 1.6, reach = 0,
+    { type = "figure", shapes = { "claw" }, motion = "claw", rate = 0.6, size = 4.5, life = 1.6, reach = 0,
       z0 = -0.3, z1 = 0.8, anim = 2.5, pingpong = true, palette = "fang", dissolve = "embers" },
-    { type = "figure", figures = { "rake" }, motion = "flash", rate = 0.9, size = 9, life = 0.45, reach = 4,
+    { type = "figure", shapes = { "claw" }, motion = "flash", rate = 0.9, size = 4.5, life = 0.45, reach = 4,
       endShare = 0.7, z0 = -0.2, z1 = 1.1, dissolve = "none", palette = "fang" },
     { type = "tendril", rate = 1.4, len0 = 4, len1 = 7, size = 8, curl = 1.2, up = 0.6, edge = 4,
       set = "|/\\", pattern = "|>/|<\\", tipSet = "^", ramp = { "c8e890", "6a9a3a", "2a4014" },
@@ -1088,7 +1100,9 @@ LOOKS.tempest = {
       z0 = -0.1, z1 = 1.0 },
     { type = "rain", rate = 7, rate2 = 26, steps = 2, edge = 3, up = 0.5, spread = 0.8, size = 7, set = "spark",
       head = "ffffff", ramp = { "ffffff", "c8e8ff", "7aa8ff" }, z0 = -0.1, z1 = 0.8, trail = 0.5 },
-    { type = "figure", figures = { "spear" }, motion = "flash", rate = 0.5, size = 9, life = 0.4, reach = 3,
+    { type = "figure", shapes = { "bolt" }, motion = "claw", rate = 0.9, size = 5.5, life = 1.2, reach = 0,
+      z0 = -0.2, z1 = 0.9, anim = 8, dissolve = "embers" },
+    { type = "figure", shapes = { "bolt" }, motion = "flash", rate = 1.1, size = 5, life = 0.4, reach = 3,
       endShare = 0.6, z0 = -0.1, z1 = 0.8, dissolve = "rain" },
     { type = "tendril", rate = 1.4, len0 = 6, len1 = 10, size = 8, curl = 2.6, up = 0.8, edge = 4, wave = 0.04,
       set = "~-'", pattern = "~-~'", tipSet = "'", ramp = { "f4fbff", "a8c8f0", "4a6aa8" },
@@ -1103,9 +1117,9 @@ LOOKS.monolith = {
   rain = { "e8e0d0", "b0a690", "6a6250", "2a261e" }, embers = "dust", emberRamp = { "e8e0d0", "a89e88", "4a443a" },
   wakeSet = "∴", wake = { "d8d0c0", "8a8270", "2a2620" }, strideLen = 30,
   layers = {
-    { type = "figure", figures = { "stonefist" }, motion = "claw", rate = 0.5, size = 9, life = 2.2, reach = 0,
+    { type = "figure", shapes = { "spike" }, motion = "claw", rate = 0.5, size = 4.5, life = 2.2, reach = 0,
       anim = 1.5, z0 = -0.3, z1 = 0.6, dissolve = "rain" },
-    { type = "figure", figures = { "menhir", "shard" }, motion = "claw", rate = 0.8, size = 9, life = 2.2,
+    { type = "figure", shapes = { "spike", "shard" }, motion = "claw", rate = 0.8, size = 4.5, life = 2.2,
       reach = 0, anim = 2, z0 = -0.3, z1 = 0.4, dissolve = "rain" },
     { type = "rain", rate = 5, rate2 = 12, steps = 4, edge = 2, up = -1.4, spread = 0.4, size = 8,
       head = "f0ece0", z0 = -0.1, z1 = 0.3, trail = 0.9 },
@@ -1119,10 +1133,10 @@ LOOKS.wyrmfire = {
   emberRamp = { "ffffff", "ffd040", "ff6010", "6a0e04" }, wakeSet = "#%", wake = { "ffb030", "c8400a", "3a0802" },
   strideLen = 22,
   layers = {
-    { type = "figure", figures = { "wing" }, motion = "attach", size = 10, anim = 3.2, pingpong = true,
+    { type = "figure", shapes = { "feather" }, motion = "attach", size = 5, anim = 3.2, pingpong = true,
       anchors = { { -1, 3, false, -0.2 }, { 1, 3, true, -0.2 } }, lift = 4 },
     aura(),
-    { type = "figure", figures = { "talon", "jaws" }, motion = "claw", rate = 0.9, size = 9, life = 1.5,
+    { type = "figure", shapes = { "talon", "fangs" }, motion = "claw", rate = 0.9, size = 4.5, life = 1.5,
       reach = 0, z0 = -0.3, z1 = 0.8, anim = 3, dissolve = "embers" },
     { type = "rain", rate = 3, rate2 = 20, steps = 4, edge = 1, up = 1.3, spread = 0.5, size = 8,
       head = "fff8d0", z0 = -0.1, z1 = 0.4, trail = 0.6 },
@@ -1136,11 +1150,11 @@ LOOKS.circuit = {
   rain = { "f0fcff", "6ae0ff", "1a8ab8", "062a40" }, embers = "spark", emberRamp = { "ffffff", "bff8ff", "3ac8e0" },
   wakeSet = "=", wake = { "c8d4dc", "6a7a8a", "1e2630" }, strideLen = 14,
   layers = {
-    { type = "figure", figures = { "gear" }, motion = "attach", size = 9, anim = 6,
+    { type = "figure", shapes = { "gear" }, motion = "attach", size = 4.5, anim = 6,
       anchors = { { -1, 3, false, 0.2 }, { 1, 3, true, 0.2 } }, lift = 0 },
-    { type = "figure", figures = { "piston" }, motion = "attach", size = 8, anim = 5, pingpong = true,
+    { type = "figure", shapes = { "gear" }, motion = "attach", size = 4, anim = 5, pingpong = true,
       anchors = { { -0.6, 1, false, -0.9 }, { 0.6, 1, false, -1.1 } }, lift = 0 },
-    { type = "figure", figures = { "steam" }, motion = "rise", rate = 1.0, size = 8, life = 1.0, reach = 2,
+    { type = "figure", shapes = { "bolt" }, motion = "rise", rate = 1.0, size = 4, life = 1.0, reach = 2,
       vy = 6, anim = 3, z0 = -0.3, z1 = 0.2, dissolve = "none" },
     { type = "tendril", rate = 1.6, len0 = 4, len1 = 8, size = 8, curl = 0, wave = 0, edge = 0, up = 0,
       set = "-|+", pattern = "--+||+", tipSet = "o", ramp = { "c8f4ff", "4ab8e0", "0a4a6a" },
@@ -1155,9 +1169,9 @@ LOOKS.warband = {
   rain = { "fff0e0", "ffa070", "c83a1a", "4a0a04" }, embers = "embers", emberRamp = { "fff0d0", "ff9a3a", "a02a0a" },
   wakeSet = "∴", wake = { "d8c0a0", "8a6a48", "2a1c10" }, strideLen = 22, wakeMirror = true,
   layers = {
-    { type = "figure", figures = { "sword", "axe", "sword" }, motion = "claw", rate = 1.3, size = 9, life = 1.5,
+    { type = "figure", shapes = { "sword", "axe" }, motion = "claw", rate = 1.3, size = 4.5, life = 1.5,
       reach = 0, z0 = -0.3, z1 = 0.9, anim = 1, dissolve = "embers" },
-    { type = "figure", figures = { "hammer", "spear" }, motion = "claw", rate = 0.7, size = 9, life = 1.5,
+    { type = "figure", shapes = { "hammer", "spear" }, motion = "claw", rate = 0.7, size = 4.5, life = 1.5,
       reach = 0, z0 = -0.3, z1 = 1.0, anim = 1, dissolve = "embers" },
     { type = "rain", rate = 3, rate2 = 26, steps = 3, edge = 1, up = 1.0, spread = 1.0, size = 7, set = "spark",
       head = "ffffff", ramp = { "ffffff", "ffd0a0", "ff7a2a" }, z0 = -0.1, z1 = 0.6, trail = 0.5 },
@@ -1171,10 +1185,12 @@ LOOKS.void = {
   rain = { "f0e0ff", "c09aff", "6a3ac8", "1e0a48" }, embers = "void", emberRamp = { "ffffff", "d8b8ff", "7a4ae0" },
   wakeSet = "o", wake = { "e0c8ff", "8a5ae0", "200a48" }, strideLen = 16,
   layers = {
-    { type = "tendril", rate = 2.6, len0 = 6, len1 = 12, size = 9, curl = 1.6, up = 0.4, wave = 0.16,
+    { type = "tendril", rate = 1.2, len0 = 5, len1 = 9, size = 8, curl = 1.6, up = 0.4, wave = 0.16,
       edge = 0, set = "Oo", pattern = "OOoOo°oo°", tipSet = "~", ramp = { "d8b8ff", "8a4ae8", "3a148a" },
       tipRamp = { "ffd0f4", "ff6ad0" }, accent = "°", life = 2.6, z0 = -0.1, z1 = 1.0, zcurl = 1.6, taper = 0.45 },
-    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.5, size = 9, life = 1.6, reach = 0,
+    { type = "figure", shapes = { "tentacle" }, motion = "claw", rate = 1.1, size = 5.5, life = 2.0, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 1.6, pingpong = true, dissolve = "rain" },
+    { type = "figure", shapes = { "fangs" }, motion = "claw", rate = 0.5, size = 5, life = 1.6, reach = 0,
       z0 = -0.3, z1 = 0.6, anim = 3, dissolve = "rain" },
     { type = "rain", rate = 3, rate2 = 12, steps = 4, edge = 0, up = 0.2, spread = 1.0, curl = 0.8, size = 8,
       head = "ffffff", z0 = -0.1, z1 = 0.8, trail = 0.8 },
@@ -1188,10 +1204,10 @@ LOOKS.radiant = {
   embers = "holy", emberRamp = { "ffffff", "fff4c0", "e0b040" }, wakeSet = "+", wake = { "fffbe0", "e0c060", "4a3a10" },
   strideLen = 20,
   layers = {
-    { type = "figure", figures = { "angelwing" }, motion = "attach", size = 10, anim = 1.6, pingpong = true,
+    { type = "figure", shapes = { "feather" }, motion = "attach", size = 5, anim = 1.6, pingpong = true,
       anchors = { { -1, 3, false, -0.4 }, { 1, 3, true, -0.4 } }, lift = 3 },
     aura({ baseSet = "|!", midSet = "|!:", tipSet = "'.", rate = 14, life = 1.0, embers = 0.4, sway = 1 }),
-    { type = "figure", figures = { "sword", "cross" }, motion = "claw", rate = 0.8, size = 9, life = 1.6, reach = 0,
+    { type = "figure", shapes = { "sword", "burst" }, motion = "claw", rate = 0.8, size = 4.5, life = 1.6, reach = 0,
       z0 = -0.3, z1 = 0.6, anim = 2, dissolve = "rain" },
     { type = "rain", rate = 4, rate2 = 16, steps = 5, edge = 1, up = 2.0, spread = 0.2, fan = 0.5, size = 8,
       head = "ffffff", z0 = -0.1, z1 = 0.6, trail = 0.8 },
@@ -1205,9 +1221,10 @@ LOOKS.shade = {
   rain = { "e8e0f8", "9a88c0", "4a3a6a", "18102a" }, embers = "smoke", emberRamp = { "e0d8f0", "8a7aa8", "2a2040" },
   wakeSet = ".", wake = { "c8b8e8", "6a5a8a", "1a1428" }, strideLen = 16,
   layers = {
-    { type = "figure", figures = { "dagger" }, motion = "flash", rate = 1.2, size = 9, life = 0.5, reach = 2,
+    -- the daggers drawn big enough to read as blades beside the other looks
+    { type = "figure", shapes = { "dagger" }, motion = "flash", rate = 1.2, size = 7.5, life = 0.65, reach = 2,
       endShare = 1.0, z0 = -0.1, z1 = 1.0, dissolve = "embers" },
-    { type = "figure", figures = { "dirk" }, motion = "claw", rate = 1.0, size = 9, life = 1.2, reach = 0,
+    { type = "figure", shapes = { "dagger", "scythe" }, motion = "claw", rate = 1.0, size = 7, life = 1.2, reach = 0,
       z0 = -0.3, z1 = 0.9, anim = 1, dissolve = "embers" },
     { type = "tendril", rate = 1.6, len0 = 5, len1 = 9, size = 8, curl = 2.0, up = 0.8, wave = 0.1, edge = 4,
       set = "~-=", pattern = "~~-=~-", tipSet = "~", ramp = { "f4eeff", "b8a8e0", "5a4a80" },
@@ -1223,9 +1240,9 @@ LOOKS.arcane = {
   strideLen = 20,
   layers = {
     aura({ baseSet = "*◇◆", midSet = "*+◇", tipSet = "'.·", rate = 18, life = 0.9 }),
-    { type = "figure", figures = { "shard" }, motion = "claw", rate = 0.9, size = 9, life = 1.6, reach = 0,
+    { type = "figure", shapes = { "shard" }, motion = "claw", rate = 0.9, size = 5.5, life = 1.6, reach = 0,
       z0 = -0.3, z1 = 0.8, anim = 3, dissolve = "rain" },
-    { type = "figure", figures = { "star" }, motion = "orbit", rate = 1.2, size = 8, life = 3.0, radius = 6,
+    { type = "figure", shapes = { "burst" }, motion = "orbit", rate = 1.2, size = 4, life = 3.0, radius = 6,
       height = 6, spin = 1.6, anim = 3, depth = 1.2, bob = 2 },
     { type = "rain", rate = 3, rate2 = 16, steps = 4, edge = 0, up = 0.6, spread = 1.0, curl = 0.6, size = 8,
       head = "ffffff", z0 = -0.1, z1 = 0.6, trail = 0.8 },
@@ -1242,7 +1259,7 @@ LOOKS.bloom = {
     { type = "tendril", rate = 2.2, len0 = 5, len1 = 10, size = 8, curl = 1.2, up = 0.7, wave = 0.08, edge = 4,
       set = "|/\\", pattern = "|>/|<\\", tipSet = "%&", ramp = { "c8e890", "6a9a3a", "1e3410" },
       tipRamp = { "f0ffd0", "b8f06a" }, accent = "<>", life = 2.6, z0 = -0.1, z1 = 0.8, taper = 0.3 },
-    { type = "figure", figures = { "claw" }, motion = "claw", rate = 0.6, size = 9, life = 1.6, reach = 0,
+    { type = "figure", shapes = { "vine", "claw" }, motion = "claw", rate = 1.0, size = 5.5, life = 1.6, reach = 0,
       z0 = -0.3, z1 = 0.8, anim = 2.5, pingpong = true, palette = "fang", dissolve = "embers" },
     { type = "rain", rate = 3, rate2 = 12, steps = 4, edge = 2, up = -1.0, spread = 0.8, size = 8,
       head = "f0ffd0", z0 = -0.1, z1 = 0.4, trail = 0.8 },
@@ -1262,7 +1279,7 @@ LOOKS.jade = {
     { type = "tendril", rate = 1.2, len0 = 5, len1 = 8, size = 8, curl = -2.4, up = 0.6, wave = 0.05, edge = 3,
       set = "~-", pattern = "~-~'", tipSet = "°", ramp = { "fffbe8", "ffe08a", "c8a030" },
       tipRamp = { "ffffff", "e8fff4" }, life = 1.8, z0 = -0.1, z1 = 0.8, zcurl = 1.5, taper = 0.5 },
-    { type = "figure", figures = { "spear" }, motion = "claw", rate = 0.6, size = 9, life = 1.4, reach = 0,
+    { type = "figure", shapes = { "spear", "glaive" }, motion = "claw", rate = 1.0, size = 5, life = 1.4, reach = 0,
       z0 = -0.3, z1 = 0.8, anim = 1, dissolve = "rain" },
   },
 }
@@ -1273,9 +1290,9 @@ LOOKS.steel = {
   rain = { "ffffff", "c8d4e8", "7a8aa8", "2a3040" }, embers = "spark", emberRamp = { "ffffff", "ffd0a0", "e06020" },
   wakeSet = "∴", wake = { "d0d8e8", "7a8498", "1e2230" }, strideLen = 22, wakeMirror = true,
   layers = {
-    { type = "figure", figures = { "sword", "axe", "hammer" }, motion = "claw", rate = 1.5, size = 9, life = 1.4,
+    { type = "figure", shapes = { "sword", "axe", "hammer" }, motion = "claw", rate = 1.5, size = 4.5, life = 1.4,
       reach = 0, z0 = -0.3, z1 = 1.0, anim = 1, dissolve = "embers" },
-    { type = "figure", figures = { "spear" }, motion = "claw", rate = 0.5, size = 9, life = 1.4, reach = 0,
+    { type = "figure", shapes = { "spear" }, motion = "claw", rate = 0.5, size = 4.5, life = 1.4, reach = 0,
       z0 = -0.3, z1 = 0.8, anim = 1, dissolve = "embers" },
     { type = "rain", rate = 4, rate2 = 26, steps = 3, edge = 1, up = 1.0, spread = 1.0, size = 7, set = "spark",
       head = "ffffff", ramp = { "ffffff", "ffd0a0", "ff7a2a" }, z0 = -0.1, z1 = 0.6, trail = 0.5 },
