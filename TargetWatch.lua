@@ -1591,6 +1591,10 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     else
         row.roleLabel = tfLabel or grudgeTag or row.roleLabel
     end
+    -- Emanate (nameplate rain): pass this row's signals. Does nothing when it's off.
+    if plateToken and addon.Emanate and addon.Emanate.NoteRow then
+        addon.Emanate.NoteRow(plateToken, row.cast:IsShown(), row.targetingYou, row.enemyHealer, row.isNemesis, tfLabel ~= nil, row.castYouOn)
+    end
     updateDirection(row)
     row:Show()
 end
@@ -3489,8 +3493,10 @@ SlashCmdList.GOBLINEYETARGETWATCH = function(message)
         if panel:IsShown() then refresh() end
     elseif command == "reset" then
         if addon.ResetPosition() then print("Goblin Eye will move the window after combat.") end
+    elseif command == "fx" or command:match("^fx%s") then
+        if addon.Emanate and addon.Emanate.Command then addon.Emanate.Command((command:gsub("^fx%s*", ""))) end
     else
-        print("Goblin Eye Enemy Radar: /gewatch options opens the settings. Commands: /gewatch, /gewatch targets, /gewatch players, /gewatch all, /gewatch radar, /gewatch status, /gewatch distance [yards], /gewatch spares <0-12>, /gewatch kick <spell|auto>, /gewatch tank on|off|auto, /gewatch hold <0-10>, /gewatch alarm on|off, /gewatch speech on|off, /gewatch rares on|off, /gewatch grudges, /gewatch grudges clear, /gewatch reset.")
+        print("Goblin Eye Enemy Radar: /gewatch options opens the settings. Commands: /gewatch, /gewatch targets, /gewatch players, /gewatch all, /gewatch radar, /gewatch status, /gewatch distance [yards], /gewatch spares <0-12>, /gewatch kick <spell|auto>, /gewatch tank on|off|auto, /gewatch hold <0-10>, /gewatch alarm on|off, /gewatch speech on|off, /gewatch rares on|off, /gewatch grudges, /gewatch grudges clear, /gewatch reset, /gewatch fx (nameplate effects).")
     end
 end
 
