@@ -560,7 +560,7 @@ local function probe()
   end
   local t = textures[1]
   say("  atlas texture: " .. describe(t and t.GetTexture and t:GetTexture()) ..
-    " (if /ema test shows green boxes, the TGA didn't load)")
+    " (if " .. CMD .. " test shows green boxes, the TGA didn't load)")
   local plate = C_NamePlate and safe(C_NamePlate.GetNamePlateForUnit, "target")
   if not plate then
     say("  target plate: none (target an enemy with its nameplate showing and probe again)")

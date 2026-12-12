@@ -73,3 +73,16 @@ Range estimates use your learned hostile spells, chosen automatically, so their 
 A small arrow beside the range shows the gap changing: pointing down when it closes, up when it opens. It appears only when the enemy moves into a band that lies wholly nearer or wholly farther than the previous one, confirmed by two readings in a row. It stays for about two and a half seconds, then fades over one. It describes the distance between you, which either of you can change: it does not say who moved. A narrower reading inside the old band is not movement, and an enemy that leaves and comes back starts without history.
 
 See [Blizzard's UI Add-On Development Policy](https://us.forums.blizzard.com/en/wow/t/ui-add-on-development-policy/24534/1) and [the Forever API reference](https://wowaddons.gg/forever-api).
+
+## Nameplate effects (Emanate)
+
+Goblin Eye can pour Matrix-style rain out of enemy nameplates: letters, digits, punctuation, binary and katakana forming flames, rings, storms, spinning 3D shapes and words. It is cosmetic only and shows nothing the plate doesn't already show. It reacts to what Goblin Eye already knows about each enemy: a cast makes its effect surge, an enemy targeting you burns brighter, a nemesis gets the Hellmouth, an enemy healer gets Radiant, and a mob that dies releases a final burst.
+
+- `/gewatch fx off` turns it off. With it off it does no per-frame work, and Goblin Eye behaves exactly as before. `/gewatch fx on` turns it back on.
+- `/gewatch fx test all` shows each theme in the middle of the screen, no enemy needed. `/gewatch fx test off` ends it.
+- `/gewatch fx themes` lists the 12 themes; `/gewatch fx theme <name>` picks one, `auto` (default) picks by creature type and role, `mix` varies it per enemy.
+- `/gewatch fx intensity 1-4` sets how much rain there is (low, normal, high, hell). `/gewatch fx size 0.5-2.5` scales it.
+- `/gewatch fx stats` shows the frame cost. `/gewatch fx probe` checks the game features it relies on; paste its output when reporting a problem.
+- `/gewatch fx` lists the rest (`lod`, `who`, `attach`, `layer`, `blend`, `reset`).
+
+The effect frames are Goblin Eye's own, anchored to the plate; Blizzard's nameplates are never modified. Settings are saved per character in `GoblinEyeTargetWatchDB.emanate`. The glyph atlas is made from Noto Sans Mono CJK (SIL Open Font License; notice in `Emanate/licenses`). Tests: `lua5.1 tests/test_core.lua`, `lua5.1 tests/smoke_wow.lua GoblinEyeTargetWatch`, `lua5.1 tests/check_toc.lua`.
