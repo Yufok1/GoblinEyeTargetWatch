@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Add Emanate's glow sprites to the free cells of media/glyphs.tga (and its
+solid twin) and write Sprites.lua.
+
+The glow styles ("mixed" and "glow") draw a shape's cells, and in "glow" every
+other particle too, as soft light instead of characters: a line of light along
+an outline or ridge, a faint haze for the body, a bright point at a tip, a
+round spark for everything else. Each sprite is drawn for a quad SPRITE_K
+times a glyph's size, so its halo reaches past the cell into its neighbours
+and the cells of a shape melt into one glowing form.
+
+Cells sit 0.56 of a glyph apart across and 0.9 up (Core's figure pitch); the
+lines are cut to those lengths, their ends fading, so neighbours join without
+a bright knot where they overlap.
+Usage: build_glow_sprites.py <Emanate dir>
+"""
+import math
+import os
+import sys
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build_solid_atlas import solid  # noqa: E402
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else "Emanate"
+CELL, COLS, ROWS = 64, 16, 16
+FIRST = 186                      # the glyphs fill 1..185
+K = 2.0                          # quad size in glyph sizes
+U = CELL / K                     # pixels per glyph size inside a sprite
+PX, PY = 0.56 * U, 0.9 * U       # the figure pitch, in sprite pixels
+SS = 4                           # supersampling
+
+yy, xx = np.mgrid[0:CELL * SS, 0:CELL * SS].astype(np.float32)
+xx = (xx + 0.5) / SS
+yy = (yy + 0.5) / SS
+C = CELL / 2
+
+
+def seg_dist(ax, ay, bx, by):
+    """Distance of every pixel to segment a-b, and how far along it (0..1)."""
+    dx, dy = bx - ax, by - ay
+    L2 = dx * dx + dy * dy
+    t = np.clip(((xx - ax) * dx + (yy - ay) * dy) / L2, 0, 1)
+    px, py = ax + t * dx, ay + t * dy
+    return np.hypot(xx - px, yy - py), t
+
+
+def light(d, core_w, s1, a1, s2, a2):
+    """A hot core of half width core_w, a near glow and a far halo."""
+    core = np.clip((core_w + 0.6 - d) / 1.2, 0, 1)
+    return np.maximum(core, a1 * np.exp(-d * d / (2 * s1 * s1)) + a2 * np.exp(-d * d / (2 * s2 * s2)))
+
+
+def line(dx, dy, gain=1.0):
+    # through the centre, out to the neighbour cell in direction (dx, dy)
+    # (dx, dy in pitch units), plus a little so ends overlap and fade
+    hx, hy = dx * PX * 0.5, dy * PY * 0.5
+    ext = 1.18
+    ax, ay, bx, by = C - hx * ext, C + hy * ext, C + hx * ext, C - hy * ext
+    d, t = seg_dist(ax, ay, bx, by)
+    end = np.clip(np.minimum(t, 1 - t) / 0.16, 0, 1)       # ends fade
+    end = end * end * (3 - 2 * end)
+    a = light(d, 1.5, 2.6, 0.55, 7.0, 0.22) * (0.35 + 0.65 * end) * gain
+    return a
+
+
+def spike(dx, dy):
+    # a point: a tapering line from just behind the centre out toward (dx, dy)
+    L = U * 0.62
+    ax, ay = C - dx * L * 0.25, C + dy * L * 0.25
+    bx, by = C + dx * L, C - dy * L
+    d, t = seg_dist(ax, ay, bx, by)
+    w = 2.4 * (1 - t) + 0.3
+    core = np.clip((w + 0.6 - d) / 1.2, 0, 1)
+    glow = 0.6 * np.exp(-d * d / (2 * 3.0 ** 2)) + 0.25 * np.exp(-d * d / (2 * 8.0 ** 2))
+    tipglow = 0.5 * np.exp(-((xx - bx) ** 2 + (yy - by) ** 2) / (2 * 3.5 ** 2))
+    return np.maximum(core, glow + tipglow)
+
+
+def radial(s_core, a_core, s1, a1, s2, a2):
+    d = np.hypot(xx - C, yy - C)
+    return a_core * np.exp(-d * d / (2 * s_core ** 2)) + a1 * np.exp(-d * d / (2 * s1 ** 2)) \
+        + a2 * np.exp(-d * d / (2 * s2 ** 2))
+
+
+ang = math.atan2(PY, PX)
+SPRITES = [
+    # name,   what draws it
+    ("haze", radial(PY * 0.38, 0.36, PY * 0.55, 0.14, PY, 0.0)),   # the body: faint, merging
+    ("spark", radial(1.6, 1.0, 3.5, 0.7, 9.0, 0.28)),                   # rain, embers, sparks
+    ("dash", line(1, 0)),                                                 # outlines and ridges
+    ("slash", line(1, 1)),
+    ("vbar", line(0, 1)),
+    ("back", line(-1, 1)),
+    ("glint", radial(1.8, 1.0, 4.0, 0.75, 10.0, 0.3)),                  # a bright spot on a ridge
+    ("up", spike(0, 1)),                                                  # the points
+    ("down", spike(0, -1)),
+    ("right", spike(1, 0)),
+    ("left", spike(-1, 0)),
+]
+
+atlas = Image.open(f"{OUT}/media/glyphs.tga").convert("RGBA")
+assert FIRST - 1 + len(SPRITES) <= COLS * ROWS
+for k, (name, a) in enumerate(SPRITES):
+    g = FIRST + k
+    col, row = (g - 1) % COLS, (g - 1) // COLS
+    a = np.clip(a, 0, 1)
+    # cells are inset a little when drawn: keep the outermost pixels clear
+    a = a.reshape(CELL, SS, CELL, SS).mean(axis=(1, 3))
+    a[0, :] = a[-1, :] = a[:, 0] = a[:, -1] = 0
+    alpha = Image.fromarray((a * 255 + 0.5).astype(np.uint8))
+    white = Image.new("L", (CELL, CELL), 255)
+    atlas.paste(Image.merge("RGBA", [white, white, white, alpha]), (col * CELL, row * CELL))
+atlas.save(f"{OUT}/media/glyphs.tga")
+solid(atlas).save(f"{OUT}/media/glyphs_solid.tga")
+
+with open(f"{OUT}/Sprites.lua", "w", encoding="utf-8") as f:
+    f.write("-- Generated by tools/build_glow_sprites.py. Do not edit by hand.\n")
+    f.write("-- Glow sprites in the free cells of media/glyphs.tga, drawn %g times a\n" % K)
+    f.write("-- glyph's size for the glow styles (see Shapes.styleMaps).\n")
+    f.write("local _, parent = ...\nparent = parent or {}\nparent.Emanate = parent.Emanate or {}\nlocal ns = parent.Emanate\n")
+    f.write("ns.SPRITE_K = %g\n" % K)
+    f.write("ns.SPRITES = {\n")
+    for k, (name, _) in enumerate(SPRITES):
+        f.write("  %s = %d,\n" % (name, FIRST + k))
+    f.write("}\n")
+    f.write("ns.ATLAS_COUNT = %d\n" % (FIRST - 1 + len(SPRITES)))
+print(f"{OUT}/Sprites.lua", len(SPRITES), "sprites")
+
+# ---------------------------------------------------------------------------
+# Stroke sprites: one file each (media/strokes/), so a texture can be turned
+# with SetRotation without touching the atlas. A square quad; the stroke lies
+# along the middle, 0.9 of the side long, its thickness a fixed share of its
+# length (RATIOS), so Core picks the file whose shape is nearest the piece.
+#   line   a bright rim, a faint body, a hot core line, a glow around it
+#   point  the same, narrowing to a point at the far end
+#   fill   a faint flat body (blade faces, membranes), soft edges
+#   wedge  the same, narrowing to a point
+#   orb    a ring of light with a hot centre (pommels, hubs, suckers)
+# ---------------------------------------------------------------------------
+N = 128
+RATIOS = [1.5, 2.5, 4, 6.5, 10, 16, 26]
+KINDS = ["line", "point", "fill", "wedge"]
+sy_, sx_ = np.mgrid[0:N * SS, 0:N * SS].astype(np.float32)
+sx_ = (sx_ + 0.5) / SS
+sy_ = (sy_ + 0.5) / SS
+SC = N / 2
+XA, XB = SC - 0.45 * N, SC + 0.45 * N
+
+
+def stroke_sprite(kind, ratio):
+    T = 0.9 * N / ratio
+    t = np.clip((sx_ - XA) / (XB - XA), 0, 1)
+    h = T / 2 * ((1 - t) if kind in ("point", "wedge") else 1.0)
+    h = np.maximum(h, 0.35)
+    y = np.abs(sy_ - SC)
+    d = y / h
+    # the ends fade over a quarter of the thickness: Core overlaps the pieces
+    # of a stroke by just that much, so at a joint the two fades add to one
+    ramp = 0.25 * T
+    a0 = np.clip((sx_ - XA) / ramp, 0, 1)
+    a1 = np.clip((XB - sx_) / ramp, 0, 1) if kind in ("line", "fill") else (sx_ <= XB).astype(np.float32)
+    endf = a0 * a1
+    endg = endf
+    inside = np.clip((1 - d) * h / 1.0 + 0.5, 0, 1) * endf
+    outside = np.maximum(y - h, 0)
+    room = max(SC - T / 2, 2.0)                     # space left above and below
+    gs = np.minimum(0.45 * h + 2.2, room / 2.6)
+    if kind in ("line", "point"):
+        if h.max() > 10:
+            # wide enough to show a bright rim round a softer middle
+            rim_w = max(0.13, 1.1 / max(T / 2, 1))
+            body = 0.3 + 0.95 * np.exp(-((d - 0.86) / rim_w) ** 2) + 0.7 * np.exp(-(d / 0.2) ** 2)
+        else:
+            # a thin line: one hot line of light, brightest down its middle
+            body = 0.35 + 0.8 * np.exp(-(d / 0.6) ** 2)
+        body = np.minimum(body, 1.0)
+        glow = (0.42 * np.exp(-outside ** 2 / (2 * gs * gs)) + 0.14 * np.exp(-outside ** 2 / (2 * (2.4 * gs) ** 2))) * endg
+    else:
+        body = np.full_like(d, 0.13)
+        glow = 0.06 * np.exp(-outside ** 2 / (2 * gs * gs)) * endg
+    a = np.where(d <= 1, np.maximum(body * inside, glow), glow)
+    return a
+
+
+def orb_sprite():
+    d = np.hypot(sx_ - SC, sy_ - SC) / (0.31 * N)
+    ring = 0.55 * np.exp(-((d - 0.85) / 0.16) ** 2)
+    a = np.where(d <= 1, np.minimum(1, 0.3 + ring + 0.6 * np.exp(-(d / 0.35) ** 2)) * np.clip((1 - d) * 12, 0, 1), 0)
+    out = np.maximum(d - 1, 0) * 0.31 * N
+    return np.maximum(a, 0.42 * np.exp(-out ** 2 / (2 * 5.0 ** 2)) + 0.14 * np.exp(-out ** 2 / (2 * 14.0 ** 2)))
+
+
+os.makedirs(f"{OUT}/media/strokes", exist_ok=True)
+names = []
+jobs = [(k, r, lambda k=k, r=r: stroke_sprite(k, r)) for k in KINDS for r in RATIOS] + [("orb", 0, orb_sprite)]
+for kind, ratio, fn in jobs:
+    a = np.clip(fn(), 0, 1).reshape(N, SS, N, SS).mean(axis=(1, 3))
+    a[0, :] = a[-1, :] = a[:, 0] = a[:, -1] = 0
+    alpha = Image.fromarray((a * 255 + 0.5).astype(np.uint8))
+    white = Image.new("L", (N, N), 255)
+    name = kind if kind == "orb" else "%s%d" % (kind, RATIOS.index(ratio) + 1)
+    Image.merge("RGBA", [white, white, white, alpha]).save(f"{OUT}/media/strokes/{name}.tga")
+    names.append(name)
+
+with open(f"{OUT}/Sprites.lua", "a", encoding="utf-8") as f:
+    f.write("-- Stroke sprites (media/strokes/): line, point, fill, wedge at each ratio of\n")
+    f.write("-- length to thickness, then the orb. Index: (kind - 1) * #RATIOS + ratio.\n")
+    f.write("ns.STROKE_RATIOS = { %s }\n" % ", ".join("%g" % r for r in RATIOS))
+    f.write("ns.STROKE_LEN = 0.9          -- the stroke's share of the quad's side\n")
+    f.write("ns.STROKE_NAMES = { %s }\n" % ", ".join('"%s"' % n for n in names))
+print(len(names), "stroke sprites")
