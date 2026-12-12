@@ -19,6 +19,8 @@ local ADDON, parent = ...
 parent.Emanate = parent.Emanate or {}
 local ns = parent.Emanate
 local Core, Themes = ns.Core, ns.Themes
+-- the kinds of glyph drawn solid with glow "auto": figure cells and crawlers
+local SOLID_KIND1, SOLID_KIND2 = Core.K.CELL, Core.K.CRAWL
 
 -- Standalone ("Emanate") or built into GoblinEye ("GoblinEyeTargetWatch").
 local MODULE = ADDON ~= "Emanate"
@@ -30,6 +32,9 @@ local profile = debugprofilestop or function() return 0 end
 local CAP, MAX_EM = 6000, 40
 local STEP = 1 / 30
 local TEXTURE = "Interface\\AddOns\\" .. ADDON .. (MODULE and "\\Emanate" or "") .. "\\media\\glyphs"
+-- the same glyphs with a dark halo, for solid (BLEND) glyphs: a thin outline
+-- that keeps their colour strong over any ground
+local TEXTURE_SOLID = TEXTURE .. "_solid"
 local CMD = MODULE and "/gewatch fx" or "/ema"
 local FALLBACK_W, FALLBACK_H = 55, 5     -- half size used when the bar can't be read
 local HIT_GAP = 0.12                      -- at most one hit flinch this often per mob
@@ -40,9 +45,10 @@ local DEFAULTS = { enabled = true, intensity = 4, theme = "auto", size = 1.0, wh
 -- Scaling for the view. The looks are made for a bar about this wide on screen
 -- (in the game's 768-tall screen units) and a camera this far out (yards).
 -- A smaller bar, or the camera further out, draws everything bigger, so the
--- figures still read when you play zoomed out.
+-- figures still read when you play zoomed out. Modest: x1.36 at 39 yards (the
+-- farthest zoom in a 16001 probe), never more than x1.5 at 100%.
 local MIN_BAR_SCREEN = 90
-local REF_ZOOM, ZOOM_POWER, ZOOM_MAX = 18, 0.85, 2.4
+local REF_ZOOM, ZOOM_POWER, ZOOM_MAX = 18, 0.4, 1.5
 local BASE_CAMERA = 15                    -- yards per unit of cameraDistanceMaxZoomFactor
 
 -- The sliders: Options → AddOns → Goblin Eye (or Emanate) and "set" on the
@@ -94,6 +100,9 @@ local field                                -- full-screen frame for what has lef
 local textures, texHome, texShown, texLevel, texBlend = {}, {}, {}, {}, {}
 local emFrames, emUnit, emBar, emBarless, emScale, emBlend = {}, {}, {}, {}, {}, {}
 local emHitT, emCastKind, emRepick = {}, {}, {}
+-- where the bar's position on screen was last read from ("bar", "own frame",
+-- "plate" or false), and the plate, for the fallbacks
+local emPosFrom, emPlate = {}, {}
 -- signals per emitter: from the game (polled) and from GoblinEye (NoteRow)
 local sgTarget, sgCombat, sgTapped, sgRare, sgOnYou = {}, {}, {}, {}, {}
 local geSeen, geOnYou, geOnPet, geHealer, geOom, geNemesis, geTeam = {}, {}, {}, {}, {}, {}, {}
@@ -112,7 +121,8 @@ local testPlate
 local stats = { avg = 0, peak = 0, peakTime = 0, frames = 0 }
 local eventOK = {}
 local worldScale = 1
-local camK, camTarget, camSource = 1, 1, "none"
+local camK = 1
+local camKind, camVal = 0, 0   -- what the camera size came from (see camText)
 -- You: whether you are moving, turning or zooming. With fewer than 3
 -- plates on screen the core can't tell your own motion from a mob's, so it
 -- trusts a lone plate's motion only while we're sure you stand still.
@@ -185,6 +195,7 @@ local function createPool()
     f:Hide()
     emFrames[e], emUnit[e], emBar[e], emBarless[e], emScale[e], emBlend[e] = f, false, false, false, 1, "ADD"
     emHitT[e], emCastKind[e], emRepick[e] = 0, 0, false
+    emPosFrom[e], emPlate[e] = false, false
     sgTarget[e], sgCombat[e], sgTapped[e], sgRare[e], sgOnYou[e] = 0, 0, 0, 0, 0
     geSeen[e], geOnYou[e], geOnPet[e], geHealer[e], geOom[e], geNemesis[e], geTeam[e] = -99, 0, 0, 0, 0, 0, 0
     geLoose[e], geQuest[e], geKick[e], geCombat[e], geBoss[e], geTrend[e] = 0, 0, 0, 0, 0, 0
@@ -230,7 +241,7 @@ local function render()
   local changed = sim.changed
   local pAlive, pEm, pVis, pWorld, pLevel = sim.pAlive, sim.pEm, sim.pVis, sim.pWorld, sim.pLevel
   local pX, pY, pS, pGlyph, pFlip = sim.pSentX, sim.pSentY, sim.pSentS, sim.pGlyph, sim.pFlip
-  local pR, pG, pB, pA, pSolid = sim.pR, sim.pG, sim.pB, sim.pA, sim.pSolid
+  local pR, pG, pB, pA, pSolid, pKind = sim.pR, sim.pG, sim.pB, sim.pA, sim.pSolid, sim.pKind
   local dNew, dPos, dGlyph, dColor, dAlpha = sim.dNew, sim.dPos, sim.dGlyph, sim.dColor, sim.dAlpha
   for n = 1, sim.nChanged do
     local i = changed[n]
@@ -251,9 +262,15 @@ local function render()
         moved = true
       end
       local bl = emBlend[e]
-      -- auto: solid behind the bar, glowing in front
-      if bl == "AUTO" then bl = pSolid[i] and "BLEND" or "ADD" end
-      if bl ~= texBlend[i] then t:SetBlendMode(bl); texBlend[i] = bl end
+      -- auto: the figures, and everything behind the bar, solid; the light
+      -- (fire, sparks, rain) in front glowing
+      if bl == "AUTO" then bl = (pSolid[i] or pKind[i] == SOLID_KIND1 or pKind[i] == SOLID_KIND2) and "BLEND" or "ADD" end
+      if bl ~= texBlend[i] then
+        t:SetBlendMode(bl)
+        t:SetTexture(bl == "BLEND" and TEXTURE_SOLID or TEXTURE)
+        texBlend[i] = bl
+        moved = true   -- a new texture: set its coordinates again
+      end
       local lv = pLevel[i]
       if lv ~= texLevel[i] then t:SetDrawLayer("ARTWORK", lv); texLevel[i] = lv end
       if new or moved or dPos[i] then
@@ -326,23 +343,33 @@ local function zoomFactor(yards)
   return k
 end
 
+-- Read every frame, with no easing, so the size moves in step with the
+-- camera and the plate's own scale (no strings made here: camText does that).
 local function readCamera()
   local forced = tonumber(db.zoom)
-  if forced then camSource = "set to " .. forced return forced end
-  if db.zoom == "off" then camSource = "off" return 1 end
+  if forced then camKind, camVal = 1, forced return forced end
+  if db.zoom == "off" then camKind = 2 return 1 end
   local z = safe(GetCameraZoom)
   if type(z) == "number" and z == z and z > 0 then
-    camSource = string.format("camera %.1f yd", z)
+    camKind, camVal = 3, z
     return zoomFactor(z)
   end
   local getCVar = (C_CVar and C_CVar.GetCVar) or GetCVar
   local m = tonumber(safe(getCVar, "cameraDistanceMaxZoomFactor"))
   if m and m == m and m > 0 then
-    camSource = string.format("max zoom setting %.1f", m)
+    camKind, camVal = 4, m
     return zoomFactor(m * BASE_CAMERA)
   end
-  camSource = "none"
+  camKind = 0
   return 1
+end
+
+local function camText()
+  if camKind == 1 then return "set to " .. camVal end
+  if camKind == 2 then return "off" end
+  if camKind == 3 then return string.format("camera %.1f yd", camVal) end
+  if camKind == 4 then return string.format("max zoom setting %.1f", camVal) end
+  return "none"
 end
 
 -- The view factor for one effect: whichever is bigger of the camera factor
@@ -381,6 +408,18 @@ local function readYou()
   sim:setSelfStill(youStill)
 end
 
+-- A region's centre in the field's units (x, y and the factor to get there),
+-- or nil if it can't be read, is secret, or isn't a number.
+local function readCentre(region, es)
+  local ok, x, y = pcall(region.GetCenter, region)
+  if not ok or type(x) ~= "number" or type(y) ~= "number" or issecret(x) or issecret(y) or x ~= x or y ~= y then
+    return nil
+  end
+  es = es or readScale(region)
+  if not es then return nil end
+  return x, y, es / worldScale
+end
+
 local function track(e)
   local bar, f = emBar[e], emFrames[e]
   local es = readScale(bar)
@@ -402,10 +441,19 @@ local function track(e)
     end
   end
   sim:setView(e, viewFor(w * es))
-  local ok, x, y = pcall(bar.GetCenter, bar)
-  if ok and type(x) == "number" and type(y) == "number" and not issecret(x) and not issecret(y) then
-    sim:setAnchor(e, x * kw, y * kw, kw, w * 0.5, h * 0.5, true)
+  -- Where the bar is on screen. The bar itself first; if the game won't say
+  -- (it refused for nameplate bars in a 16001 probe), our own frame, which is
+  -- anchored on the bar's centre; then the plate. Each is in its own scale,
+  -- so it's turned into the field's units with that frame's scale.
+  local x, y, k = readCentre(bar, es)
+  local from = "bar"
+  if not x then x, y, k = readCentre(f, nil); from = "own frame" end
+  if not x and emPlate[e] then x, y, k = readCentre(emPlate[e], nil); from = "plate" end
+  if x then
+    emPosFrom[e] = from
+    sim:setAnchor(e, x * k, y * k, kw, w * 0.5, h * 0.5, true)
   else
+    emPosFrom[e] = false
     sim:setAnchor(e, 0, 0, 0, w * 0.5, h * 0.5, false)
   end
 end
@@ -540,6 +588,7 @@ local function addPlate(unit)
   end
   emScale[e] = 0
   emUnit[e], emBar[e], emBarless[e], emBlend[e] = unit, bar, barless, blendFor(theme)
+  emPlate[e] = plate
   emRepick[e] = lookGuessed
   unitEm[unit] = e
   resetSignals(e)
@@ -565,7 +614,7 @@ local function removePlate(unit)
   local e = unitEm[unit]
   if not e then return end
   unitEm[unit] = nil
-  emUnit[e], emBar[e] = false, false
+  emUnit[e], emBar[e], emPlate[e] = false, false, false
   if pin(e) then
     sim:release(e, safe(UnitIsDead, unit) == true)
   else
@@ -691,8 +740,7 @@ local function onUpdate(_, elapsed)
   local ww = safe(WorldFrame.GetWidth, WorldFrame)
   local wh = safe(WorldFrame.GetHeight, WorldFrame)
   if ww and wh then sim:setYou(ww * 0.5, wh * 0.38) end
-  local a = elapsed * 3
-  camK = camK + (camTarget - camK) * (a < 1 and a or 1)
+  camK = readCamera()
   readYou()
   watchTick()
   for e = 1, MAX_EM do
@@ -713,7 +761,6 @@ local function onUpdate(_, elapsed)
   slowTimer = slowTimer + elapsed
   if slowTimer > 0.25 then
     slowTimer = 0
-    camTarget = readCamera()
     for e = 1, MAX_EM do
       if emBar[e] then
         poll(e)
@@ -768,8 +815,7 @@ local function start()
   worldScale = readScale(WorldFrame) or 1
   sim:setIntensity(db.intensity)
   for key in pairs(Core.PARAMS) do sim:setParam(key, param(key)) end
-  camTarget = readCamera()
-  camK = camTarget
+  camK = readCamera()
   ready = true
   driver:SetScript("OnUpdate", onUpdate)
   scanPlates()
@@ -947,7 +993,7 @@ local function probe()
   end
   say("  camera: GetCameraZoom " .. raw(GetCameraZoom) .. "  max zoom setting " ..
     raw((C_CVar and C_CVar.GetCVar) or GetCVar, "cameraDistanceMaxZoomFactor") ..
-    "  zoom size x" .. string.format("%.2f", camK) .. " (" .. camSource .. ")")
+    "  zoom size x" .. string.format("%.2f", camK) .. " (" .. camText() .. ")")
   local t = textures[1]
   say("  atlas texture: " .. describe(t and t.GetTexture and t:GetTexture()) ..
     " (if " .. CMD .. " test shows green boxes, the TGA didn't load)")
@@ -1028,7 +1074,9 @@ end
 local function try(lines, label, fn, ...)
   local ok, a, b, c, d = pcall(fn, ...)
   local v
-  if not ok then v = "error"
+  if not ok then
+    -- what the game said, without the file path in front
+    v = "error: " .. tostring(a):gsub("^.-:%d+: ", ""):sub(1, 140)
   else
     v = describe(a)
     if b ~= nil then v = v .. ", " .. describe(b) end
@@ -1093,7 +1141,6 @@ local function runProbes()
   try(L, "max zoom setting", getCVar, "cameraDistanceMaxZoomFactor")
   if C_Commentator and C_Commentator.GetCamera then try(L, "commentator camera", C_Commentator.GetCamera) end
   try(L, "framerate", GetFramerate)
-  if ChatFrame1EditBox then try(L, "chat box max letters", ChatFrame1EditBox.GetMaxLetters, ChatFrame1EditBox) end
   local evs = {}
   for ev in pairs(MOVE_EVENTS) do
     evs[#evs + 1] = ev:gsub("PLAYER_", ""):lower() .. (eventOK[ev] and "" or " (not registered)") .. " " .. (evCount[ev] or 0)
@@ -1119,9 +1166,31 @@ local function runProbes()
       try(L, "plate alpha, effective", function() return plate:GetAlpha(), plate:GetEffectiveAlpha() end)
       try(L, "plate strata, level", function() return plate:GetFrameStrata(), plate:GetFrameLevel() end)
     end
+    if type(plate) == "table" then
+      try(L, "plate centre", plate.GetCenter, plate)
+      local uf = safeField(plate, "UnitFrame")
+      if type(uf) == "table" then
+        try(L, "plate's unit frame strata, level", function() return uf:GetFrameStrata(), uf:GetFrameLevel() end)
+        local name = safeField(uf, "name")
+        if type(name) == "table" then
+          try(L, "name text layer, its frame", function()
+            local layer = name:GetDrawLayer()
+            local owner = name:GetParent()
+            return layer, owner and owner:GetFrameStrata(), owner and owner:GetFrameLevel()
+          end)
+        end
+      end
+    end
+    local f = emFrames[e]
+    try(L, "effect frame strata, level", function() return f:GetFrameStrata(), f:GetFrameLevel() end)
+    try(L, "effect frame centre", f.GetCenter, f)
+    L[#L + 1] = "bar position read from: " .. (emPosFrom[e] or "nothing (motion uses the mob's speed)")
     local bar = emBar[e]
     if bar then
       try(L, "bar centre", bar.GetCenter, bar)
+      try(L, "bar left, bottom", function() return bar:GetLeft(), bar:GetBottom() end)
+      try(L, "bar points", bar.GetNumPoints, bar)
+      try(L, "bar scale, effective", function() return bar:GetScale(), bar:GetEffectiveScale() end)
       try(L, "bar size", bar.GetSize, bar)
       try(L, "bar alpha, effective", function() return bar:GetAlpha(), bar:GetEffectiveAlpha() end)
       try(L, "bar strata, level", function() return bar:GetFrameStrata(), bar:GetFrameLevel() end)
@@ -1134,8 +1203,9 @@ local function runProbes()
       local a = { CheckInteractDistance(u, 1), CheckInteractDistance(u, 2), CheckInteractDistance(u, 3), CheckInteractDistance(u, 4) }
       return a[1], a[2], a[3], a[4]
     end)
-    L[#L + 1] = string.format("effect: look %s, glyphs %d, distance size x%.2f, mob speed %s",
-      sim.eTheme[e].name, sim.eUsed[e], sim.eRange[e], tostring(sim.eMobSpeed[e]))
+    L[#L + 1] = string.format("effect: look %s, glyphs %d, distance size x%.2f, view x%.2f, size factor %.2f, mob speed %s",
+      sim.eTheme[e].name, sim.eUsed[e], sim.eRange[e], sim.eView[e], sim.eG[e], tostring(sim.eMobSpeed[e]))
+    L[#L + 1] = string.format("camera size x%.2f (%s)", camK, camText())
   else
     L[#L + 1] = "plate probed: none (no nameplate with an effect on screen)"
   end
@@ -1160,7 +1230,7 @@ end
 local function probes(rest)
   if rest == "watch" then
     watchLog = { "watch, " .. date("%m-%d %H:%M:%S") .. ": time, you still, moving, turning, looking, facing, " ..
-      "camera plates, target mob speed, its motion, lean, impact" }
+      "camera plates, target mob speed (yd/s), its motion, lean, impact, camera yd, camera size, bar scale, view, size" }
     watchUntil, watchNext = now() + 20, 0
     db.probes = db.probes or {}
     db.probes.watch = watchLog
@@ -1176,18 +1246,22 @@ local function probes(rest)
   showCopy(text)
 end
 
--- One line of the movement watch (twice a second while it runs).
+-- One line of the movement watch (four a second while it runs, to catch zooms).
 function watchTick()
   local t = now()
   if t > watchUntil or t < watchNext then return end
-  watchNext = t + 0.5
+  watchNext = t + 0.25
   local _, e = targetPlate()
-  watchLog[#watchLog + 1] = string.format("%.1f, %s, %s, %s, %s, %s, %d, %s, %s, %s, %s",
+  local zoom = safe(GetCameraZoom)
+  local es = e and emBar[e] and readScale(emBar[e])
+  watchLog[#watchLog + 1] = string.format("%.2f, %s, %s, %s, %s, %s, %d, %s, %s, %s, %s, %s, %.2f, %s, %s, %s",
     20 - (watchUntil - t), tostring(youStill), tostring(youMoving), tostring(youTurning), tostring(youLooking),
     youFacing and string.format("%.3f", youFacing) or "unreadable", sim.camN,
-    e and tostring(sim.eMobSpeed[e]) or "-", e and string.format("%.0f", sim.eSpeed[e]) or "-",
-    e and string.format("%.1f", sim.eLX[e]) or "-", e and (sim.eSquash[e] > 0.3 and "yes" or "no") or "-")
-  if t + 0.5 > watchUntil then say("watch done; " .. CMD .. " probes shows it with the rest") end
+    e and string.format("%.2f", sim.eMobSpeed[e]) or "-", e and string.format("%.0f", sim.eSpeed[e]) or "-",
+    e and string.format("%.1f", sim.eLX[e]) or "-", e and (sim.eSquash[e] > 0.3 and "yes" or "no") or "-",
+    type(zoom) == "number" and string.format("%.1f", zoom) or "-", camK, es and string.format("%.3f", es) or "-",
+    e and string.format("%.2f", sim.eView[e]) or "-", e and string.format("%.2f", sim.eG[e]) or "-")
+  if t + 0.25 > watchUntil then say("watch done; " .. CMD .. " probes shows it with the rest") end
 end
 
 ---------------------------------------------------------------------------
@@ -1227,7 +1301,7 @@ function ns.Set(key, v)
     else
       db.params[key] = v
       if built and Core.PARAMS[key] then sim:setParam(key, v) end
-      if built and (key == "zoomStrength" or key == "minBar") then camTarget = readCamera() end
+      if built and (key == "zoomStrength" or key == "minBar") then camK = readCamera() end
     end
     return v
   elseif key == "enabled" then
@@ -1258,7 +1332,7 @@ function ns.Set(key, v)
       return nil
     end
     db.zoom = v
-    if built then camTarget = readCamera() end
+    if built then camK = readCamera() end
     return v
   elseif key == "glow" then
     if not GLOW_MODES[v] then return nil end
@@ -1299,11 +1373,11 @@ local function help()
   say("  intensity 1-4  (4 = everything, the default)")
   say("  size 25%-300%  (how big, how far it reaches out of the bar)  -  who enemies|all")
   say("  zoom auto|off|1-3  (bigger when the camera is far out; auto reads the camera)")
-  say("  glow auto|on|off  (solid behind the bar and glowing in front, all glowing, or all solid)")
+  say("  glow auto|on|off  (solid figures and glowing fire, all glowing, or all solid)")
   say("  set <setting> <value>  (e.g. set density 150%)  -  params  (list them)")
   if MODULE then say("  all of these are also in Options, AddOns, Goblin Eye, under Nameplate effects") end
   say("  test [look|all|story|story <look>|off]   -  stats   -  probe   -  reset")
-  say("  probes  (check this client, saved and shown to copy)  -  probes watch  (20 s of you moving)")
+  say("  probes  (check this client, saved and shown to copy)  -  probes watch  (20 s of you moving and zooming)")
 end
 
 function ns.Command(msg)
@@ -1364,7 +1438,7 @@ function ns.Command(msg)
   elseif cmd == "zoom" then
     local v = ns.Set("zoom", rest)
     if v then
-      say("zoom: " .. v .. (built and (" (now x" .. string.format("%.2f", camTarget) .. ", " .. camSource .. ")") or ""))
+      say("zoom: " .. v .. (built and (" (now x" .. string.format("%.2f", camK) .. ", " .. camText() .. ")") or ""))
     else
       say("zoom auto|off|1-3")
     end

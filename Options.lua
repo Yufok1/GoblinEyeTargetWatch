@@ -252,7 +252,7 @@ local function build()
             { "3", "Fixed x3" },
         }, zoomText, fxSet("zoom")), zoomText)
         keep(dropdown("fx_glow", VarType.String, "Glow", "Glowing glyphs add light; solid ones cover what's behind them.", {
-            { "auto", "Solid behind, glowing in front" },
+            { "auto", "Solid figures, glowing fire" },
             { "ADD", "Everything glows" },
             { "BLEND", "Everything solid" },
         }, fxGet("glow"), fxSet("glow")), fxGet("glow"))
