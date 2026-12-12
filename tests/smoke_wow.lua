@@ -47,7 +47,9 @@ function Region:GetWidth() return 1920 end
 function Region:GetHeight() return 1080 end
 function Region:GetFrameStrata() return "BACKGROUND" end
 function Region:GetFrameLevel() return 3 end
-function Region:CreateTexture() return setmetatable({}, Region) end
+-- fields the fake writes are made up front, so the fake's own bookkeeping
+-- doesn't show up as the addon allocating when a texture is first used
+function Region:CreateTexture() return setmetatable({ anchor = false, alpha = 0, parent = false, tex = false }, Region) end
 function Region:CreateFontString() return setmetatable({}, Region) end
 function Region:SetScript(name, fn) self[name] = fn end
 
@@ -152,6 +154,35 @@ for _ = 1, 30 do frame(1 / 60) end
 local e2 = unitEm.nameplate2
 assert(math.abs(sim.eW[e2] - 70) < 0.01 and math.abs(emFrames[e2].scale - 1.1) < 0.02, "bar growth not followed")
 
+-- far zoom: everything is drawn bigger, by the camera distance, or by the bar
+-- being small on screen, whichever is bigger
+local function settle() for _ = 1, 150 do frame(1 / 60) end end
+local function near(a, b, what) assert(math.abs(a - b) < 0.03, string.format("%s: x%.3f, wants x%.3f", what, a, b)) end
+local e8 = unitEm.nameplate8                       -- 160 wide at 1.18: 189 on screen
+local e1v = unitEm.nameplate1                      -- 90 wide at 0.76: 68 on screen
+settle()
+near(sim.eView[e8], 1, "no camera reading, a big bar")
+near(sim.eView[e1v], 90 / (90 * 0.76), "a small bar is drawn as if 90 wide")
+function GetCameraZoom() return 36 end
+settle()
+local at36 = (36 / 18) ^ 0.85
+near(sim.eView[e8], at36, "camera 36 yards out")
+near(sim.eView[e1v], at36, "camera 36 yards out, small bar")
+assert(sim.eG[e8] > at36 * 0.99 * sim.eW[e8] / ns.Core.REF_W, "the view reaches the core's sizes")
+function GetCameraZoom() return "SECRET" end       -- unreadable: the max zoom setting stands in
+C_CVar = { GetCVar = function(k) return k == "cameraDistanceMaxZoomFactor" and "1.9" or nil end }
+settle()
+near(sim.eView[e8], (1.9 * 15 / 18) ^ 0.85, "max zoom setting 1.9")
+ns.Command("zoom 2"); settle(); near(sim.eView[e8], 2, "zoom 2")
+ns.Command("zoom off"); settle(); near(sim.eView[e8], 1, "zoom off")
+near(sim.eView[e1v], 90 / (90 * 0.76), "zoom off still keeps small bars readable")
+ns.Command("zoom auto")
+GetCameraZoom, C_CVar = nil, nil
+function GetCVar() error("broken") end
+settle()
+near(sim.eView[e8], 1, "nothing readable: drawn at the bar's size")
+GetCVar = nil
+
 fire("UNIT_SPELLCAST_START", "nameplate2")
 fire("UNIT_HEALTH", "nameplate1")
 fire("UNIT_HEALTH", "SECRET")
@@ -208,7 +239,7 @@ assert(grew < 2, string.format("per-frame path allocated %.2f KB over 600 frames
 
 for _, c in ipairs({ "", "help", "themes", "theme rime", "theme mix", "theme auto", "theme nope",
   "intensity 4", "intensity hell", "intensity 9", "size 1.5", "size 9", "size 0.5",
-  "who all", "who enemies", "test", "test sigil", "test story", "test story bone", "test all",
+  "who all", "who enemies", "zoom 2", "zoom 9", "zoom off", "zoom auto", "test", "test sigil", "test story", "test story bone", "test all",
   "stats", "probe", "off", "stats", "on", "toggle", "toggle", "reset", "test off", "bogus" }) do
   ns.Command(c)
   for _ = 1, 30 do frame(1 / 60) end

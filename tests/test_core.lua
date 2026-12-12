@@ -223,6 +223,80 @@ test("reach setting is capped", function()
   assert(sim.eW[e] < 400 and sim.eH[e] < 60, "a silly bar size is ignored")
 end)
 
+test("far zoom: the view factor draws everything bigger, still out of the bar", function()
+  local sim, e = newSim("hellfire", 55)
+  sim:setView(e, 0); assert(sim.eView[e] == 1)
+  sim:setView(e, 10); assert(sim.eView[e] == 4)
+  sim:setView(e, 0 / 0); assert(sim.eView[e] == 1, "NaN counts as 1")
+  sim:setView(e, 2); sim:setReach(e, 1)
+  assert(math.abs(sim.eG[e] - 2) < 1e-9, "size setting and view multiply")
+  local VIEW = 2.2
+  for _, name in ipairs(Themes.ORDER) do
+    local med = {}
+    for k, v in ipairs({ 1, VIEW }) do
+      local sim2, e2 = newSim(name, 55, 4242)
+      sim2:setView(e2, v)
+      local sizes = {}
+      run(sim2, e2, 120, function(t)
+        for i = 1, sim2.cap do
+          if sim2.pAlive[i] and sim2.dNew[i] then
+            if t > 60 and sim2.pKind[i] == K.CELL then sizes[#sizes + 1] = sim2.pSentS[i] end
+            if sim2.pKind[i] == K.HEAD then
+              local x, y = localPos(sim2, i, e2)
+              local dx, dy = math.max(0, math.abs(x) - 55), math.max(0, math.abs(y) - 5)
+              assert(dx * dx + dy * dy < (30 * v) ^ 2, name .. ": rain starts off the bar when zoomed out")
+            end
+          end
+        end
+        for n = 1, sim2.maxInst do
+          if sim2.iAlive[n] and sim2.iAge[n] <= STEP + 1e-6 then
+            local L = looks[name].layers[sim2.iLayer[n]]
+            local figW = (L.type == "figure") and sim2.iFig[n].w * sim2.iScale[n] * 0.56 or 0
+            local limit = 55 * 1.02
+            if L.motion == "crawl" or L.motion == "flash" or L.motion == "attach" then
+              limit = 55 + figW * 0.6 + L.reach * sim2.eG[e2] * 0.12 + 2 * sim2.eG[e2] + 1
+            elseif L.motion == "orbit" then
+              limit = L.radius * sim2.eG[e2] * 1.16
+            end
+            assert(math.abs(sim2.iX[n]) <= limit, name .. ": a figure starts off the bar when zoomed out")
+          end
+        end
+      end)
+      table.sort(sizes)
+      med[k] = sizes[math.floor(#sizes / 2) + 1] or 0
+    end
+    if med[1] > 0 then
+      local r = med[2] / med[1]
+      assert(r > VIEW * 0.75 and r < VIEW * 1.3,
+        string.format("%s: figure glyphs grow x%.2f for view x%.1f", name, r, VIEW))
+    end
+  end
+end)
+
+test("far zoom: big glyphs still stay off the name and numbers", function()
+  for _, name in ipairs(Themes.ORDER) do
+    local sim, e = newSim(name, 40)
+    sim:setView(e, 2.4)
+    run(sim, e, 150, function(t)
+      sim:setSignals(e, 1, 1, 1, 1, 0, 1, 3, 1, 1, 0, 1, 1, 1)
+      if t == 40 then sim:setCast(e, CAST.LETHAL) end
+      if t == 80 then sim:event(e, EV.CAST_DONE) end
+      if t % 15 == 0 then sim:event(e, EV.HIT) end
+      for i = 1, sim.cap do
+        if sim.pAlive[i] and sim.pVis[i] and sim.pA[i] > Core.CLEAR_ALPHA + 0.001 then
+          local x, y = localPos(sim, i, e)
+          local half = sim.pSentS[i] / (sim.pWorld[i] and sim.eKW[e] or 1) * 0.5
+          -- the glyph's own box must not reach the name (just above the bar)
+          -- or the health numbers (on the bar); a glyph's ink is the middle half of its cell
+          local W, H = sim.eW[e], sim.eH[e]
+          local over = math.abs(x) - half * 0.5 < W + 3 and y + half * 0.5 > -H - 3 and y - half * 0.5 < H + Core.NAME_ROOM
+          assert(not over, string.format("%s: a bright %.0f px glyph over the text at %.0f, %.0f", name, half * 2, x, y))
+        end
+      end
+    end)
+  end
+end)
+
 test("nothing is bright over the bar or the name, in any look, whatever is going on", function()
   for _, name in ipairs(Themes.ORDER) do
     local sim, e = newSim(name, 55)
