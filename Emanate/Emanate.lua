@@ -19,8 +19,9 @@ local ADDON, parent = ...
 parent.Emanate = parent.Emanate or {}
 local ns = parent.Emanate
 local Core, Themes = ns.Core, ns.Themes
--- the kinds of glyph drawn solid with glow "auto": figure cells and crawlers
-local SOLID_KIND1, SOLID_KIND2 = Core.K.CELL, Core.K.CRAWL
+-- the glyphs drawn solid with glow "auto": figure cells and crawlers.
+-- Flame and tendril cells are K_CELL too, but they are light, so they glow.
+local K_CELL, K_CRAWL, I_FIG = Core.K.CELL, Core.K.CRAWL, Core.I.FIG
 
 -- Standalone ("Emanate") or built into GoblinEye ("GoblinEyeTargetWatch").
 local MODULE = ADDON ~= "Emanate"
@@ -39,55 +40,31 @@ local CMD = MODULE and "/gewatch fx" or "/ema"
 local FALLBACK_W, FALLBACK_H = 55, 5     -- half size used when the bar can't be read
 local HIT_GAP = 0.12                      -- at most one hit flinch this often per mob
 
-local DEFAULTS = { enabled = true, intensity = 4, theme = "auto", size = 1.0, who = "enemies", zoom = "auto",
-  glow = "auto" }
+-- Four settings (asked in game, 2026-12-12: the old sixteen sliders were
+-- "out of control" and "confusing"): on/off, size, brightness, and who gets
+-- an effect (every enemy, or only your target). Everything else is fixed at
+-- the look as designed.
+local DEFAULTS = { enabled = true, size = 1.0, brightness = 1.0, who = "enemies" }
+local INTENSITY = 3                       -- how much of each thing: elegant, not packed
+-- the old knobs, fixed now: zoom scaling and the small bar boost
+local TUNING = { zoomStrength = 1, minBar = 90 }
 
 -- Scaling for the view. The looks are made for a bar about this wide on screen
 -- (in the game's 768-tall screen units) and a camera this far out (yards).
 -- A smaller bar, or the camera further out, draws everything bigger, so the
 -- figures still read when you play zoomed out. Modest: x1.36 at 39 yards (the
 -- farthest zoom in a 16001 probe), never more than x1.5 at 100%.
-local MIN_BAR_SCREEN = 90
 local REF_ZOOM, ZOOM_POWER, ZOOM_MAX = 18, 0.4, 1.5
 local BASE_CAMERA = 15                    -- yards per unit of cameraDistanceMaxZoomFactor
 
--- The sliders: Options → AddOns → Goblin Eye (or Emanate) and "set" on the
--- slash command. Values are kept as the engine takes them; "scale" turns one
--- into what the slider shows (100 = 100%). Defaults are the look as designed.
+-- The sliders: Options -> AddOns -> Goblin Eye (or Emanate) and the slash
+-- command. Values are kept as the engine takes them; "scale" turns one into
+-- what the slider shows (100 = 100%).
 local SETTINGS = {
-  { key = "size", label = "Size", low = 0.25, high = 3, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "How big everything is drawn and how far it reaches out of the bar." },
-  { key = "zoomStrength", label = "Zoom scaling", low = 0, high = 2, step = 0.1, scale = 100, unit = "%", default = 1,
-    tip = "How much bigger it is drawn as the camera zooms out. 0 = the camera makes no difference." },
-  { key = "minBar", label = "Small bar boost", low = 0, high = 200, step = 10, scale = 1, unit = "", default = MIN_BAR_SCREEN,
-    tip = "A bar narrower than this on screen is drawn as if it were this wide, so its figures still read. 0 = off." },
-  { key = "density", label = "Density", low = 0.25, high = 3, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "How much of everything: rain, flames, sparks and how many glyphs one mob may use." },
-  { key = "figures", label = "Figures", low = 0, high = 3, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "How many figures climb out of the bar. Above 100% they may crowd closer together. 0 = none." },
-  { key = "speed", label = "Animation speed", low = 0.25, high = 3, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "How fast everything moves, grows and fades. Reacting to the mob's own movement stays in real time." },
-  { key = "depth", label = "Depth", low = 0, high = 2, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "Perspective and parallax: things in front bigger and swinging more, things behind smaller, darker and bluer. 0 = flat." },
-  { key = "opacity", label = "Opacity", low = 0.1, high = 1, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "How solid every glyph is." },
+  { key = "size", label = "Size", low = 0.5, high = 2, step = 0.05, scale = 100, unit = "%", default = 1,
+    tip = "How big the effects are drawn and how far they reach out of the bar." },
   { key = "brightness", label = "Brightness", low = 0.5, high = 2, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "Colour strength of every glyph." },
-  { key = "saturation", label = "Colour saturation", low = 0, high = 2, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "0 = grey, 100% = the look's own colours, 200% = more vivid." },
-  { key = "trails", label = "Rain trail length", low = 0.25, high = 3, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "How long the trails behind falling glyphs last." },
-  { key = "movement", label = "Movement reaction", low = 0, high = 3, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "How much the figures lean when the mob runs, the footprints it leaves and the burst when it stops. 0 = none." },
-  { key = "signals", label = "Reaction strength", low = 0, high = 3, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "How strongly it reacts to the game: targeted, on you, casting, hit, kicked, healers, nemesis and the rest. 0 = none." },
-  { key = "tilt", label = "Camera tilt", low = 0, high = 2, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "How much lower things toward you sit, as seen from a camera looking down. 0 = no tilt." },
-  { key = "distance", label = "Distance scaling", low = 0, high = 2, step = 0.05, scale = 100, unit = "%", default = 1,
-    tip = "How much smaller far mobs' effects are (Goblin Eye's range). 100% = three quarters size at 40 yards. 0 = off." },
-  { key = "textDim", label = "Glyphs over name and numbers", low = 0, high = 0.4, step = 0.01, scale = 100, unit = "%",
-    default = Core.CLEAR_ALPHA,
-    tip = "How visible glyphs are where they cross the name and health numbers. Lower keeps the text clearer. 0 = hidden there." },
+    tip = "How strong their colour is." },
 }
 local SETTING = {}
 for _, s in ipairs(SETTINGS) do SETTING[s.key] = s; SETTING[s.key:lower()] = s end
@@ -242,6 +219,7 @@ local function render()
   local pAlive, pEm, pVis, pWorld, pLevel = sim.pAlive, sim.pEm, sim.pVis, sim.pWorld, sim.pLevel
   local pX, pY, pS, pGlyph, pFlip = sim.pSentX, sim.pSentY, sim.pSentS, sim.pGlyph, sim.pFlip
   local pR, pG, pB, pA, pSolid, pKind = sim.pR, sim.pG, sim.pB, sim.pA, sim.pSolid, sim.pKind
+  local pInst, iType = sim.pInst, sim.iType
   local dNew, dPos, dGlyph, dColor, dAlpha = sim.dNew, sim.dPos, sim.dGlyph, sim.dColor, sim.dAlpha
   for n = 1, sim.nChanged do
     local i = changed[n]
@@ -264,7 +242,10 @@ local function render()
       local bl = emBlend[e]
       -- auto: the figures, and everything behind the bar, solid; the light
       -- (fire, sparks, rain) in front glowing
-      if bl == "AUTO" then bl = (pSolid[i] or pKind[i] == SOLID_KIND1 or pKind[i] == SOLID_KIND2) and "BLEND" or "ADD" end
+      if bl == "AUTO" then
+        local k = pKind[i]
+        bl = (pSolid[i] or k == K_CRAWL or (k == K_CELL and iType[pInst[i]] == I_FIG)) and "BLEND" or "ADD"
+      end
       if bl ~= texBlend[i] then
         t:SetBlendMode(bl)
         t:SetTexture(bl == "BLEND" and TEXTURE_SOLID or TEXTURE)
@@ -329,9 +310,14 @@ end
 -- made for). The live camera distance if the game gives it, else the maximum
 -- zoom setting (most people who raise it play at it), else 1.
 local function param(key)
-  local v = key == "size" and db.size or (db.params and db.params[key])
-  if type(v) ~= "number" or v ~= v then return SETTING[key].default end
-  return v
+  local s = SETTING[key]
+  if s then
+    local v = db[s.key]
+    if type(v) ~= "number" or v ~= v then return s.default end
+    return v
+  end
+  if TUNING[key] then return TUNING[key] end
+  return Core.PARAMS[key] and Core.PARAMS[key][1]
 end
 
 local function zoomFactor(yards)
@@ -346,9 +332,6 @@ end
 -- Read every frame, with no easing, so the size moves in step with the
 -- camera and the plate's own scale (no strings made here: camText does that).
 local function readCamera()
-  local forced = tonumber(db.zoom)
-  if forced then camKind, camVal = 1, forced return forced end
-  if db.zoom == "off" then camKind = 2 return 1 end
   local z = safe(GetCameraZoom)
   if type(z) == "number" and z == z and z > 0 then
     camKind, camVal = 3, z
@@ -365,15 +348,13 @@ local function readCamera()
 end
 
 local function camText()
-  if camKind == 1 then return "set to " .. camVal end
-  if camKind == 2 then return "off" end
   if camKind == 3 then return string.format("camera %.1f yd", camVal) end
   if camKind == 4 then return string.format("max zoom setting %.1f", camVal) end
   return "none"
 end
 
 -- The view factor for one effect: whichever is bigger of the camera factor
--- and what it takes to draw the bar as if it were MIN_BAR_SCREEN wide.
+-- and what it takes to draw the bar as if it were TUNING.minBar wide.
 local function viewFor(screenW)
   local v = camK
   if screenW and screenW > 0 then
@@ -481,9 +462,7 @@ end
 local lookGuessed = false   -- the last look was picked for a player whose class couldn't be read
 local function lookFor(unit)
   lookGuessed = false
-  local mode = db.theme
-  if compiled[mode] then return compiled[mode] end
-  if mode ~= "mix" and unit ~= "test" then
+  if unit ~= "test" then
     local classFile
     if safe(UnitIsPlayer, unit) == true then
       classFile = classOf(unit)
@@ -493,7 +472,10 @@ local function lookFor(unit)
     local ctype = safe(UnitCreatureType, unit)
     if type(family) ~= "string" then family = nil end
     if type(ctype) ~= "string" then ctype = nil end
-    return compiled[Themes.pick(classFile, family, ctype)] or compiled.void
+    -- nil: no effect (critters and pets)
+    local name = Themes.pick(classFile, family, ctype)
+    if name == nil then return nil end
+    return compiled[name] or compiled.void
   end
   return compiled[Themes.ORDER[random(#Themes.ORDER)]]
 end
@@ -559,8 +541,6 @@ end
 -- Glow: auto (solid behind the bar, glowing in front, unless the look sets
 -- its own), or everything additive (glowing), or everything solid.
 local function blendFor(theme)
-  local g = db.glow
-  if g == "ADD" or g == "BLEND" then return g end
   return theme.blend or "AUTO"
 end
 
@@ -568,7 +548,9 @@ local function addPlate(unit)
   if not ready or not db.enabled or unitEm[unit] then return end
   local plate = C_NamePlate and safe(C_NamePlate.GetNamePlateForUnit, unit)
   if type(plate) ~= "table" then return end
-  if db.who == "enemies" and safe(UnitCanAttack, "player", unit) ~= true then return end
+  if safe(UnitCanAttack, "player", unit) ~= true then return end
+  -- only your target: anything unreadable (secret) counts as not it
+  if db.who == "target" and safe(UnitIsUnit, unit, "target") ~= true then return end
   local bar = findBar(plate)
   local barless = bar == nil
   if barless then
@@ -576,6 +558,7 @@ local function addPlate(unit)
     bar = plate
   end
   local theme = lookFor(unit)
+  if not theme then return end
   local e = sim:addEmitter(theme, Core.TIER_FULL, 1)
   if not e then return end
   local f = emFrames[e]
@@ -813,7 +796,7 @@ local function start()
     built = true
   end
   worldScale = readScale(WorldFrame) or 1
-  sim:setIntensity(db.intensity)
+  sim:setIntensity(INTENSITY)
   for key in pairs(Core.PARAMS) do sim:setParam(key, param(key)) end
   camK = readCamera()
   ready = true
@@ -865,14 +848,15 @@ driver:SetScript("OnEvent", function(_, event, arg1)
     if arg1 ~= ADDON then return end
     if MODULE then
       GoblinEyeTargetWatchDB = GoblinEyeTargetWatchDB or {}
-      GoblinEyeTargetWatchDB.emanate = GoblinEyeTargetWatchDB.emanate or {}
-      db = GoblinEyeTargetWatchDB.emanate
+      -- a fresh key: the old "emanate" settings (0.59 to 0.64) stay dropped
+      GoblinEyeTargetWatchDB.nameplateFx = GoblinEyeTargetWatchDB.nameplateFx or {}
+      db = GoblinEyeTargetWatchDB.nameplateFx
     else
       EmanateDB = EmanateDB or {}
       db = EmanateDB
     end
     for k, v in pairs(DEFAULTS) do if db[k] == nil then db[k] = v end end
-    if type(db.params) ~= "table" then db.params = {} end
+    if db.who ~= "enemies" and db.who ~= "target" then db.who = DEFAULTS.who end
   elseif event == "PLAYER_LOGIN" then
     start()
   elseif event == "PLAYER_REGEN_ENABLED" then
@@ -884,6 +868,13 @@ driver:SetScript("OnEvent", function(_, event, arg1)
   elseif event == "NAME_PLATE_UNIT_REMOVED" then
     removePlate(arg1)
   elseif event == "PLAYER_TARGET_CHANGED" then
+    if db.who == "target" then
+      -- the old target's effect comes apart where it stood; the new one's starts
+      for u, e in pairs(unitEm) do
+        if safe(UnitIsUnit, u, "target") ~= true then removePlate(u) end
+      end
+      scanPlates()
+    end
     for e = 1, MAX_EM do if emBar[e] then poll(e) end end
   elseif event == "UNIT_HEALTH" then
     onHealth(arg1)
@@ -977,62 +968,6 @@ local function describe(v)
   return tostring(v)
 end
 
-local function probe()
-  local _, build, _, iface = GetBuildInfo()
-  say("probe: build " .. tostring(build) .. ", interface " .. tostring(iface))
-  say("  C_NamePlate.GetNamePlateForUnit: " .. yesno(C_NamePlate and C_NamePlate.GetNamePlateForUnit) ..
-    "   issecretvalue: " .. yesno(issecretvalue))
-  for _, ev in ipairs({ "NAME_PLATE_UNIT_ADDED", "UNIT_HEALTH", "UNIT_SPELLCAST_START",
-    "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED" }) do
-    say("  event " .. ev .. ": " .. yesno(eventOK[ev]))
-  end
-  local function raw(fn, arg)
-    if not fn then return "missing" end
-    local ok, v = pcall(fn, arg)
-    return ok and describe(v) or "error"
-  end
-  say("  camera: GetCameraZoom " .. raw(GetCameraZoom) .. "  max zoom setting " ..
-    raw((C_CVar and C_CVar.GetCVar) or GetCVar, "cameraDistanceMaxZoomFactor") ..
-    "  zoom size x" .. string.format("%.2f", camK) .. " (" .. camText() .. ")")
-  local t = textures[1]
-  say("  atlas texture: " .. describe(t and t.GetTexture and t:GetTexture()) ..
-    " (if " .. CMD .. " test shows green boxes, the TGA didn't load)")
-  local plate = C_NamePlate and safe(C_NamePlate.GetNamePlateForUnit, "target")
-  if type(plate) ~= "table" then
-    say("  target plate: none (target an enemy with its nameplate showing and probe again)")
-    return
-  end
-  local bar = findBar(plate)
-  say("  health bar found: " .. yesno(bar) .. "  plate strata: " .. describe(safe(plate.GetFrameStrata, plate)) ..
-    "  level: " .. describe(safe(plate.GetFrameLevel, plate)))
-  if bar then
-    local ok, w, h = pcall(bar.GetSize, bar)
-    local okc, x, y = pcall(bar.GetCenter, bar)
-    say("  bar size: " .. (ok and (describe(w) .. " x " .. describe(h)) or "error") ..
-      "  centre: " .. (okc and (describe(x) .. ", " .. describe(y)) or "error") ..
-      "  scale: " .. describe(readScale(bar)))
-  end
-  local okc, _, cf = pcall(UnitClass, "target")
-  say("  player: " .. describe(safe(UnitIsPlayer, "target")) .. "  class: " .. (okc and describe(cf) or "error") ..
-    "  family: " .. describe(safe(UnitCreatureFamily, "target")) ..
-    "  type: " .. describe(safe(UnitCreatureType, "target")))
-  say("  classification: " .. describe(safe(UnitClassification, "target")) ..
-    "  in combat: " .. describe(safe(UnitAffectingCombat, "target")) ..
-    "  tapped: " .. describe(safe(UnitIsTapDenied, "target")) ..
-    "  looking at you: " .. describe(safe(UnitIsUnit, "targettarget", "player")))
-  local e
-  for u, em in pairs(unitEm) do
-    if safe(UnitIsUnit, u, "target") == true then e = em end
-  end
-  if e then
-    say(string.format("  target effect: look %s, %s, bar %.0f x %.0f (%.0f on screen), drawn x%.2f, %d glyphs",
-      sim.eTheme[e].name, emBarless[e] and "no health bar found (on the plate)" or "on the health bar",
-      sim.eW[e] * 2, sim.eH[e] * 2, sim.eW[e] * 2 * (readScale(emBar[e] or WorldFrame) or 1),
-      sim.eView[e], sim.eUsed[e]))
-  else
-    say("  target effect: none on the target")
-  end
-end
 
 ---------------------------------------------------------------------------
 -- Probes: everything about this client that couldn't be checked outside
@@ -1231,7 +1166,7 @@ local function probes(rest)
   if rest == "watch" then
     watchLog = { "watch, " .. date("%m-%d %H:%M:%S") .. ": time, you still, moving, turning, looking, facing, " ..
       "camera plates, target mob speed (yd/s), its motion, lean, impact, camera yd, camera size, bar scale, view, size" }
-    watchUntil, watchNext = now() + 20, 0
+    watchUntil, watchNext = now() + 20, now()
     db.probes = db.probes or {}
     db.probes.watch = watchLog
     say("watching for 20 seconds: do the moving steps now; " .. CMD .. " probes shows the results after")
@@ -1250,7 +1185,9 @@ end
 function watchTick()
   local t = now()
   if t > watchUntil or t < watchNext then return end
-  watchNext = t + 0.25
+  -- on a fixed schedule, so frame timing doesn't drift it (four a second)
+  watchNext = watchNext + 0.25
+  if watchNext <= t then watchNext = t + 0.25 end
   local _, e = targetPlate()
   local zoom = safe(GetCameraZoom)
   local es = e and emBar[e] and readScale(emBar[e])
@@ -1267,16 +1204,12 @@ end
 ---------------------------------------------------------------------------
 -- Slash commands
 ---------------------------------------------------------------------------
-local INTENSITY_NAMES = { low = 1, normal = 2, high = 3, hell = 4 }
 
 ---------------------------------------------------------------------------
 -- Settings API: the options page and the slash commands both go through
 -- this, so they always agree. Every change applies at once and is saved.
 ---------------------------------------------------------------------------
-local ZOOM_MODES = { auto = true, off = true }
-local GLOW_MODES = { auto = true, ADD = true, BLEND = true }
-
--- Every look name, for the options page's look list.
+-- Every look name, for test mode.
 function ns.Looks() return Themes.ORDER end
 
 function ns.Get(key)
@@ -1293,55 +1226,22 @@ function ns.Set(key, v)
     if type(v) ~= "number" or v ~= v then return nil end
     if v < s.low then v = s.low elseif v > s.high then v = s.high end
     key = s.key
+    db[key] = v
     if key == "size" then
-      db.size = v
       if built then
         for e = 1, MAX_EM do if emUnit[e] then sim:setReach(e, v) end end
       end
-    else
-      db.params[key] = v
-      if built and Core.PARAMS[key] then sim:setParam(key, v) end
-      if built and (key == "zoomStrength" or key == "minBar") then camK = readCamera() end
+    elseif built then
+      sim:setParam(key, v)
     end
     return v
   elseif key == "enabled" then
     setEnabled(v and true or false)
     return db.enabled
-  elseif key == "intensity" then
-    v = INTENSITY_NAMES[v] or tonumber(v)
-    if not v or v ~= v or v < 1 or v > 4 then return nil end
-    db.intensity = floor(v)
-    if built then sim:setIntensity(db.intensity) end
-    return db.intensity
-  elseif key == "theme" then
-    if v ~= "auto" and v ~= "mix" and not Themes.LOOKS[v] then return nil end
-    db.theme = v
-    if ready then rebuild() end
-    return v
   elseif key == "who" then
-    if v ~= "enemies" and v ~= "all" then return nil end
+    if v ~= "enemies" and v ~= "target" then return nil end
     db.who = v
     if ready then rebuild() end
-    return v
-  elseif key == "zoom" then
-    local n = tonumber(v)
-    if n then
-      if n ~= n or n < 1 or n > 3 then return nil end
-      v = tostring(n)
-    elseif not ZOOM_MODES[v] then
-      return nil
-    end
-    db.zoom = v
-    if built then camK = readCamera() end
-    return v
-  elseif key == "glow" then
-    if not GLOW_MODES[v] then return nil end
-    db.glow = v
-    if built then
-      for e = 1, MAX_EM do
-        if emUnit[e] and sim:emitterAlive(e) then emBlend[e] = blendFor(sim.eTheme[e]) end
-      end
-    end
     return v
   end
   return nil
@@ -1351,9 +1251,7 @@ end
 function ns.Reset()
   if not db then return end
   for k, v in pairs(DEFAULTS) do db[k] = v end
-  db.params = {}
   if built then
-    sim:setIntensity(db.intensity)
     for key in pairs(Core.PARAMS) do sim:setParam(key, param(key)) end
   end
   if ready then rebuild() elseif db.enabled then start() end
@@ -1368,24 +1266,24 @@ ns.SettingText = shown
 
 local function help()
   say("commands (" .. CMD .. " <command>):")
-  say("  on | off | toggle")
-  say("  theme <look|auto|mix>  -  themes  (list the looks)")
-  say("  intensity 1-4  (4 = everything, the default)")
-  say("  size 25%-300%  (how big, how far it reaches out of the bar)  -  who enemies|all")
-  say("  zoom auto|off|1-3  (bigger when the camera is far out; auto reads the camera)")
-  say("  glow auto|on|off  (solid figures and glowing fire, all glowing, or all solid)")
-  say("  set <setting> <value>  (e.g. set density 150%)  -  params  (list them)")
-  if MODULE then say("  all of these are also in Options, AddOns, Goblin Eye, under Nameplate effects") end
-  say("  test [look|all|story|story <look>|off]   -  stats   -  probe   -  reset")
-  say("  probes  (check this client, saved and shown to copy)  -  probes watch  (20 s of you moving and zooming)")
+  say("  on | off   -   size 50%-200%   -   bright 50%-200%   -   who enemies|target   -   reset")
+  if MODULE then say("  the same four are in Options, AddOns, Goblin Eye, under Nameplate effects") end
+  say("  test  (cycle every look in the middle of the screen)  -  test off  -  stats  -  probes")
+end
+
+local function percent(s, text)
+  local pct = text and text:match("^([%d%.]+)%%$")
+  local v = pct and tonumber(pct) and tonumber(pct) / s.scale or tonumber(text)
+  -- a plain number of 10 or more is a percentage too (size 150)
+  if v and not pct and v >= 10 then v = v / s.scale end
+  if v and (v < s.low - 1e-9 or v > s.high + 1e-9) then v = nil end
+  return v
 end
 
 function ns.Command(msg)
   if not db then say("still loading") return end
   local cmd, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
-  local needsRun = cmd ~= "" and cmd ~= "help" and cmd ~= "on" and cmd ~= "off" and cmd ~= "toggle"
-    and cmd ~= "reset" and cmd ~= "set" and cmd ~= "params" and cmd ~= "size" and cmd ~= "zoom"
-    and cmd ~= "intensity" and cmd ~= "glow" and cmd ~= "theme" and cmd ~= "who"
+  local needsRun = cmd == "test" or cmd == "stats" or cmd == "probes"
   if needsRun and not ready then
     say(db.enabled and "starting after this fight" or ("off; type " .. CMD .. " on"))
     return
@@ -1395,78 +1293,32 @@ function ns.Command(msg)
   elseif cmd == "on" or cmd == "off" or cmd == "toggle" then
     if cmd == "toggle" then setEnabled(not db.enabled) else setEnabled(cmd == "on") end
     say(db.enabled and (ready and "on" or "on after this fight") or "off")
-  elseif cmd == "themes" then
-    say("looks: " .. table.concat(Themes.ORDER, ", "))
-    say("  auto picks by player class, beast family, then creature type; mix is random per mob")
-  elseif cmd == "theme" then
-    if ns.Set("theme", rest) then
-      say("look: " .. rest)
-    else
-      say("unknown look; " .. CMD .. " themes lists them")
-    end
-  elseif cmd == "intensity" then
-    local v = ns.Set("intensity", INTENSITY_NAMES[rest] or tonumber(rest))
-    if v then
-      say("intensity: " .. v)
-    else
-      say("intensity 1-4")
-    end
-  elseif cmd == "size" or cmd == "set" then
-    local key, value = rest:match("^(%S+)%s+(%S+)$")
-    if cmd == "size" then key, value = "size", rest end
-    local s = key and SETTING[key]
-    local pct = value and value:match("^([%d%.]+)%%$")
-    local v = s and (pct and tonumber(pct) and tonumber(pct) / s.scale or tonumber(value))
-    -- on a % setting, a plain number of 10 or more is a percentage too (size 150)
-    if s and v and not pct and s.unit == "%" and v >= 10 then v = v / s.scale end
-    if v and s and (v < s.low - 1e-9 or v > s.high + 1e-9) then v = nil end
-    v = s and v and ns.Set(s.key, v)
-    if v then
-      say(s.label .. ": " .. shown(s, v))
-    elseif s then
-      say(s.label .. " " .. shown(s, s.low) .. " to " .. shown(s, s.high))
-    else
-      say("set <setting> <value>; " .. CMD .. " params lists them")
-    end
-  elseif cmd == "params" then
-    for _, s in ipairs(SETTINGS) do
-      say(string.format("  %s (%s): %s   [%s to %s, default %s]", s.key, s.label, shown(s, param(s.key)),
-        shown(s, s.low), shown(s, s.high), shown(s, s.default)))
-    end
-    say(string.format("  intensity %d, look %s, who %s, zoom %s, glow %s", db.intensity, db.theme, db.who,
-      tostring(db.zoom), db.glow))
-  elseif cmd == "zoom" then
-    local v = ns.Set("zoom", rest)
-    if v then
-      say("zoom: " .. v .. (built and (" (now x" .. string.format("%.2f", camK) .. ", " .. camText() .. ")") or ""))
-    else
-      say("zoom auto|off|1-3")
-    end
-  elseif cmd == "glow" then
-    local v = ns.Set("glow", (rest == "on" and "ADD") or (rest == "off" and "BLEND") or rest)
-    if v then say("glow: " .. ((v == "ADD" and "on") or (v == "BLEND" and "off") or v))
-    else say("glow auto|on|off") end
-  elseif cmd == "who" and ns.Set("who", rest) then
-    say("who: " .. rest)
+  elseif cmd == "size" or cmd == "bright" or cmd == "brightness" then
+    local s = SETTING[cmd == "size" and "size" or "brightness"]
+    local v = percent(s, rest)
+    v = v and ns.Set(s.key, v)
+    if v then say(s.label .. ": " .. shown(s, v))
+    else say(s.label .. " " .. shown(s, s.low) .. " to " .. shown(s, s.high)) end
+  elseif cmd == "who" then
+    if ns.Set("who", rest) then say("who: " .. (rest == "target" and "only your target" or "every enemy"))
+    else say("who enemies|target") end
   elseif cmd == "test" then
     if rest == "off" then
       stopTest(); say("test off")
-    elseif rest == "all" then
+    elseif rest == "" or rest == "all" then
       testCycle, testCycleIndex, testCycleTime = true, 1, 0
       startTest(Themes.ORDER[1], false)
     else
       testCycle = false
       local storyLook = rest:match("^story%s*(.*)$")
       if storyLook then startTest(storyLook ~= "" and storyLook or "hellfire", true)
-      else startTest(rest ~= "" and rest or nil, false) end
+      else startTest(rest, false) end
     end
   elseif cmd == "stats" then
     local live = 0
     for e = 1, MAX_EM do if sim:emitterAlive(e) then live = live + 1 end end
     say(string.format("glyphs %d / %d, effects %d, avg %.3f ms/frame, peak %.2f ms",
       sim.used, CAP, live, stats.avg, stats.peak))
-  elseif cmd == "probe" then
-    probe()
   elseif cmd == "probes" then
     probes(rest)
   elseif cmd == "reset" then
@@ -1478,7 +1330,7 @@ function ns.Command(msg)
 end
 
 -- For the tests: the live core and which mob has which effect.
-function ns.State() return sim, unitEm, emFrames, field end
+function ns.State() return sim, unitEm, emFrames, field, textures end
 
 if not MODULE then
   SLASH_EMANATE1, SLASH_EMANATE2 = "/emanate", "/ema"
