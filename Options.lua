@@ -93,6 +93,7 @@ local function build()
         local setting = register(key, VarType.Boolean, label, get or plain(key), apply or save(key))
         local create = Settings.CreateCheckbox or Settings.CreateCheckBox
         create(cat, setting, tooltip)
+        return setting
     end
 
     local function dropdown(key, varType, label, tooltip, choices, get, apply)
@@ -103,6 +104,7 @@ local function build()
             for _, choice in ipairs(choices) do container:Add(choice[1], choice[2]) end
             return container:GetData()
         end, tooltip)
+        return setting
     end
 
     -- A slider where the client has one; otherwise a list of the same steps.
@@ -123,6 +125,7 @@ local function build()
                 return container:GetData()
             end, tooltip)
         end
+        return setting
     end
 
     local function button(label, caption, tooltip, onClick)
@@ -203,6 +206,51 @@ local function build()
     slider("alarmGap", "Alert again for the same player after", "Time a player must be out of view before alerting again.", 30, 600, 30, seconds)
     checkbox("recap", "Death recap card", "Show a card when WoW identifies the killer or reports enemy player involvement. Click it to close.")
     checkbox("pvpAlerts", "Player alerts in battlegrounds and arenas", "Off by default: big fights would alert constantly. Bounty, rare and treasure alerts are unaffected.")
+
+    -- Nameplate effects. Four controls (asked in game, 2026-12-12: the old
+    -- sixteen sliders were "out of control"). Each reads and writes through
+    -- the effects' own settings, the same ones /gewatch fx uses, so the two
+    -- always agree. Saved in GoblinEyeTargetWatchDB.nameplateFx.
+    local fx = addon.Emanate
+    if fx and fx.Set and fx.Get and fx.SETTINGS then
+        header("Nameplate effects")
+        -- the page's Defaults button sets each control to these
+        addon.defaults.fx_enabled, addon.defaults.fx_who = true, "enemies"
+        local function fxGet(key)
+            return function()
+                local v = fx.Get(key)
+                if v == nil then return addon.defaults["fx_" .. key] end
+                return v
+            end
+        end
+        local function fxSet(key) return function(value) fx.Set(key, value) end end
+        local shownControls = {}
+        local function keep(setting, get) shownControls[#shownControls + 1] = { setting, get } end
+        keep(checkbox("fx_enabled", "Nameplate effects", "Elemental fire, claws, teeth and blades coming out of enemy health bars. Off means nothing runs.",
+            fxGet("enabled"), fxSet("enabled")), fxGet("enabled"))
+        -- size and brightness, shown in percent (100% = as designed)
+        for _, st in ipairs(fx.SETTINGS) do
+            local key, k = "fx_" .. st.key, st.scale
+            addon.defaults[key] = math.floor(st.default * k + 0.5)
+            local function get() return math.floor((fx.Get(st.key) or st.default) * k + 0.5) end
+            keep(slider(key, st.label, st.tip, math.floor(st.low * k + 0.5), math.floor(st.high * k + 0.5),
+                math.max(1, math.floor(st.step * k + 0.5)),
+                function(v) return fx.SettingText(st, v / k) end,
+                get, function(value) fx.Set(st.key, value / k) end), get)
+        end
+        keep(dropdown("fx_who", VarType.String, "On which plates", "Every enemy, or only your target.", {
+            { "enemies", "Every enemy" },
+            { "target", "Only your target" },
+        }, fxGet("who"), fxSet("who")), fxGet("who"))
+        button("Nameplate effects", "Reset", "Put the nameplate effect settings back to how they were designed.", function()
+            fx.Reset()
+            -- show the new values on the open page
+            for _, c in ipairs(shownControls) do
+                if c[1] and c[1].SetValue then pcall(c[1].SetValue, c[1], c[2]()) end
+            end
+            print("Goblin Eye: nameplate effect settings reset.")
+        end)
+    end
 
     header("Grudges")
     button("Players who killed you", "Show in chat", "List the grudge list in the chat window.", function() print(addon.GrudgeSummary()) end)

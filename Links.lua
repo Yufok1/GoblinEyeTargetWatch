@@ -704,7 +704,8 @@ end
 -- the scoreboard inside a battleground or arena.
 function addon.KnownClass(unit)
     local keys = unitKeys(unit)
-    local _, classFile = UnitClass(unit)
+    local okClass, _, classFile = pcall(UnitClass, unit)
+    if not okClass or issecretvalue(classFile) then classFile = nil end
     if classColor(classFile) then
         for _, key in ipairs(keys) do knownClass[key] = classFile end
         return classFile

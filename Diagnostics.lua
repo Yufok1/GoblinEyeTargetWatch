@@ -486,6 +486,12 @@ function addon.TeamFocusLabel(key)
     return count .. " targeting"
 end
 
+-- How many allies are on this contact (0 if none): the nameplate effects
+-- draw one converging stream per ally.
+function addon.TeamFocusCount(key)
+    return focusCounts[key] or 0
+end
+
 -- Two names fit under the enemy name in an ordinary row. Keep the full list
 -- available as plain text in the private team readout.
 function addon.TeamNames(key)
