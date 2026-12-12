@@ -34,7 +34,15 @@ local CMD = MODULE and "/gewatch fx" or "/ema"
 local FALLBACK_W, FALLBACK_H = 55, 5     -- half size used when the bar can't be read
 local HIT_GAP = 0.12                      -- at most one hit flinch this often per mob
 
-local DEFAULTS = { enabled = true, intensity = 4, theme = "auto", size = 1.0, who = "enemies" }
+local DEFAULTS = { enabled = true, intensity = 4, theme = "auto", size = 1.0, who = "enemies", zoom = "auto" }
+
+-- Scaling for the view. The looks are made for a bar about this wide on screen
+-- (in the game's 768-tall screen units) and a camera this far out (yards).
+-- A smaller bar, or the camera further out, draws everything bigger, so the
+-- figures still read when you play zoomed out.
+local MIN_BAR_SCREEN = 90
+local REF_ZOOM, ZOOM_POWER, ZOOM_MAX = 18, 0.85, 2.4
+local BASE_CAMERA = 15                    -- yards per unit of cameraDistanceMaxZoomFactor
 
 local db
 local sim, clock
@@ -61,6 +69,7 @@ local testPlate
 local stats = { avg = 0, peak = 0, peakTime = 0, frames = 0 }
 local eventOK = {}
 local worldScale = 1
+local camK, camTarget, camSource = 1, 1, "none"
 
 local function say(msg)
   if DEFAULT_CHAT_FRAME then
@@ -246,10 +255,53 @@ end
 -- Read where the bar is and how big, and tell the core. Called every frame
 -- for every mob. The emitter frame's scale makes one of its units one of the
 -- bar's, so everything is sized to the bar on screen.
+-- How far out the camera is, as a size factor (1 = the distance the looks are
+-- made for). The live camera distance if the game gives it, else the maximum
+-- zoom setting (most people who raise it play at it), else 1.
+local function zoomFactor(yards)
+  local k = (yards / REF_ZOOM) ^ ZOOM_POWER
+  if k < 1 then k = 1 elseif k > ZOOM_MAX then k = ZOOM_MAX end
+  return k
+end
+
+local function readCamera()
+  local forced = tonumber(db.zoom)
+  if forced then camSource = "set to " .. forced return forced end
+  if db.zoom == "off" then camSource = "off" return 1 end
+  local z = safe(GetCameraZoom)
+  if type(z) == "number" and z == z and z > 0 then
+    camSource = string.format("camera %.1f yd", z)
+    return zoomFactor(z)
+  end
+  local getCVar = (C_CVar and C_CVar.GetCVar) or GetCVar
+  local m = tonumber(safe(getCVar, "cameraDistanceMaxZoomFactor"))
+  if m and m == m and m > 0 then
+    camSource = string.format("max zoom setting %.1f", m)
+    return zoomFactor(m * BASE_CAMERA)
+  end
+  camSource = "none"
+  return 1
+end
+
+-- The view factor for one effect: whichever is bigger of the camera factor
+-- and what it takes to draw the bar as if it were MIN_BAR_SCREEN wide.
+local function viewFor(screenW)
+  local v = camK
+  if screenW and screenW > 0 then
+    local small = MIN_BAR_SCREEN / screenW
+    if small > v then v = small end
+  end
+  return v
+end
+
 local function track(e)
   local bar, f = emBar[e], emFrames[e]
   local es = readScale(bar)
-  if not es then sim:setAnchor(e, 0, 0, 0, FALLBACK_W, FALLBACK_H, false) return end
+  if not es then
+    sim:setView(e, viewFor(nil))
+    sim:setAnchor(e, 0, 0, 0, FALLBACK_W, FALLBACK_H, false)
+    return
+  end
   local kw = es / worldScale
   if abs(kw - emScale[e]) > emScale[e] * 0.01 then
     f:SetScale(kw)
@@ -262,6 +314,7 @@ local function track(e)
       w, h = bw, bh
     end
   end
+  sim:setView(e, viewFor(w * es))
   local ok, x, y = pcall(bar.GetCenter, bar)
   if ok and type(x) == "number" and type(y) == "number" and not issecret(x) and not issecret(y) then
     sim:setAnchor(e, x * kw, y * kw, kw, w * 0.5, h * 0.5, true)
@@ -510,9 +563,12 @@ local function onUpdate(_, elapsed)
   local ww = safe(WorldFrame.GetWidth, WorldFrame)
   local wh = safe(WorldFrame.GetHeight, WorldFrame)
   if ww and wh then sim:setYou(ww * 0.5, wh * 0.38) end
+  local a = elapsed * 3
+  camK = camK + (camTarget - camK) * (a < 1 and a or 1)
   for e = 1, MAX_EM do
     if emBar[e] then track(e) end
   end
+  if testEmitter then sim:setView(testEmitter, camK) end
   local n = Core.clockAdvance(clock, elapsed)
   for _ = 1, n do
     if testStory and testEmitter then story(STEP) end
@@ -527,6 +583,7 @@ local function onUpdate(_, elapsed)
   slowTimer = slowTimer + elapsed
   if slowTimer > 0.25 then
     slowTimer = 0
+    camTarget = readCamera()
     for e = 1, MAX_EM do
       if emBar[e] then poll(e) end
     end
@@ -571,6 +628,8 @@ local function start()
   end
   worldScale = readScale(WorldFrame) or 1
   sim:setIntensity(db.intensity)
+  camTarget = readCamera()
+  camK = camTarget
   ready = true
   driver:SetScript("OnUpdate", onUpdate)
   scanPlates()
@@ -727,6 +786,14 @@ local function probe()
     "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED" }) do
     say("  event " .. ev .. ": " .. yesno(eventOK[ev]))
   end
+  local function raw(fn, arg)
+    if not fn then return "missing" end
+    local ok, v = pcall(fn, arg)
+    return ok and describe(v) or "error"
+  end
+  say("  camera: GetCameraZoom " .. raw(GetCameraZoom) .. "  max zoom setting " ..
+    raw((C_CVar and C_CVar.GetCVar) or GetCVar, "cameraDistanceMaxZoomFactor") ..
+    "  zoom size x" .. string.format("%.2f", camK) .. " (" .. camSource .. ")")
   local t = textures[1]
   say("  atlas texture: " .. describe(t and t.GetTexture and t:GetTexture()) ..
     " (if " .. CMD .. " test shows green boxes, the TGA didn't load)")
@@ -758,9 +825,10 @@ local function probe()
     if safe(UnitIsUnit, u, "target") == true then e = em end
   end
   if e then
-    say(string.format("  target effect: look %s, %s, bar %.0f x %.0f, %d glyphs",
+    say(string.format("  target effect: look %s, %s, bar %.0f x %.0f (%.0f on screen), drawn x%.2f, %d glyphs",
       sim.eTheme[e].name, emBarless[e] and "no health bar found (on the plate)" or "on the health bar",
-      sim.eW[e] * 2, sim.eH[e] * 2, sim.eUsed[e]))
+      sim.eW[e] * 2, sim.eH[e] * 2, sim.eW[e] * 2 * (readScale(emBar[e] or WorldFrame) or 1),
+      sim.eView[e], sim.eUsed[e]))
   else
     say("  target effect: none on the target")
   end
@@ -777,6 +845,7 @@ local function help()
   say("  theme <look|auto|mix>  -  themes  (list the looks)")
   say("  intensity 1-4  (4 = everything, the default)")
   say("  size 0.5-1.5  (how far it reaches out of the bar)  -  who enemies|all")
+  say("  zoom auto|off|1-3  (bigger when the camera is far out; auto reads the camera)")
   say("  test [look|all|story|story <look>|off]   -  stats   -  probe   -  reset")
 end
 
@@ -822,6 +891,15 @@ function ns.Command(msg)
       say("size: " .. v)
     else
       say("size 0.5-1.5")
+    end
+  elseif cmd == "zoom" then
+    local v = tonumber(rest)
+    if rest == "auto" or rest == "off" or (v and v >= 1 and v <= 3) then
+      db.zoom = v or rest
+      camTarget = readCamera()
+      say("zoom: " .. tostring(db.zoom) .. " (now x" .. string.format("%.2f", camTarget) .. ", " .. camSource .. ")")
+    else
+      say("zoom auto|off|1-3")
     end
   elseif cmd == "who" and (rest == "enemies" or rest == "all") then
     db.who = rest; rebuild(); say("who: " .. rest)

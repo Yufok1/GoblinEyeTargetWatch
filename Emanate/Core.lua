@@ -137,7 +137,7 @@ local INSTANCE_FIELDS = {
 local EMITTER_FIELDS = {
   "eState", "eTheme", "eTier", "eUsed", "eQuota", "eTime", "eBoost", "eEnergy",
   "eDrift", "eNod",
-  "eCX", "eCY", "eW", "eH", "eKW", "eWorld", "eReach", "eG", "eSeen",
+  "eCX", "eCY", "eW", "eH", "eKW", "eWorld", "eReach", "eView", "eG", "eSeen",
   "eVX", "eVY", "eSpeed", "ePeak", "eLX", "eLY", "eOVX", "eOVY", "ePrevX", "ePrevY",
   "eSquash", "eShake", "eStride", "eFoot", "eDirX", "eDirY",
   "sTarget", "tTarget", "sOnYou", "tOnYou", "sOnPet", "tOnPet", "sHealer", "tHealer",
@@ -300,14 +300,17 @@ local function setColor(sim, i, r, g, b)
 end
 
 local function inClearZone(sim, i, e)
-  local x, y = sim.pSentX[i], sim.pSentY[i]
+  local x, y, s = sim.pSentX[i], sim.pSentY[i], sim.pSentS[i]
   if sim.pWorld[i] then
     local k = sim.eKW[e]
     if k <= 0 then return false end
-    x, y = (x - sim.eCX[e]) / k, (y - sim.eCY[e]) / k
+    x, y, s = (x - sim.eCX[e]) / k, (y - sim.eCY[e]) / k, s / k
   end
-  local w, h = sim.eW[e] + 3, sim.eH[e]
-  return x > -w and x < w and y > -h - 3 and y < h + NAME_ROOM
+  -- a glyph counts as over the text when its edge is, not just its centre,
+  -- so big glyphs (far zoom) stay off the name and numbers too
+  local m = s * 0.3
+  local w, h = sim.eW[e] + 3 + m, sim.eH[e]
+  return x > -w and x < w and y > -h - 3 - m and y < h + NAME_ROOM + m
 end
 Core.inClearZone = inClearZone
 
@@ -650,6 +653,7 @@ function Sim:addEmitter(theme, tier, boost)
       self.eDrift[e] = 0.8 + rnd(self) * 0.4
       self.eNod[e] = rnd(self) - 0.5
       self.eW[e], self.eH[e], self.eKW[e], self.eReach[e], self.eG[e] = REF_W, 5, 1, 1, 1
+      self.eView[e] = 1
       self.eWorld[e] = false
       self.eCastRamp[e], self.eCastSet[e] = false, false
       self.eLooseSide[e] = rnd(self) < 0.5 and -1 or 1
@@ -701,7 +705,7 @@ function Sim:setAnchor(e, cx, cy, kw, w, h, ok)
   else
     self.eWorld[e] = false
   end
-  self.eG[e] = self.eW[e] / REF_W * self.eReach[e]
+  self.eG[e] = self.eW[e] / REF_W * self.eReach[e] * self.eView[e]
 end
 
 -- How far the effect reaches out of the bar (distance and the size setting).
@@ -709,7 +713,19 @@ function Sim:setReach(e, m)
   if self.eState[e] == E_FREE then return end
   if m < 0.3 then m = 0.3 elseif m > 1.5 then m = 1.5 end
   self.eReach[e] = m
-  self.eG[e] = self.eW[e] / REF_W * m
+  self.eG[e] = self.eW[e] / REF_W * m * self.eView[e]
+end
+
+-- How much bigger to draw for the view: the camera zoomed far out, or a bar
+-- too small on screen for the figures to read. 1 = sized to the bar alone.
+-- Everything scales: glyphs, figures and how far they reach; they're still
+-- born on the bar.
+Core.VIEW_MIN, Core.VIEW_MAX = 1, 4
+function Sim:setView(e, v)
+  if self.eState[e] == E_FREE then return end
+  if not v or v ~= v or v < 1 then v = 1 elseif v > 4 then v = 4 end
+  self.eView[e] = v
+  self.eG[e] = self.eW[e] / REF_W * self.eReach[e] * v
 end
 
 function Sim:setYou(x, y) self.youX, self.youY = x, y end
