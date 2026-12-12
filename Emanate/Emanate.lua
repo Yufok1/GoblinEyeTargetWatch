@@ -1,17 +1,19 @@
--- Emanate: the thin WoW layer. Turns the core's particles into pooled
--- textures on small frames of our own that follow enemy nameplates.
+-- Emanate: the WoW layer. Puts the core's glyphs on frames of our own that sit
+-- on each enemy's health bar, and feeds the core everything the game (and
+-- GoblinEye, when Emanate runs inside it) knows about that mob.
 --
--- Rules kept here (from the MatrixRainUI brief):
+-- Rules kept here:
 -- * Never touch Blizzard's nameplate frames: no reparenting, no hooks, no
---   attribute changes. Our frames are children of WorldFrame and only anchor
---   to the plate (or read its position, in "follow" mode).
+--   attribute changes. Our frames are children of WorldFrame. They only anchor
+--   to the plate's health bar and read its size, position and scale.
 -- * Every value read from the game goes through pcall and issecretvalue and
---   fails closed: if we can't read it plainly, the effect is skipped or uses a
---   default. Nothing here can make the rain stop because of a secret value.
--- * All textures and frames are created once at login, out of combat. Per
---   frame there are no table, string or closure allocations.
--- * Cosmetic only: no gameplay information is shown that the plate doesn't
---   already show.
+--   fails closed: if we can't read it plainly, a default is used.
+-- * Everything sits behind the plate: our frames are BACKGROUND strata at
+--   frame level 0, and the core dims any glyph over the bar or the name.
+--   No setting and no look can change that.
+-- * All textures and frames are created once, out of combat. Per frame there
+--   are no table, string or closure allocations.
+-- * Cosmetic only.
 
 local ADDON, parent = ...
 parent.Emanate = parent.Emanate or {}
@@ -21,38 +23,44 @@ local Core, Themes = ns.Core, ns.Themes
 -- Standalone ("Emanate") or built into GoblinEye ("GoblinEyeTargetWatch").
 local MODULE = ADDON ~= "Emanate"
 
-local pcall, type, floor, random = pcall, type, math.floor, math.random
+local pcall, type, floor, random, abs = pcall, type, math.floor, math.random, math.abs
 local issecret = issecretvalue or function() return false end
 local profile = debugprofilestop or function() return 0 end
 
-local CAP, MAX_EM = 1200, 40
+local CAP, MAX_EM = 6000, 40
 local STEP = 1 / 30
 local TEXTURE = "Interface\\AddOns\\" .. ADDON .. (MODULE and "\\Emanate" or "") .. "\\media\\glyphs"
 local CMD = MODULE and "/gewatch fx" or "/ema"
+local FALLBACK_W, FALLBACK_H = 55, 5     -- half size used when the bar can't be read
+local HIT_GAP = 0.12                      -- at most one hit flinch this often per mob
 
-local DEFAULTS = {
-  enabled = true, intensity = 2, theme = "auto", size = 1.0, attach = "anchor",
-  layer = "back", who = "enemies", lod = true, blend = "theme", yOffset = 0,
-  depthScale = true,
-}
+local DEFAULTS = { enabled = true, intensity = 4, theme = "auto", size = 1.0, who = "enemies" }
 
 local db
 local sim, clock
 local compiled = {}
-local textures, texEm, texShown = {}, {}, {}
-local emFrames, emUnit, emPlate, emFollow, emBlend = {}, {}, {}, {}, {}
+local field                                -- full-screen frame for what has left the bar
+local textures, texHome, texShown, texLevel, texBlend = {}, {}, {}, {}, {}
+local emFrames, emUnit, emBar, emBarless, emScale, emBlend = {}, {}, {}, {}, {}, {}
+local emHitT, emCastKind = {}, {}
+-- signals per emitter: from the game (polled) and from GoblinEye (NoteRow)
+local sgTarget, sgCombat, sgTapped, sgRare, sgOnYou = {}, {}, {}, {}, {}
+local geSeen, geOnYou, geOnPet, geHealer, geOom, geNemesis, geTeam = {}, {}, {}, {}, {}, {}, {}
+local geLoose, geQuest, geKick, geCombat, geBoss, geTrend = {}, {}, {}, {}, {}, {}
 local unitEm = {}
 local U0, U1, V0, V1 = {}, {}, {}, {}
-local SUBLEVEL = {}
-local UNIT_TOKENS = {}
-for i = 1, 40 do UNIT_TOKENS[i] = "nameplate" .. i end
-local ready = false        -- pool built and driver running
-local built = false        -- pool built (once, out of combat)
-local startPending = false
-local emCasting, emSignalBoost, emRole = {}, {}, {}
+local UNIT_TOKENS, TARGET_TOKENS = {}, {}
+for i = 1, 40 do
+  UNIT_TOKENS[i] = "nameplate" .. i
+  TARGET_TOKENS["nameplate" .. i] = "nameplate" .. i .. "target"
+end
+local ready, built, startPending = false, false, false
 local testEmitter, testCycle, testCycleIndex, testCycleTime = nil, false, 0, 0
+local testStory, storyT, testX, testY = false, 0, 0, 0
+local testPlate
 local stats = { avg = 0, peak = 0, peakTime = 0, frames = 0 }
 local eventOK = {}
+local worldScale = 1
 
 local function say(msg)
   if DEFAULT_CHAT_FRAME then
@@ -60,13 +68,29 @@ local function say(msg)
   end
 end
 
--- Read a game value safely: returns nil if the call fails or the value is secret.
+-- Read a game value safely: nil if the call fails or the value is secret.
 local function safe(fn, a, b)
   if not fn then return nil end
   local ok, v = pcall(fn, a, b)
   if not ok or v == nil or issecret(v) then return nil end
   return v
 end
+
+local function getField(t, k) return t[k] end
+local function safeField(t, k)
+  if type(t) ~= "table" then return nil end
+  local ok, v = pcall(getField, t, k)
+  if ok and type(v) == "table" then return v end
+  return nil
+end
+
+-- True only for a plain true; a secret value counts as false (fail closed).
+local function plain(v)
+  if issecret(v) then return false end
+  return v == true
+end
+local function num(b) return b and 1 or 0 end
+local function now() return GetTime and GetTime() or 0 end
 
 ---------------------------------------------------------------------------
 -- Setup
@@ -82,47 +106,72 @@ local function buildUV()
     V0[g] = r / rows + inset
     V1[g] = (r + 1) / rows - inset
   end
-  local K = Core.K
-  SUBLEVEL[K.TRAIL], SUBLEVEL[K.MOVER], SUBLEVEL[K.HEAD] = -6, -4, -2
-  SUBLEVEL[K.ORBIT], SUBLEVEL[K.SOLID], SUBLEVEL[K.RIM] = 0, 1, 2
-  SUBLEVEL[K.FIG], SUBLEVEL[K.WORD] = 4, 6
 end
 
-local function frameStrata()
-  return db.layer == "front" and "MEDIUM" or "BACKGROUND"
+local function behind(f)
+  f:SetFrameStrata("BACKGROUND")
+  f:SetFrameLevel(0)
 end
 
 local function createPool()
-  local holder = CreateFrame("Frame", nil, WorldFrame)
-  holder:Hide()
-  for i = 1, CAP do
-    local t = holder:CreateTexture(nil, "ARTWORK")
-    t:SetTexture(TEXTURE)
-    t:SetBlendMode("ADD")
-    t:Hide()
-    textures[i], texEm[i], texShown[i] = t, 0, false
-  end
+  field = CreateFrame("Frame", nil, WorldFrame)
+  field:SetAllPoints(WorldFrame)
+  behind(field)
+  field:Show()
   for e = 1, MAX_EM do
     local f = CreateFrame("Frame", nil, WorldFrame)
     f:SetSize(1, 1)
-    f:SetFrameStrata(frameStrata())
-    f:SetFrameLevel(1)
+    behind(f)
     f:Hide()
-    emFrames[e], emUnit[e], emPlate[e], emFollow[e], emBlend[e] = f, false, false, false, "ADD"
-    emCasting[e], emSignalBoost[e], emRole[e] = false, 1, false
+    emFrames[e], emUnit[e], emBar[e], emBarless[e], emScale[e], emBlend[e] = f, false, false, false, 1, "ADD"
+    emHitT[e], emCastKind[e] = 0, 0
+    sgTarget[e], sgCombat[e], sgTapped[e], sgRare[e], sgOnYou[e] = 0, 0, 0, 0, 0
+    geSeen[e], geOnYou[e], geOnPet[e], geHealer[e], geOom[e], geNemesis[e], geTeam[e] = -99, 0, 0, 0, 0, 0, 0
+    geLoose[e], geQuest[e], geKick[e], geCombat[e], geBoss[e], geTrend[e] = 0, 0, 0, 0, 0, 0
+  end
+  for i = 1, CAP do
+    local t = field:CreateTexture(nil, "ARTWORK")
+    t:SetTexture(TEXTURE)
+    t:SetBlendMode("ADD")
+    t:Hide()
+    textures[i], texHome[i], texShown[i], texLevel[i], texBlend[i] = t, 0, false, 99, "ADD"
   end
 end
 
+-- A stand-in plate for test mode, drawn above the effect like a real one, so
+-- you can check the name and numbers stay readable.
+local function createTestPlate()
+  local p = CreateFrame("Frame", nil, WorldFrame)
+  p:SetFrameStrata("LOW")
+  p:SetSize(110, 10)
+  local bg = p:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints(p)
+  bg:SetColorTexture(0.12, 0.02, 0.02, 0.9)
+  local fill = p:CreateTexture(nil, "ARTWORK")
+  fill:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
+  fill:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 0, 0)
+  fill:SetWidth(78)
+  fill:SetColorTexture(0.75, 0.1, 0.1, 1)
+  local name = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  name:SetPoint("BOTTOM", p, "TOP", 0, 2)
+  name:SetText("Test dummy")
+  local pct = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  pct:SetPoint("CENTER", p, "CENTER", 0, 0)
+  pct:SetText("71%")
+  p:Hide()
+  testPlate = p
+end
+
 ---------------------------------------------------------------------------
--- Rendering: apply the core's changes to textures.
+-- Rendering: apply the core's changes to textures. A glyph still on the bar
+-- draws on its mob's frame; one that has left it draws on the field.
 ---------------------------------------------------------------------------
 local function render()
   local changed = sim.changed
-  local pAlive, pEm, pKind, pVis = sim.pAlive, sim.pEm, sim.pKind, sim.pVis
+  local pAlive, pEm, pVis, pWorld, pLevel = sim.pAlive, sim.pEm, sim.pVis, sim.pWorld, sim.pLevel
   local pX, pY, pS, pGlyph, pFlip = sim.pSentX, sim.pSentY, sim.pSentS, sim.pGlyph, sim.pFlip
-  local pR, pG, pB, pA, pK = sim.pR, sim.pG, sim.pB, sim.pA, sim.pK
+  local pR, pG, pB, pA = sim.pR, sim.pG, sim.pB, sim.pA
   local dNew, dPos, dGlyph, dColor, dAlpha = sim.dNew, sim.dPos, sim.dGlyph, sim.dColor, sim.dAlpha
-  local K = Core.K
   for n = 1, sim.nChanged do
     local i = changed[n]
     local t = textures[i]
@@ -130,29 +179,35 @@ local function render()
       if texShown[i] then t:Hide(); texShown[i] = false end
     else
       local e = pEm[i]
-      local f = emFrames[e]
+      local world = pWorld[i]
+      local home = world and 0 or e
+      local rel = world and field or emFrames[e]
       local new = dNew[i]
-      if new then
-        if texEm[i] ~= e then t:SetParent(f); texEm[i] = e end
+      local moved = false
+      if home ~= texHome[i] then
+        t:SetParent(rel)
         t:ClearAllPoints()
-        t:SetBlendMode(emBlend[e])
-        local k = pKind[i]
-        local sub = SUBLEVEL[k] or 0
-        if k == K.WORD and pK[i] == 1 then sub = 3 end   -- extruded back copy
-        t:SetDrawLayer("ARTWORK", sub)
+        texHome[i], texLevel[i] = home, 99
+        moved = true
       end
-      if new or dPos[i] then
+      local bl = emBlend[e]
+      if bl ~= texBlend[i] then t:SetBlendMode(bl); texBlend[i] = bl end
+      local lv = pLevel[i]
+      if lv ~= texLevel[i] then t:SetDrawLayer("ARTWORK", lv); texLevel[i] = lv end
+      if new or moved or dPos[i] then
         local s = pS[i]
-        t:SetPoint("CENTER", f, "CENTER", pX[i], pY[i])
+        if world then t:SetPoint("CENTER", field, "BOTTOMLEFT", pX[i], pY[i])
+        else t:SetPoint("CENTER", rel, "CENTER", pX[i], pY[i]) end
+        if s < 0.5 then s = 0.5 end
         t:SetSize(s, s)
       end
-      if new or dGlyph[i] then
+      if new or moved or dGlyph[i] then
         local g = pGlyph[i]
         if pFlip[i] then t:SetTexCoord(U1[g], U0[g], V0[g], V1[g])
         else t:SetTexCoord(U0[g], U1[g], V0[g], V1[g]) end
       end
-      if new or dColor[i] then t:SetVertexColor(pR[i], pG[i], pB[i]) end
-      if new or dAlpha[i] then t:SetAlpha(pA[i]) end
+      if new or moved or dColor[i] then t:SetVertexColor(pR[i], pG[i], pB[i]) end
+      if new or moved or dAlpha[i] then t:SetAlpha(pA[i]) end
       local show = pVis[i]
       if show ~= texShown[i] then
         if show then t:Show() else t:Hide() end
@@ -164,112 +219,182 @@ local function render()
 end
 
 ---------------------------------------------------------------------------
--- Emitters <-> plates
+-- The health bar
 ---------------------------------------------------------------------------
-local function pinToScreen(e, plate)
-  -- Fix the emitter where the plate is now (used when the plate goes away).
-  local f = emFrames[e]
-  if not plate or not plate.GetCenter then return false end
-  local ok, x, y = pcall(plate.GetCenter, plate)
-  if not ok or not x or not y or issecret(x) or issecret(y) then return false end
-  local ps = safe(plate.GetEffectiveScale, plate)
-  local ws = safe(WorldFrame.GetEffectiveScale, WorldFrame)
-  if not ps or not ws or ws == 0 then return false end
-  local fs = f:GetScale()
-  f:SetParent(WorldFrame)
-  f:ClearAllPoints()
-  f:SetPoint("CENTER", WorldFrame, "BOTTOMLEFT", x * ps / ws / fs, y * ps / ws / fs + db.yOffset)
-  return true
+local function isRegion(v)
+  return type(v) == "table" and type(v.GetCenter) == "function" and type(v.GetSize) == "function"
 end
 
-local function attach(e, plate)
-  local f = emFrames[e]
-  f:SetFrameStrata(frameStrata())
-  f:SetScale(db.size)
-  emFollow[e] = false
-  local mode = db.attach
-  local ok = false
-  if mode == "anchor" or mode == "parent" then
-    if mode == "parent" then
-      ok = pcall(f.SetParent, f, plate)
-    else
-      f:SetParent(WorldFrame)
-      ok = true
-    end
-    if ok then
-      f:ClearAllPoints()
-      ok = pcall(f.SetPoint, f, "CENTER", plate, "CENTER", 0, db.yOffset)
+-- Finds the plate's health bar (read only), or nil.
+local function findBar(plate)
+  local uf = safeField(plate, "UnitFrame")
+  if not uf then return nil end
+  local bar = safeField(uf, "healthBar")
+  if isRegion(bar) then return bar end
+  local box = safeField(uf, "HealthBarsContainer")
+  bar = box and safeField(box, "healthBar")
+  if isRegion(bar) then return bar end
+  return nil
+end
+
+local function readScale(region)
+  local ok, s = pcall(region.GetEffectiveScale, region)
+  if ok and type(s) == "number" and not issecret(s) and s > 0 then return s end
+  return nil
+end
+
+-- Read where the bar is and how big, and tell the core. Called every frame
+-- for every mob. The emitter frame's scale makes one of its units one of the
+-- bar's, so everything is sized to the bar on screen.
+local function track(e)
+  local bar, f = emBar[e], emFrames[e]
+  local es = readScale(bar)
+  if not es then sim:setAnchor(e, 0, 0, 0, FALLBACK_W, FALLBACK_H, false) return end
+  local kw = es / worldScale
+  if abs(kw - emScale[e]) > emScale[e] * 0.01 then
+    f:SetScale(kw)
+    emScale[e] = kw
+  end
+  local w, h = FALLBACK_W * 2, FALLBACK_H * 2
+  if not emBarless[e] then
+    local ok, bw, bh = pcall(bar.GetSize, bar)
+    if ok and type(bw) == "number" and type(bh) == "number" and not issecret(bw) and not issecret(bh) then
+      w, h = bw, bh
     end
   end
-  if not ok then
-    f:SetParent(WorldFrame)
-    emFollow[e] = true
-    if not pinToScreen(e, plate) then return false end
+  local ok, x, y = pcall(bar.GetCenter, bar)
+  if ok and type(x) == "number" and type(y) == "number" and not issecret(x) and not issecret(y) then
+    sim:setAnchor(e, x * kw, y * kw, kw, w * 0.5, h * 0.5, true)
+  else
+    sim:setAnchor(e, 0, 0, 0, w * 0.5, h * 0.5, false)
   end
-  f:Show()
-  return true
 end
 
-local function computeTier(unit)
-  if not db.lod then return Core.TIER_FULL end
-  if unit == "test" then return Core.TIER_FULL end
-  if safe(UnitIsUnit, unit, "target") == true then return Core.TIER_FULL end
-  local c = safe(UnitClassification, unit)
-  if c == "elite" or c == "worldboss" or c == "rareelite" then return Core.TIER_FULL end
-  return Core.TIER_LIGHT
-end
-
--- GoblinEye roles get their own look in auto mode: a nemesis burns, an enemy
--- healer glows. (GoblinEye already shows both in its panel.)
-local ROLE_THEME = { nemesis = "hellmouth", healer = "radiant" }
-
-local function pickTheme(unit, role)
+---------------------------------------------------------------------------
+-- Choosing the look: by player class, else beast family, else creature type.
+---------------------------------------------------------------------------
+local function lookFor(unit)
   local mode = db.theme
   if compiled[mode] then return compiled[mode] end
-  if mode == "auto" and role and compiled[ROLE_THEME[role]] then return compiled[ROLE_THEME[role]] end
-  if mode == "auto" and unit ~= "test" then
-    local ct = safe(UnitCreatureType, unit)
-    local name = ct and Themes.BY_CREATURE[ct]
-    if name and compiled[name] then return compiled[name] end
+  if mode ~= "mix" and unit ~= "test" then
+    local classFile
+    if safe(UnitIsPlayer, unit) == true and UnitClass then
+      local ok, _, cf = pcall(UnitClass, unit)
+      if ok and type(cf) == "string" and not issecret(cf) then classFile = cf end
+    end
+    local family = safe(UnitCreatureFamily, unit)
+    local ctype = safe(UnitCreatureType, unit)
+    if type(family) ~= "string" then family = nil end
+    if type(ctype) ~= "string" then ctype = nil end
+    return compiled[Themes.pick(classFile, family, ctype)] or compiled.void
   end
   return compiled[Themes.ORDER[random(#Themes.ORDER)]]
 end
 
-local function blendFor(theme)
-  if db.blend == "add" then return "ADD" elseif db.blend == "blend" then return "BLEND" end
-  return theme.blend or "ADD"
+---------------------------------------------------------------------------
+-- Signals
+---------------------------------------------------------------------------
+-- Everything we know about one mob, merged and handed to the core.
+local function applySignals(e)
+  local ge = now() - geSeen[e] < 2
+  local onYou = sgOnYou[e]
+  local combat = sgCombat[e]
+  local rare = sgRare[e]
+  if ge then
+    if geOnYou[e] > onYou then onYou = geOnYou[e] end
+    if geCombat[e] > combat then combat = geCombat[e] end
+    if geBoss[e] > rare then rare = geBoss[e] end
+  end
+  sim:setSignals(e, sgTarget[e], onYou,
+    ge and geOnPet[e] or 0, ge and geHealer[e] or 0, ge and geOom[e] or 0,
+    ge and geNemesis[e] or 0, ge and geTeam[e] or 0, ge and geLoose[e] or 0,
+    ge and geQuest[e] or 0, sgTapped[e], ge and geKick[e] or 0, combat, rare)
+  sim:setTrend(e, ge and geTrend[e] or 0)
 end
 
-local function addPlate(unit, role)
+-- The slow read (four times a second): target, combat, tapped, rank, and
+-- whether it is looking at you.
+local function poll(e)
+  local u = emUnit[e]
+  if not u or u == "test" then return end
+  sgTarget[e] = num(safe(UnitIsUnit, u, "target") == true)
+  sgCombat[e] = num(safe(UnitAffectingCombat, u) == true)
+  sgTapped[e] = num(safe(UnitIsTapDenied, u) == true)
+  local c = safe(UnitClassification, u)
+  sgRare[e] = num(c == "rare" or c == "rareelite" or c == "worldboss")
+  local tt = TARGET_TOKENS[u]
+  sgOnYou[e] = num(tt ~= nil and safe(UnitIsUnit, tt, "player") == true)
+  applySignals(e)
+end
+
+local CAST_BY_KIND = { cc = Core.CAST.CC, heal = Core.CAST.HEAL, lethal = Core.CAST.LETHAL }
+
+local function setCast(e, kind)
+  if emCastKind[e] == kind then return end
+  emCastKind[e] = kind
+  sim:setCast(e, kind)
+end
+
+---------------------------------------------------------------------------
+-- Emitters <-> plates
+---------------------------------------------------------------------------
+local function resetSignals(e)
+  sgTarget[e], sgCombat[e], sgTapped[e], sgRare[e], sgOnYou[e] = 0, 0, 0, 0, 0
+  geSeen[e] = -99
+  emHitT[e], emCastKind[e] = 0, 0
+end
+
+local function addPlate(unit)
   if not ready or not db.enabled or unitEm[unit] then return end
   local plate = C_NamePlate and safe(C_NamePlate.GetNamePlateForUnit, unit)
-  if not plate or type(plate) ~= "table" then return end
+  if type(plate) ~= "table" then return end
   if db.who == "enemies" and safe(UnitCanAttack, "player", unit) ~= true then return end
-  local theme = pickTheme(unit, role)
-  local tier = computeTier(unit)
-  if role == "nemesis" then tier = Core.TIER_FULL end
-  local e = sim:addEmitter(theme, tier, 1)
+  local bar = findBar(plate)
+  local barless = bar == nil
+  if barless then
+    if not isRegion(plate) then return end
+    bar = plate
+  end
+  local theme = lookFor(unit)
+  local e = sim:addEmitter(theme, Core.TIER_FULL, 1)
   if not e then return end
-  emBlend[e] = blendFor(theme)
-  if not attach(e, plate) then sim:removeNow(e) return end
-  unitEm[unit], emUnit[e], emPlate[e] = e, unit, plate
-  emCasting[e], emSignalBoost[e], emRole[e] = false, 1, role or false
+  local f = emFrames[e]
+  f:SetParent(WorldFrame)
+  behind(f)
+  f:ClearAllPoints()
+  if not pcall(f.SetPoint, f, "CENTER", bar, "CENTER", 0, 0) then
+    sim:removeNow(e)
+    return
+  end
+  emScale[e] = 0
+  emUnit[e], emBar[e], emBarless[e], emBlend[e] = unit, bar, barless, theme.blend or "ADD"
+  unitEm[unit] = e
+  resetSignals(e)
+  sim:setReach(e, db.size)
+  track(e)
+  f:Show()
+  poll(e)
+end
+
+-- Fix the emitter's frame where the bar last was, so what's left of the
+-- effect stays put while it fades (the plate itself may be reused).
+local function pin(e)
+  local kw = sim.eKW[e]
+  if not sim.eWorld[e] or kw <= 0 then return false end
+  local f = emFrames[e]
+  f:ClearAllPoints()
+  f:SetPoint("CENTER", field, "BOTTOMLEFT", sim.eCX[e] / kw, sim.eCY[e] / kw)
+  return true
 end
 
 local function removePlate(unit)
-  if issecret(unit) then return end
+  if issecret(unit) or type(unit) ~= "string" then return end
   local e = unitEm[unit]
   if not e then return end
   unitEm[unit] = nil
-  emUnit[e] = false
-  emRole[e] = false
-  local plate = emPlate[e]
-  emPlate[e] = false
-  emFollow[e] = false
-  -- Pin the afterglow where the mob was, then let it fade (or burst on death).
-  if pinToScreen(e, plate) then
-    local dead = safe(UnitIsDead, unit) == true
-    sim:release(e, dead)
+  emUnit[e], emBar[e] = false, false
+  if pin(e) then
+    sim:release(e, safe(UnitIsDead, unit) == true)
   else
     sim:removeNow(e)
   end
@@ -278,11 +403,12 @@ end
 local function clearAll()
   for e = 1, MAX_EM do
     if sim:emitterAlive(e) then sim:removeNow(e) end
-    emUnit[e], emPlate[e], emFollow[e] = false, false, false
+    emUnit[e], emBar[e] = false, false
     emFrames[e]:Hide()
   end
   for u in pairs(unitEm) do unitEm[u] = nil end
-  testEmitter = nil
+  testEmitter, testStory = nil, false
+  if testPlate then testPlate:Hide() end
   render()
 end
 
@@ -296,86 +422,79 @@ local function rebuild()
   scanPlates()
 end
 
-local function updateTiers()
-  for e = 1, MAX_EM do
-    local u = emUnit[e]
-    if u and sim:emitterAlive(e) then
-      local tier = computeTier(u)
-      if emRole[e] == "nemesis" then tier = Core.TIER_FULL end
-      if tier == Core.TIER_FULL and sim.eTier[e] ~= Core.TIER_FULL then sim:pulse(e, 1) end
-      sim:setTier(e, tier)
-    end
-  end
-end
-
--- A pulse for one plate's emitter (hit, cast), or for all of them.
-local function pulseUnit(unit, amount)
-  if not ready or issecret(unit) or type(unit) ~= "string" then return end
-  local e = unitEm[unit]
-  if e then sim:pulse(e, amount) end
-end
-
-local function pulseAll(amount)
-  for e = 1, MAX_EM do
-    if emUnit[e] then sim:pulse(e, amount) end
-  end
-end
-
-local function updateBoosts()
-  for e = 1, MAX_EM do
-    local u = emUnit[e]
-    if u and u ~= "test" and sim:emitterAlive(e) then
-      local b = safe(UnitAffectingCombat, u) == true and 1.5 or 1
-      if emSignalBoost[e] > b then b = emSignalBoost[e] end
-      sim:setBoost(e, b)
-    end
-  end
-end
-
-local function updateDepthScale()
-  if not db.depthScale then return end
-  local ws = safe(WorldFrame.GetEffectiveScale, WorldFrame)
-  if not ws or ws == 0 then return end
-  for e = 1, MAX_EM do
-    local plate = emPlate[e]
-    if plate and db.attach ~= "parent" then
-      local ps = safe(plate.GetEffectiveScale, plate)
-      if ps then
-        local s = db.size * ps / ws
-        if s < 0.3 then s = 0.3 elseif s > 3 then s = 3 end
-        emFrames[e]:SetScale(s)
-      end
-    end
-  end
+local function emitterFor(unit)
+  if not ready or type(unit) ~= "string" or issecret(unit) then return nil end
+  return unitEm[unit]
 end
 
 ---------------------------------------------------------------------------
--- Test mode: an emitter in the middle of the screen, no mob needed.
+-- Test mode: an effect in the middle of the screen on a stand-in plate.
+-- "story" walks it through the signals, over and over.
 ---------------------------------------------------------------------------
-local function startTest(themeName)
+local function placeTest()
+  local e = testEmitter
+  local f = emFrames[e]
+  local ww = safe(WorldFrame.GetWidth, WorldFrame) or 1920
+  local wh = safe(WorldFrame.GetHeight, WorldFrame) or 1080
+  local x, y = ww * 0.5 + testX, wh * 0.5 - 40 + testY
+  f:ClearAllPoints()
+  f:SetPoint("CENTER", field, "BOTTOMLEFT", x, y)
+  testPlate:ClearAllPoints()
+  testPlate:SetPoint("CENTER", field, "BOTTOMLEFT", x, y)
+  sim:setAnchor(e, x, y, 1, 55, 5, true)
+end
+
+local function startTest(themeName, story)
   if testEmitter and sim:emitterAlive(testEmitter) then sim:removeNow(testEmitter) end
   testEmitter = nil
-  local theme = compiled[themeName] or pickTheme("test")
+  local theme = compiled[themeName] or lookFor("test")
   local e = sim:addEmitter(theme, Core.TIER_FULL, 1)
-  if not e then say("no free emitter slot") return end
-  emBlend[e] = blendFor(theme)
+  if not e then say("no free effect slot") return end
   local f = emFrames[e]
   f:SetParent(WorldFrame)
-  f:SetFrameStrata(frameStrata())
-  f:SetScale(db.size)
-  f:ClearAllPoints()
-  f:SetPoint("CENTER", WorldFrame, "CENTER", 0, -40)
+  behind(f)
+  f:SetScale(1)
+  emScale[e], emBlend[e], emUnit[e], emBar[e] = 1, theme.blend or "ADD", "test", false
+  resetSignals(e)
+  sim:setReach(e, db.size)
+  testEmitter, testStory, storyT, testX, testY = e, story and true or false, 0, 0, 0
+  placeTest()
   f:Show()
-  emUnit[e], emPlate[e], emFollow[e] = "test", false, false
-  testEmitter = e
-  say("test: " .. theme.title .. " (" .. theme.name .. ")")
+  testPlate:Show()
+  say("test: " .. theme.name .. (story and " (story: walks, stops, gets targeted, casts at you, is hit, is kicked)" or ""))
 end
 
 local function stopTest()
-  testCycle = false
-  if testEmitter and sim:emitterAlive(testEmitter) then sim:release(testEmitter, true) end
+  testCycle, testStory = false, false
+  if testEmitter and sim:emitterAlive(testEmitter) then
+    if pin(testEmitter) then sim:release(testEmitter, true) else sim:removeNow(testEmitter) end
+  end
   if testEmitter then emUnit[testEmitter] = false end
   testEmitter = nil
+  testPlate:Hide()
+end
+
+local function near(t, at) return t >= at and t < at + STEP * 1.5 end
+
+-- The story, 10 seconds long, on a loop.
+local function story(dt)
+  local e = testEmitter
+  local t0 = storyT
+  storyT = (storyT + dt) % 10
+  local t = storyT
+  if t < t0 then testX = 0 end
+  if t > 1.5 and t < 3.0 then testX = testX + 80 * dt
+  elseif t > 3.0 and t < 3.6 then testX = testX - 30 * dt
+  elseif t > 9.4 then testX = testX * (1 - 4 * dt) end
+  placeTest()
+  local onYou = (t > 4.4 and t < 9) and 1 or 0
+  sim:setSignals(e, t > 3.8 and 1 or 0, onYou, 0, 0, 0, 0, 0, 0, 0, 0,
+    (t > 6.6 and t < 7.6) and 1 or 0, t > 4.4 and 1 or 0, 0)
+  if near(t, 4.6) then sim:setCast(e, Core.CAST.LETHAL) end
+  if near(t, 6.0) then sim:setCast(e, 0); sim:event(e, Core.EV.CAST_DONE) end
+  if near(t, 6.4) or near(t, 6.9) or near(t, 7.3) then sim:event(e, Core.EV.HIT) end
+  if near(t, 7.6) then sim:setCast(e, Core.CAST.CC) end
+  if near(t, 8.4) then sim:setCast(e, 0); sim:event(e, Core.EV.CAST_BROKEN) end
 end
 
 ---------------------------------------------------------------------------
@@ -387,30 +506,37 @@ local slowTimer = 0
 local function onUpdate(_, elapsed)
   if not ready then return end
   local t0 = profile()
+  worldScale = readScale(WorldFrame) or worldScale
+  local ww = safe(WorldFrame.GetWidth, WorldFrame)
+  local wh = safe(WorldFrame.GetHeight, WorldFrame)
+  if ww and wh then sim:setYou(ww * 0.5, wh * 0.38) end
+  for e = 1, MAX_EM do
+    if emBar[e] then track(e) end
+  end
   local n = Core.clockAdvance(clock, elapsed)
-  for _ = 1, n do sim:tick(STEP) end
-  -- Emitters the core finished releasing: hide their frames.
+  for _ = 1, n do
+    if testStory and testEmitter then story(STEP) end
+    sim:tick(STEP)
+  end
+  -- Effects the core finished releasing: hide their frames.
   for k = 1, sim.nFreed do
     local e = sim.freed[k]
     if not emUnit[e] then emFrames[e]:Hide() end
   end
   if n > 0 then render() end
-  -- Follow-mode emitters track their plate every frame.
-  for e = 1, MAX_EM do
-    if emFollow[e] and emPlate[e] then pinToScreen(e, emPlate[e]) end
-  end
   slowTimer = slowTimer + elapsed
-  if slowTimer > 0.5 then
+  if slowTimer > 0.25 then
     slowTimer = 0
-    updateBoosts()
-    updateDepthScale()
+    for e = 1, MAX_EM do
+      if emBar[e] then poll(e) end
+    end
   end
   if testCycle then
     testCycleTime = testCycleTime + elapsed
     if testCycleTime > 6 then
       testCycleTime = 0
       testCycleIndex = testCycleIndex % #Themes.ORDER + 1
-      startTest(Themes.ORDER[testCycleIndex])
+      startTest(Themes.ORDER[testCycleIndex], false)
     end
   end
   local dt = profile() - t0
@@ -436,11 +562,14 @@ local function start()
     end
     buildUV()
     compiled = Themes.compileAll()
-    sim = Core.new(CAP, MAX_EM, floor((GetTime and GetTime() or 1) * 1000) % 2147483646 + 1)
+    sim = Core.new(CAP, MAX_EM, floor(now() * 1000) % 2147483646 + 1)
+    sim.fx = Themes.fx()
     clock = Core.newClock(STEP)
     createPool()
+    createTestPlate()
     built = true
   end
+  worldScale = readScale(WorldFrame) or 1
   sim:setIntensity(db.intensity)
   ready = true
   driver:SetScript("OnUpdate", onUpdate)
@@ -458,6 +587,32 @@ end
 local function setEnabled(on)
   db.enabled = on
   if on then start() else stop() end
+end
+
+local function onHealth(unit)
+  local e = emitterFor(unit)
+  if not e then return end
+  local t = now()
+  if t - emHitT[e] < HIT_GAP then return end
+  -- out of combat a health change is regeneration, not a hit
+  if sgCombat[e] < 0.5 and geCombat[e] < 0.5 then return end
+  emHitT[e] = t
+  sim:event(e, Core.EV.HIT)
+end
+
+local function onCastStart(unit)
+  local e = emitterFor(unit)
+  if not e then return end
+  -- GoblinEye refines the kind (cc, heal, lethal, can't be kicked) on its next row update
+  if emCastKind[e] == 0 then setCast(e, Core.CAST.PLAIN) end
+end
+
+local function onCastEnd(unit, how)
+  local e = emitterFor(unit)
+  if not e then return end
+  -- an instant cast succeeds with no cast bar: only a cast that was gathering releases
+  if how and (emCastKind[e] ~= 0 or how == Core.EV.CAST_BROKEN) then sim:event(e, how) end
+  setCast(e, 0)
 end
 
 driver:SetScript("OnEvent", function(_, event, arg1)
@@ -479,17 +634,24 @@ driver:SetScript("OnEvent", function(_, event, arg1)
   elseif not ready then
     return
   elseif event == "NAME_PLATE_UNIT_ADDED" then
-    if not issecret(arg1) then addPlate(arg1) end
+    if type(arg1) == "string" and not issecret(arg1) then addPlate(arg1) end
   elseif event == "NAME_PLATE_UNIT_REMOVED" then
     removePlate(arg1)
   elseif event == "PLAYER_TARGET_CHANGED" then
-    updateTiers()
-  elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
-    pulseUnit(arg1, 0.8)      -- the mob starts casting: the effect flares
+    for e = 1, MAX_EM do if emBar[e] then poll(e) end end
   elseif event == "UNIT_HEALTH" then
-    pulseUnit(arg1, 0.25)     -- the event alone (no value read): it was hit or healed
+    onHealth(arg1)
+  elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
+    onCastStart(arg1)
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    onCastEnd(arg1, Core.EV.CAST_DONE)
+  elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+    onCastEnd(arg1, Core.EV.CAST_BROKEN)
+  elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP"
+    or event == "UNIT_SPELLCAST_FAILED" then
+    onCastEnd(arg1, nil)
   elseif event == "PLAYER_REGEN_DISABLED" then
-    pulseAll(0.6)             -- a fight starts
+    for e = 1, MAX_EM do if emBar[e] then sim:event(e, Core.EV.COMBAT) end end
   elseif event == "PLAYER_ENTERING_WORLD" then
     rebuild()
   end
@@ -498,49 +660,55 @@ end)
 driver:RegisterEvent("ADDON_LOADED")
 driver:RegisterEvent("PLAYER_LOGIN")
 for _, ev in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED",
-  "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "UNIT_SPELLCAST_START",
-  "UNIT_SPELLCAST_CHANNEL_START", "UNIT_HEALTH" }) do
+  "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "UNIT_HEALTH",
+  "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_STOP",
+  "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED",
+  "UNIT_SPELLCAST_FAILED" }) do
   tryRegister(ev)
 end
 
 ---------------------------------------------------------------------------
 -- GoblinEye's signals. GoblinEye calls this for each radar row it updates
--- with a nameplate: casting, targeting you, enemy healer, nemesis, team
--- target. Plain booleans only; no allocation.
+-- that has a nameplate. Plain values only; secrets count as off.
+--   casting      the row's cast bar is showing
+--   castKind     "cc", "heal", "lethal" or nil (GoblinEye's ClassifyCast)
+--   shielded     the cast can't be interrupted
+--   castOnYou    the cast is aimed at you
+--   onYou, onPet the mob is targeting you / your pet
+--   healer, oom  an enemy healer / out of mana
+--   nemesis      a player GoblinEye calls your nemesis
+--   team         how many allies are on it (0 = none)
+--   loose, quest, kick, combat, boss
+--   trend        "closing", "opening" or nil
 ---------------------------------------------------------------------------
--- True only for a plain true; a secret value counts as false (fail closed).
-local function plain(v)
-  if issecret(v) then return false end
-  return v == true
-end
-
-function ns.NoteRow(unit, casting, targetingYou, healer, nemesis, teamTarget, castOnYou)
-  if not ready or not unit or issecret(unit) or type(unit) ~= "string" then return end
-  local e = unitEm[unit]
+function ns.NoteRow(unit, casting, castKind, shielded, castOnYou, onYou, onPet, healer, oom,
+                    nemesis, team, loose, quest, kick, combat, boss, trend)
+  local e = emitterFor(unit)
   if not e then return end
-  casting, targetingYou, healer = plain(casting), plain(targetingYou), plain(healer)
-  nemesis, teamTarget, castOnYou = plain(nemesis), plain(teamTarget), plain(castOnYou)
-  if casting and not emCasting[e] then sim:pulse(e, castOnYou == true and 1.3 or 0.8) end
-  emCasting[e] = casting
-  local boost = 1
-  if targetingYou == true then boost = 1.6 end
-  if teamTarget == true then boost = boost + 0.4 end
-  if boost > emSignalBoost[e] then sim:pulse(e, 0.6) end
-  emSignalBoost[e] = boost
-  -- Role changes re-dress the mob (auto theme only).
-  local role = (nemesis == true and "nemesis") or (healer == true and "healer") or false
-  if role ~= emRole[e] and db.theme == "auto" then
-    removePlate(unit)
-    addPlate(unit, role or nil)
-    local ne = unitEm[unit]
-    if ne then sim:pulse(ne, 1.5) end
-  elseif teamTarget == true and sim.eTier[e] ~= Core.TIER_FULL then
-    sim:setTier(e, Core.TIER_FULL)
+  geSeen[e] = now()
+  geOnYou[e] = num(plain(onYou) or plain(castOnYou))
+  geOnPet[e], geHealer[e], geOom[e] = num(plain(onPet)), num(plain(healer)), num(plain(oom))
+  geNemesis[e], geLoose[e], geQuest[e] = num(plain(nemesis)), num(plain(loose)), num(plain(quest))
+  geKick[e], geCombat[e], geBoss[e] = num(plain(kick)), num(plain(combat)), num(plain(boss))
+  local n = (not issecret(team) and type(team) == "number") and team or 0
+  if n > 5 then n = 5 end
+  geTeam[e] = n
+  geTrend[e] = (trend == "closing" and 1) or (trend == "opening" and -1) or 0
+  if plain(casting) then
+    local kind = Core.CAST.PLAIN
+    if plain(shielded) then kind = Core.CAST.SHIELDED
+    elseif type(castKind) == "string" and not issecret(castKind) and CAST_BY_KIND[castKind] then
+      kind = CAST_BY_KIND[castKind]
+    end
+    setCast(e, kind)
+  elseif emCastKind[e] ~= 0 and casting == false then
+    setCast(e, 0)
   end
+  applySignals(e)
 end
 
 ---------------------------------------------------------------------------
--- Probe: checks the things we couldn't verify outside the game.
+-- Probe: checks what couldn't be verified outside the game.
 ---------------------------------------------------------------------------
 local function yesno(v) return v and "|cff00ff00yes|r" or "|cffff4040no|r" end
 
@@ -553,38 +721,46 @@ end
 local function probe()
   local _, build, _, iface = GetBuildInfo()
   say("probe: build " .. tostring(build) .. ", interface " .. tostring(iface))
-  say("  C_NamePlate.GetNamePlateForUnit: " .. yesno(C_NamePlate and C_NamePlate.GetNamePlateForUnit))
-  say("  issecretvalue: " .. yesno(issecretvalue) .. "   debugprofilestop: " .. yesno(debugprofilestop))
-  for _, ev in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED" }) do
+  say("  C_NamePlate.GetNamePlateForUnit: " .. yesno(C_NamePlate and C_NamePlate.GetNamePlateForUnit) ..
+    "   issecretvalue: " .. yesno(issecretvalue))
+  for _, ev in ipairs({ "NAME_PLATE_UNIT_ADDED", "UNIT_HEALTH", "UNIT_SPELLCAST_START",
+    "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED" }) do
     say("  event " .. ev .. ": " .. yesno(eventOK[ev]))
   end
   local t = textures[1]
   say("  atlas texture: " .. describe(t and t.GetTexture and t:GetTexture()) ..
     " (if " .. CMD .. " test shows green boxes, the TGA didn't load)")
   local plate = C_NamePlate and safe(C_NamePlate.GetNamePlateForUnit, "target")
-  if not plate then
+  if type(plate) ~= "table" then
     say("  target plate: none (target an enemy with its nameplate showing and probe again)")
     return
   end
-  local ok, x, y = pcall(plate.GetCenter, plate)
-  say("  target plate center: " .. (ok and (describe(x) .. ", " .. describe(y)) or "error"))
-  say("  plate scale: " .. describe(safe(plate.GetEffectiveScale, plate)) ..
-    "  strata: " .. describe(safe(plate.GetFrameStrata, plate)) ..
+  local bar = findBar(plate)
+  say("  health bar found: " .. yesno(bar) .. "  plate strata: " .. describe(safe(plate.GetFrameStrata, plate)) ..
     "  level: " .. describe(safe(plate.GetFrameLevel, plate)))
-  local okc, ct = pcall(UnitCreatureType, "target")
-  say("  creature type: " .. (okc and describe(ct) or "error") ..
-    "  classification: " .. describe(select(2, pcall(UnitClassification, "target"))))
-  say("  can attack: " .. describe(select(2, pcall(UnitCanAttack, "player", "target"))) ..
-    "  in combat: " .. describe(select(2, pcall(UnitAffectingCombat, "target"))) ..
-    "  is target: " .. describe(select(2, pcall(UnitIsUnit, "target", "target"))))
+  if bar then
+    local ok, w, h = pcall(bar.GetSize, bar)
+    local okc, x, y = pcall(bar.GetCenter, bar)
+    say("  bar size: " .. (ok and (describe(w) .. " x " .. describe(h)) or "error") ..
+      "  centre: " .. (okc and (describe(x) .. ", " .. describe(y)) or "error") ..
+      "  scale: " .. describe(readScale(bar)))
+  end
+  local okc, _, cf = pcall(UnitClass, "target")
+  say("  player: " .. describe(safe(UnitIsPlayer, "target")) .. "  class: " .. (okc and describe(cf) or "error") ..
+    "  family: " .. describe(safe(UnitCreatureFamily, "target")) ..
+    "  type: " .. describe(safe(UnitCreatureType, "target")))
+  say("  classification: " .. describe(safe(UnitClassification, "target")) ..
+    "  in combat: " .. describe(safe(UnitAffectingCombat, "target")) ..
+    "  tapped: " .. describe(safe(UnitIsTapDenied, "target")) ..
+    "  looking at you: " .. describe(safe(UnitIsUnit, "targettarget", "player")))
   local e
   for u, em in pairs(unitEm) do
     if safe(UnitIsUnit, u, "target") == true then e = em end
   end
   if e then
-    say("  target effect: on, tier " .. (sim.eTier[e] == Core.TIER_FULL and "full" or "light") ..
-      ", " .. (emFollow[e] and "following by position (anchor refused)" or ("anchored (" .. db.attach .. ")")) ..
-      ", theme " .. sim.eTheme[e].name)
+    say(string.format("  target effect: look %s, %s, bar %.0f x %.0f, %d glyphs",
+      sim.eTheme[e].name, emBarless[e] and "no health bar found (on the plate)" or "on the health bar",
+      sim.eW[e] * 2, sim.eH[e] * 2, sim.eUsed[e]))
   else
     say("  target effect: none on the target")
   end
@@ -598,11 +774,10 @@ local INTENSITY_NAMES = { low = 1, normal = 2, high = 3, hell = 4 }
 local function help()
   say("commands (" .. CMD .. " <command>):")
   say("  on | off | toggle")
-  say("  theme <name|auto|mix>  -  themes  (list)")
-  say("  intensity 1-4  (low, normal, high, hell)")
-  say("  size 0.5-2.5   -  lod on|off   -  who enemies|all")
-  say("  attach anchor|parent|follow   -  layer back|front   -  blend theme|add|blend")
-  say("  test [theme|all|off]   -  stats   -  probe   -  reset")
+  say("  theme <look|auto|mix>  -  themes  (list the looks)")
+  say("  intensity 1-4  (4 = everything, the default)")
+  say("  size 0.5-1.5  (how far it reaches out of the bar)  -  who enemies|all")
+  say("  test [look|all|story|story <look>|off]   -  stats   -  probe   -  reset")
 end
 
 function ns.Command(msg)
@@ -620,15 +795,15 @@ function ns.Command(msg)
     if cmd == "toggle" then setEnabled(not db.enabled) else setEnabled(cmd == "on") end
     say(db.enabled and (ready and "on" or "on after this fight") or "off")
   elseif cmd == "themes" then
-    for _, name in ipairs(Themes.ORDER) do say("  " .. name .. "  -  " .. compiled[name].title) end
-    say("  auto (by creature type), mix (random per mob)")
+    say("looks: " .. table.concat(Themes.ORDER, ", "))
+    say("  auto picks by player class, beast family, then creature type; mix is random per mob")
   elseif cmd == "theme" then
     if rest == "auto" or rest == "mix" or compiled[rest] then
       db.theme = rest
       rebuild()
-      say("theme: " .. rest)
+      say("look: " .. rest)
     else
-      say("unknown theme; /ema themes lists them")
+      say("unknown look; " .. CMD .. " themes lists them")
     end
   elseif cmd == "intensity" then
     local v = INTENSITY_NAMES[rest] or tonumber(rest)
@@ -641,33 +816,32 @@ function ns.Command(msg)
     end
   elseif cmd == "size" then
     local v = tonumber(rest)
-    if v and v >= 0.5 and v <= 2.5 then db.size = v; rebuild(); say("size: " .. v)
-    else say("size 0.5-2.5") end
-  elseif cmd == "lod" then
-    db.lod = (rest ~= "off"); updateTiers(); say("level of detail: " .. (db.lod and "on" or "off (full on every mob)"))
+    if v and v >= 0.5 and v <= 1.5 then
+      db.size = v
+      for e = 1, MAX_EM do if emUnit[e] then sim:setReach(e, v) end end
+      say("size: " .. v)
+    else
+      say("size 0.5-1.5")
+    end
   elseif cmd == "who" and (rest == "enemies" or rest == "all") then
     db.who = rest; rebuild(); say("who: " .. rest)
-  elseif cmd == "attach" and (rest == "anchor" or rest == "parent" or rest == "follow") then
-    db.attach = rest; rebuild(); say("attach: " .. rest)
-  elseif cmd == "layer" and (rest == "back" or rest == "front") then
-    db.layer = rest; rebuild(); say("layer: " .. rest)
-  elseif cmd == "blend" and (rest == "theme" or rest == "add" or rest == "blend") then
-    db.blend = rest; rebuild(); say("blend: " .. rest)
   elseif cmd == "test" then
     if rest == "off" then
       stopTest(); say("test off")
     elseif rest == "all" then
       testCycle, testCycleIndex, testCycleTime = true, 1, 0
-      startTest(Themes.ORDER[1])
+      startTest(Themes.ORDER[1], false)
     else
       testCycle = false
-      startTest(rest ~= "" and rest or nil)
+      local storyLook = rest:match("^story%s*(.*)$")
+      if storyLook then startTest(storyLook ~= "" and storyLook or "hellfire", true)
+      else startTest(rest ~= "" and rest or nil, false) end
     end
   elseif cmd == "stats" then
     local live = 0
     for e = 1, MAX_EM do if sim:emitterAlive(e) then live = live + 1 end end
-    say(string.format("glyphs %d / %d (pool %d), effects %d, avg %.3f ms/frame, peak %.2f ms",
-      sim.used, sim.limit, CAP, live, stats.avg, stats.peak))
+    say(string.format("glyphs %d / %d, effects %d, avg %.3f ms/frame, peak %.2f ms",
+      sim.used, CAP, live, stats.avg, stats.peak))
   elseif cmd == "probe" then
     probe()
   elseif cmd == "reset" then
@@ -679,6 +853,9 @@ function ns.Command(msg)
     help()
   end
 end
+
+-- For the tests: the live core and which mob has which effect.
+function ns.State() return sim, unitEm, emFrames, field end
 
 if not MODULE then
   SLASH_EMANATE1, SLASH_EMANATE2 = "/emanate", "/ema"

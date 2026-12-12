@@ -1195,6 +1195,7 @@ local lastCastCallAt = {}
 local function updateCast(row, unit, callKey, allowSpeech)
     row.kickReady, row.kickNotIntSecret, row.kickNotIntRaw = false, false, nil
     row.castYouOn, row.castYouSecret, row.castYouRaw = false, false, nil
+    row.castKind, row.castShielded = nil, false
     local duration = UnitCastingDuration(unit)
     local direction = Enum.StatusBarTimerDirection.ElapsedTime
     local label, startMs, notInt, spellId
@@ -1246,6 +1247,7 @@ local function updateCast(row, unit, callKey, allowSpeech)
     end
 
     local castKind = addon.ClassifyCast and addon.ClassifyCast(spellId, label, row.enemyHealer) or nil
+    row.castKind, row.castShielded = castKind, notIntKnown == true
     if notIntKnown == true then
         row.cast:SetStatusBarColor(0.45, 0.48, 0.52)
     elseif castKind == "cc" then
@@ -1593,7 +1595,10 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     end
     -- Emanate (nameplate rain): pass this row's signals. Does nothing when it's off.
     if plateToken and addon.Emanate and addon.Emanate.NoteRow then
-        addon.Emanate.NoteRow(plateToken, row.cast:IsShown(), row.targetingYou, row.enemyHealer, row.isNemesis, tfLabel ~= nil, row.castYouOn)
+        addon.Emanate.NoteRow(plateToken, row.cast:IsShown(), row.castKind, row.castShielded, row.castYouOn,
+            row.targetingYou, row.targetingPet, row.enemyHealer, row.healerOom, row.isNemesis,
+            addon.TeamFocusCount and addon.TeamFocusCount(contact) or 0, row.looseMob, row.isQuest,
+            row.kickReady, contact and contact.mobInCombat, contact and contact.isBoss, row.trendDirection)
     end
     updateDirection(row)
     row:Show()
