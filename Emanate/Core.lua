@@ -1982,7 +1982,11 @@ function Sim:_camera(dt)
   end
 end
 
+-- Local units per yard of the mob's own speed, when only the speed is known.
+local SPEED_UNITS = 16
+
 function Sim:_motion(e, dt)
+  if not self.eWorld[e] and self.eMobSpeed[e] >= 0 then return self:_speedOnly(e, dt) end
   local cx, cy = self.eCX[e], self.eCY[e]
   local vx, vy = 0, 0
   if self.eWorld[e] and self.eSeen[e] > 0 then
@@ -2041,6 +2045,30 @@ function Sim:_motion(e, dt)
     end
     self.eStride[e] = stride
   end
+end
+
+-- No position on screen (the game won't give the bar's), but the game gives
+-- the mob's own speed: that still says whether it runs and when it stops dead.
+-- There's no direction, so the figures don't lean and no prints are left; a
+-- hard stop throws its burst up out of the bar.
+function Sim:_speedOnly(e, dt)
+  self.eSeen[e] = 0
+  self.eVX[e], self.eVY[e] = ease(self.eVX[e], 0, 12, dt), ease(self.eVY[e], 0, 12, dt)
+  local ovx = self.eOVX[e] + ((0 - self.eLX[e]) * 160 - self.eOVX[e] * 15) * dt
+  local ovy = self.eOVY[e] + ((0 - self.eLY[e]) * 160 - self.eOVY[e] * 15) * dt
+  self.eOVX[e], self.eOVY[e] = ovx, ovy
+  self.eLX[e], self.eLY[e] = self.eLX[e] + ovx * dt, self.eLY[e] + ovy * dt
+  local speed = ease(self.eSpeed[e], self.eMobSpeed[e] * SPEED_UNITS, 12, dt)
+  local peak = self.ePeak[e]
+  if speed > peak then peak = speed end
+  -- more than a walk (about 3.75 yards a second), then under a third of it
+  if peak > 60 and speed < peak * 0.35 then
+    self.eDirX[e], self.eDirY[e] = 0, 1
+    self:_impact(e)
+    peak = speed
+  end
+  self.ePeak[e] = peak * (1 - 3 * dt)
+  self.eSpeed[e] = speed
 end
 
 -- One print left on the ground under the bar, where it stays and fades.
