@@ -47,7 +47,7 @@ Core.K = { MOVER = 1, TRAIL = 2, HEAD = 3, CELL = 4, CRAWL = 5, BRACKET = 6 }
 -- Instance kinds: a figure, a tongue of flame, a tentacle.
 local I_FIG, I_FLAME, I_TENDRIL = 1, 2, 3
 Core.I = { FIG = 1, FLAME = 2, TENDRIL = 3 }
-local MAXC = 64                     -- cells per instance
+local MAXC = 192                    -- cells per instance
 Core.MAXC = MAXC
 
 local E_FREE, E_LIVE, E_RELEASE = 0, 1, 2
@@ -134,6 +134,7 @@ local PARTICLE_FIELDS = {
   "pB", "pA", "pABase", "pFlick", "pPh", "pU", "pW", "pSet", "pRamp", "pSpeed", "pAcc",
   "pSteps", "pStep", "pVis", "pCurl", "pWorld", "pTint", "pLevel", "pTrail", "pPitch",
   "pSentX", "pSentY", "pSentS", "pRawR", "pRawG", "pRawB", "pRawA", "pSolid",
+  "pSpr", "pAng", "pBase",
   "dNew", "dPos", "dGlyph", "dColor", "dAlpha", "dVis", "dMark",
 }
 
@@ -158,6 +159,7 @@ local EMITTER_FIELDS = {
 }
 
 local SLOTS = 8
+local FIG_POOL = 48                -- figures alive at once, all plates together
 
 function Core.new(cap, maxEmitters, seed, maxInstances)
   local sim = setmetatable({}, Sim)
@@ -189,6 +191,22 @@ function Core.new(cap, maxEmitters, seed, maxInstances)
   sim.ifree, sim.ifreeTop = {}, sim.maxInst
   for n = 1, sim.maxInst do sim.ifree[n] = sim.maxInst - n + 1 end
   sim.instUsed = 0
+  -- figures made fresh for every spawn (Shapes.lua): a fixed pool of them,
+  -- plus the one being made, so nothing is allocated while playing
+  local Shapes = ns.Shapes
+  sim.figPool, sim.figFree, sim.figFreeTop = {}, {}, 0
+  if Shapes then
+    local nPool = sim.maxInst < FIG_POOL and sim.maxInst or FIG_POOL
+    for k = 1, nPool do
+      local f = Shapes.newFigure()
+      f.poolSlot = k
+      sim.figPool[k] = f
+      sim.figFree[k] = nPool - k + 1
+    end
+    sim.figFreeTop = nPool
+    sim.figScratch = Shapes.newFigure()
+    sim.figScratch.poolSlot = 0
+  end
 
   for _, f in ipairs(EMITTER_FIELDS) do sim[f] = {} end
   -- where each emitter's recent figures came out of the bar, so the next one
@@ -273,6 +291,26 @@ local function setFlip(sim, i, f)
   end
 end
 
+-- A stroke of light (the glow styles): sprite spr (Sprites.lua's
+-- STROKE_NAMES), turned by ang. spr 0: a glyph again.
+local function setStroke(sim, i, spr, ang)
+  local d = ang - sim.pAng[i]
+  if sim.pSpr[i] ~= spr or d > 0.01 or d < -0.01 then
+    sim.pSpr[i], sim.pAng[i] = spr, ang
+    sim.dGlyph[i] = true
+    mark(sim, i)
+  end
+end
+
+-- A stroke that comes apart becomes a glyph-sized bit of light again.
+local function unstroke(sim, i)
+  if sim.pSpr[i] ~= 0 then
+    setStroke(sim, i, 0, 0)
+    if sim.pBase[i] > 0 then sim.pSentS[i] = sim.pBase[i] end
+    sim.dPos[i] = true
+  end
+end
+
 -- Colour, with the emitter's tint (on you burns red, a nemesis crimson) and
 -- greyed out for a mob someone else has tapped.
 local function setColor(sim, i, r, g, b)
@@ -322,7 +360,8 @@ local function inClearZone(sim, i, e)
   end
   -- a glyph counts as over the text when its edge is, not just its centre,
   -- so big glyphs (far zoom) stay off the name and numbers too
-  local m = s * 0.3
+  -- a stroke of light reaches out to near its quad's edge (0.45 of its side)
+  local m = s * (sim.pSpr[i] > 0 and 0.45 or 0.3)
   local w, h = sim.eW[e] + 3 + m, sim.eH[e]
   return x > -w and x < w and y > -h - 3 - m and y < h + NAME_ROOM + m
 end
@@ -443,6 +482,7 @@ local function alloc(sim, e, kind, layer)
   sim.pFlip[i], sim.pWorld[i], sim.pTint[i], sim.pSolid[i] = false, false, 1, false
   sim.pR[i], sim.pG[i], sim.pB[i], sim.pA[i], sim.pABase[i] = -1, -1, -1, 0, 1
   sim.pSentX[i], sim.pSentY[i], sim.pSentS[i] = 0, 0, 0
+  sim.pSpr[i], sim.pAng[i], sim.pBase[i] = 0, 0, 0
   sim.pVis[i] = true
   sim.dNew[i], sim.dPos[i], sim.dGlyph[i], sim.dColor[i], sim.dAlpha[i] = true, true, true, true, true
   sim.dVis[i] = 0
@@ -620,6 +660,29 @@ end
 -- anchor (ax, ay) is already on screen, and the cell's offset from it
 -- (ox, oy) grows with the figure's scale s, so near figures are bigger in
 -- both directions, not stretched. Lean, squash and shake as above.
+-- Which stroke sprite draws a piece len long and th thick, and the side of
+-- its square quad (the sprites, Sprites.lua: kinds of piece, each at a few
+-- ratios of length to thickness).
+local RATIOS = ns.STROKE_RATIOS
+local NR = RATIOS and #RATIOS or 0
+local RATIO_CUT = {}
+for j = 1, NR - 1 do RATIO_CUT[j] = sqrt(RATIOS[j] * RATIOS[j + 1]) end
+local STROKE_LEN = ns.STROKE_LEN or 0.9
+local SPR_ORB = NR * 4 + 1
+local SEG_ORB = 5
+local function strokeSprite(kind, len, th)
+  if th < 0.1 then th = 0.1 end
+  local L = len + th * 0.25                -- pieces overlap a little at the joints
+  if kind == SEG_ORB then return SPR_ORB, (L > th and L or th) * 1.2 end
+  -- a piece shorter than its first ratio is drawn at that ratio, a touch long
+  if L < th * RATIOS[1] then L = th * RATIOS[1] end
+  local r = L / th
+  local j = 1
+  while j < NR and r > RATIO_CUT[j] do j = j + 1 end
+  return (kind - 1) * NR + j, L / STROKE_LEN
+end
+Core.strokeSprite = strokeSprite
+
 local function figureShow(sim, i, e, ax, ay, s, ox, oy, z, size)
   local h = sim.eH[e]
   local x, y = ax + ox * s, ay + oy * s
@@ -673,6 +736,13 @@ local function ifree(sim, n)
   sim.eInst[slot] = sim.eInst[slot] - 1
   sim.ifreeTop = sim.ifreeTop + 1
   sim.ifree[sim.ifreeTop] = n
+  -- a made figure goes back to the pool
+  local fig = sim.iFig[n]
+  if fig and fig.poolSlot and fig.poolSlot > 0 then
+    sim.figFreeTop = sim.figFreeTop + 1
+    sim.figFree[sim.figFreeTop] = fig.poolSlot
+  end
+  sim.iFig[n] = false
 end
 
 -- Give an instance c cells. All or nothing: a figure is never drawn with
@@ -696,6 +766,7 @@ end
 -- Turn one cell into rain: a short stream that leaves the figure and keeps
 -- going, stamping glyphs that fade in eight steps.
 local function cellToRain(sim, i, e, dx, dy, steps, set, ramp)
+  unstroke(sim, i)
   sim.pKind[i] = K_HEAD
   sim.pInst[i] = 0
   local d = sqrt(dx * dx + dy * dy)
@@ -725,6 +796,7 @@ end
 
 -- Turn one cell into a free mover (an ember, a chip, a falling bit).
 local function cellToMover(sim, i, e, vx, vy, ay, drag, life, set, ramp)
+  unstroke(sim, i)
   sim.pKind[i] = K_MOVER
   sim.pInst[i] = 0
   sim.pVX[i], sim.pVY[i], sim.pAY[i], sim.pDrag[i] = vx, vy, ay, drag
@@ -1236,8 +1308,18 @@ end
 --  attach fixed to the bar (wings on its ends, fangs on its edges), alive
 spawn.figure = function(sim, e, L, li, slot)
   sim.noRoom = false
-  local figs = L.figures
-  local fig = figs[floor(rnd(sim) * #figs) + 1]
+  local kinds = L.kinds
+  local fig
+  if kinds then
+    -- a new one every time: its own proportions, curl, lean and side
+    if sim.figFreeTop == 0 then return false end
+    fig = ns.Shapes.make(kinds[floor(rnd(sim) * #kinds) + 1], sim.figScratch, L.pal, rnd, sim,
+      L.shapeSize)
+    if not fig then return false end
+  else
+    local figs = L.figures
+    fig = figs[floor(rnd(sim) * #figs) + 1]
+  end
   local g = sim.eG[e]
   local w, h = sim.eW[e], sim.eH[e]
   local scale = L.size * g * (L.sizeVar > 0 and (1 - L.sizeVar + rnd(sim) * 2 * L.sizeVar) or 1)
@@ -1257,7 +1339,18 @@ spawn.figure = function(sim, e, L, li, slot)
   end
   local n = ialloc(sim, e, I_FIG, li)
   if not n then return false end
-  if not icells(sim, n, e, li, fig.n) then ifree(sim, n) return false end
+  -- as many particles as its cells or its strokes, whichever it has more of
+  local need = fig.ns and fig.ns > fig.n and fig.ns or fig.n
+  if not icells(sim, n, e, li, need) then ifree(sim, n) return false end
+  if kinds then
+    -- the made figure takes a pool slot; that slot's old table is the next
+    -- one to be made into
+    local slot = sim.figFree[sim.figFreeTop]
+    sim.figFreeTop = sim.figFreeTop - 1
+    local old = sim.figPool[slot]
+    sim.figPool[slot], sim.figScratch = fig, old
+    fig.poolSlot, old.poolSlot = slot, 0
+  end
   sim.iFig[n] = fig
   sim.iScale[n] = scale
   sim.iPh[n] = rnd(sim) * 100
@@ -1294,7 +1387,7 @@ spawn.figure = function(sim, e, L, li, slot)
       sim.iMirror[n] = (side < 0) ~= (L.facing < 0)
     else
       sim.iX[n] = (rnd(sim) * 2 - 1) * w * L.spread
-      sim.iY[n] = h + NAME_ROOM * 0.5 + rnd(sim) * L.reach * g
+      sim.iY[n] = h + NAME_ROOM + rnd(sim) * L.reach * g
     end
   elseif motion == "hang" then
     local spread = (w - figW * 0.3) * L.spread
@@ -1475,6 +1568,12 @@ local function figFrame(sim, n, L, t)
   return (f % nf) + 1
 end
 
+-- The glow styles draw a shape's strokes, not its cells (Emanate.lua picks
+-- the style; only possible when the stroke sprites loaded).
+function Sim:setStrokes(on)
+  self.strokes = (on and NR > 0) and true or false
+end
+
 function Sim:_updateFigure(n, e, dt)
   local L = self.eTheme[e].layers[self.iLayer[n]]
   local fig = self.iFig[n]
@@ -1495,7 +1594,23 @@ function Sim:_updateFigure(n, e, dt)
   -- s); the rest are placed in the bar's space and projected
   local ax, ay, s
   local centred = false
-  if motion == "claw" then
+  local form = false
+  if motion == "claw" and L.form then
+    -- made from the light: its glyphs stream up out of the bar and gather
+    -- into the shape clear above the name, it holds there alive, then
+    -- bursts apart
+    form = true
+    by = h + NAME_ROOM + scale + self.iA[n] * (1 - recoil)
+    bx = bx + self.iVX[n] * dt
+    self.iX[n] = bx
+    clipLow = h
+    frame = f < 0.3 and 1 or figFrame(self, n, L, age)
+    if f > 0.85 then fade = 1 - (f - 0.85) / 0.15 * 0.5 end
+    if f >= 1 then
+      idissolve(self, n, L.dissolve == "rain" and 1 or 2)
+      return
+    end
+  elseif motion == "claw" then
     -- up out of the bar (25%), reach and grasp (50%), back down (25%)
     local up = smooth(f / 0.25) - smooth((f - 0.75) / 0.25)
     up = up * (1 - recoil)
@@ -1642,14 +1757,88 @@ function Sim:_updateFigure(n, e, dt)
   local energy = self.eEnergy[e] + self.sCombat[e] * 0.3
   local flick = L.flick
   local burn = (1 - fade) * 0.35
+  if self.strokes and fig.ns and fig.ns > 0 then
+    -- the glow styles: the shape's own strokes, each a sprite of light
+    local sn = fig.sn[frame]
+    -- above the bar, lifted so no stroke reaches down onto the name
+    local lift = clipLow == h and fig.slift or 0
+    local sx, sy, sl, sa, sw, sk = fig.sx[frame], fig.sy[frame], fig.sl[frame], fig.sa[frame],
+      fig.sw[frame], fig.sk[frame]
+    for k = 1, self.iN[n] do
+      local i = self.iCell[base + k]
+      if self.pAlive[i] and self.pInst[i] == n then
+        if k > sn then
+          setVis(self, i, false)
+        else
+          local ox, oy = sx[k] * scale, (sy[k] - 0.45 + lift) * scale - oy0
+          local ang = sa[k]
+          if mirror then ox, ang = -ox, pi - ang end
+          local len, th = sl[k] * scale, sw[k] * scale
+          local gather = 0
+          if form and f < 0.5 then
+            -- each stroke leaves the bar at its own time and draws itself out
+            local rk = sin(k * 12.9898 + self.iPh[n]) * 43758.5453
+            rk = rk - floor(rk)
+            local t = (f - 0.12 * rk) / 0.16
+            if t < 1 then
+              if t < 0 then t = 0 end
+              gather = 1 - t * t * (3 - 2 * t)
+              local gx = (rk * 2 - 1) * w * 0.9 - bx
+              ox = ox + (gx - ox) * gather
+              oy = oy + (h + 1 - by - oy) * gather
+              len = len * (1 - gather * 0.85)
+              th = th * (1 - gather * 0.6)
+            end
+          end
+          local y = onScreen and (ay + oy * s) or (by + oy)
+          if y < clipLow or y > clipHigh then
+            setVis(self, i, false)
+          else
+            local spr, side = strokeSprite(sk[k], len, th)
+            figureShow(self, i, e, ax, ay, s, ox, oy, z, side)
+            self.pBase[i] = scale * s
+            setVis(self, i, true)
+            setGlyph(self, i, 1)
+            setFlip(self, i, false)
+            setStroke(self, i, spr, ang)
+            local t = fig.stone[k] + fig.sshim[k] * sin(age * 7.3 + k * 1.7) - energy * 0.08 + burn
+            local r, gg, b = rampColor(fig.sramp[k], t)
+            r, gg, b = coolDepth(self, r, gg, b, z)
+            setColor(self, i, r, gg, b)
+            setAlpha(self, i, da * fig.sbright[k] * (1 - gather * 0.7))
+          end
+        end
+      end
+    end
+    return
+  end
+  for k = fig.n + 1, self.iN[n] do
+    local i = self.iCell[base + k]
+    if self.pAlive[i] and self.pInst[i] == n then setVis(self, i, false) end
+  end
   for k = 1, fig.n do
     local i = self.iCell[base + k]
     if self.pAlive[i] and self.pInst[i] == n then
+      if self.pSpr[i] ~= 0 then unstroke(self, i) end
       local gl = cells[k]
       local col, row = fig.col[k], fig.row[k]
       local ox = (col - (cols + 1) / 2) * pitchX
       if mirror then ox = -ox end
       local oy = (rows - row) * pitchY - oy0
+      local gather = 0
+      if form and f < 0.5 then
+        -- each glyph leaves the bar at its own place and time
+        local rk = sin(k * 12.9898 + self.iPh[n]) * 43758.5453
+        rk = rk - floor(rk)
+        local t = (f - 0.12 * rk) / 0.16          -- all in place by f = 0.28
+        if t < 1 then
+          if t < 0 then t = 0 end
+          gather = 1 - t * t * (3 - 2 * t)
+          local sx = (rk * 2 - 1) * w * 0.9 - bx
+          ox = ox + (sx - ox) * gather
+          oy = oy + (h + 1 - by - oy) * gather
+        end
+      end
       -- cells still inside the bar (climbing out, hanging down) are hidden
       local y = onScreen and (ay + oy * s) or (by + oy)
       if gl == 0 or y < clipLow or y > clipHigh then
@@ -1668,7 +1857,7 @@ function Sim:_updateFigure(n, e, dt)
         local r, gg, b = rampColor(fig.cramp[k], t)
         r, gg, b = coolDepth(self, r, gg, b, z)
         setColor(self, i, r, gg, b)
-        setAlpha(self, i, da * fig.bright[k])
+        setAlpha(self, i, da * fig.bright[k] * (1 - gather * 0.5))
       end
     end
   end
