@@ -136,228 +136,114 @@ Themes.compileRamp = compileRamp
 local ART = {}
 Themes.ART = ART
 
--- The damned: a screaming soul, arms thrown up.
-ART.damned = {
-  frames = {
-    { [[\  ___  /]],
-      [[ \(;O;)/]],
-      [[  \|||/]],
-      [[   |||]],
-      [[   / \]] },
-    { [[|  ___  |]],
-      [[ \(;o;)/]],
-      [[  /|||\]],
-      [[   |||]],
-      [[   | |]] },
-    { [[\  ___  /]],
-      [[ |(;0;)|]],
-      [[  \|||/]],
-      [[   |||]],
-      [[  _/ \_]] },
-  },
-  parts = { [";"] = "e", O = "m", o = "m", ["0"] = "m", _ = "d" },
-}
+-- Every figure is a weapon, a claw, a fang, a talon, a beak, or a shape of
+-- the element itself: never a face and never a whole creature. Each is short
+-- (three to five rows) and its bottom row starts inside the bar, so it bursts
+-- out of the bar's edge and sinks back without towering over the plate.
 
--- A taloned hand clawing up out of the bar: reaching, curling, gripping.
+-- A taloned hand tearing up out of the bar: hooked nails out, then clenched.
 ART.claw = {
   frames = {
-    { [[  .  .  .]],
-      [[ /) /) /)]],
-      [[( ( ( ( (]],
-      [[ \ ' ' ' |]],
-      [[  \     /]],
-      [[   )   (]],
-      [[   |   |]] },
-    { [[ ,  ,  ,]],
-      [[ )) )) ))]],
-      [[( ( ( ( (]],
-      [[ \ ' ' ' |]],
-      [[  \     /]],
-      [[   )   (]],
-      [[   |   |]] },
+    { [[,   ,   ,]],
+      [[ \\  \\  \\]],
+      [[  ))  ))  ))]],
+      [[ //  //  //]] },
     { [[]],
-      [[ _  _  _]],
-      [[(_)(_)(_)]],
-      [[ \ ' ' ' |]],
-      [[  \     /]],
-      [[   )   (]],
-      [[   |   |]] },
+      [[ ,   ,   ,]],
+      [[  ))  ))  ))]],
+      [[ //  //  //]] },
+  },
+  parts = { [","] = "t", ["\\"] = "t", [")"] = "a", ["/"] = "d" },
+}
+
+-- A bird of prey's foot: three hooked talons spread, then snap shut.
+ART.talon = {
+  frames = {
+    { [[\\  ||  //]],
+      [[ \\ || //]],
+      [[  \\||//]],
+      [[    ||]] },
+    { [[]],
+      [[  \\||//]],
+      [[   )||(]],
+      [[    ||]] },
+  },
+  parts = { ["\\"] = "t", ["/"] = "t", ["|"] = "a", [")"] = "t", ["("] = "t" },
+}
+
+-- A hooked raptor's beak, side on: it gapes, then bites shut.
+ART.beak = {
+  frames = {
+    { [[ ._]],
+      [[/  `-._]],
+      [[\__    ▼]],
+      [[   `--']] },
+    { [[ ._]],
+      [[/  `-._]],
+      [[\______▼]] },
   },
   paint = {
-    { [[  t  t  t]], [[ tt tt tt]], [[a a a a a]], [[ a d d d a]], [[  a     a]], [[   a   a]], [[   a   a]] },
-    { [[ t  t  t]], [[ tt tt tt]], [[a a a a a]], [[ a d d d a]], [[  a     a]], [[   a   a]], [[   a   a]] },
-    { [[]], [[ a  a  a]], [[aaaaaaaaa]], [[ a d d d a]], [[  a     a]], [[   a   a]], [[   a   a]] },
+    { [[ dd]], [[a  aaaa]], [[ddd    t]], [[   ddd]] },
+    { [[ dd]], [[a  aaaa]], [[dddddddt]] },
   },
-}
-
--- A demon's face in a ring of fire: brows down, eyes burning, the jaw drops.
-ART.infernoface = {
-  frames = {
-    { [[   (  )  (]],
-      [[  ) .-''-. )]],
-      [[ ( / \  / \ (]],
-      [[  | (o)(o) |]],
-      [[   \  /\  /]],
-      [[    |vVVv|]],
-      [[    `----']] },
-    { [[   )  (  )]],
-      [[  ( .-''-. (]],
-      [[ ) / \  / \ )]],
-      [[  | (O)(O) |]],
-      [[   \  /\  /]],
-      [[    |vVVv|]],
-      [[    |    |]],
-      [[    |^^^^|]] },
-  },
-  paint = {
-    { [[   f  f  f]], [[  f dddddd f]], [[ f d d  d d f]], [[  a aea aea a]], [[   a  dd  a]],
-      [[    atttta]], [[    dddddd]] },
-    { [[   f  f  f]], [[  f dddddd f]], [[ f d d  d d f]], [[  a aea aea a]], [[   a  dd  a]],
-      [[    atttta]], [[    a    a]], [[    atttta]] },
-  },
-}
-
--- A great skull crowned in fire; the jaw drops.
-ART.bigskull = {
-  frames = {
-    { [[ )  (  )  (]],
-      [[(  .-'''-.  )]],
-      [[ ) /_\ /_\ (]],
-      [[  |  @   @  |]],
-      [[   \   ^   /]],
-      [[    |"|"|"|]] },
-    { [[ (  )  (  )]],
-      [[)  .-'''-.  (]],
-      [[ ( /_\ /_\ )]],
-      [[  |  @   @  |]],
-      [[   \   ^   /]],
-      [[    |     |]],
-      [[    |"|"|"|]] },
-  },
-  paint = {
-    { [[ f  f  f  f]], [[f  ddddddd  f]], [[ f ddd ddd f]], [[  a  e   e  a]], [[   a   d   a]], [[    ttttttt]] },
-    { [[ f  f  f  f]], [[f  ddddddd  f]], [[ f ddd ddd f]], [[  a  e   e  a]], [[   a   d   a]], [[    a     a]],
-      [[    ttttttt]] },
-  },
-}
-
--- A horned head: eyes open, then the jaws open.
-ART.horned = {
-  frames = {
-    { [[\_       _/]],
-      [[  \_____/]],
-      [[  ( o o )]],
-      [[   \ w /]],
-      [[    '-']] },
-    { [[\_       _/]],
-      [[  \_____/]],
-      [[  ( O O )]],
-      [[   |vvv|]],
-      [[   |^^^|]] },
-  },
-  parts = { o = "e", O = "e", w = "t", v = "t", ["^"] = "t", _ = "d", ["'"] = "d", ["-"] = "d" },
-}
-
--- A skull with fire licking off its crown; the jaw drops.
-ART.fireskull = {
-  frames = {
-    { [[ ( ) ( )]],
-      [[ .-'''-.]],
-      [[/ @   @ \]],
-      [[\   ^   /]],
-      [[ |"|"|"|]] },
-    { [[ ) ( ) (]],
-      [[ .-'''-.]],
-      [[/ @   @ \]],
-      [[\   ^   /]],
-      [[ |     |]],
-      [[ |"|"|"|]] },
-  },
-  paint = {
-    { [[ f f f f]], [[ ddddddd]], [[a e   e a]], [[a   d   a]], [[ ttttttt]] },
-    { [[ f f f f]], [[ ddddddd]], [[a e   e a]], [[a   d   a]], [[ d     d]], [[ ttttttt]] },
-  },
-}
-
--- A skull: the jaw drops.
-ART.skull = {
-  frames = {
-    { [[ .---.]],
-      [[/ @ @ \]],
-      [[\  ^  /]],
-      [[ |"|"|]] },
-    { [[ .---.]],
-      [[/ @ @ \]],
-      [[\  ^  /]],
-      [[ |   |]],
-      [[ |"|"|]] },
-  },
-  parts = { ["@"] = "e", ['"'] = "t", ["^"] = "d", ["."] = "d", ["-"] = "d" },
-}
-
--- A skeleton's hand: finger bones over the two forearm bones.
-ART.bonehand = {
-  frames = {
-    { [[! ! ! !]],
-      [[| | | |]],
-      [[ \|||/]],
-      [[  )|(]],
-      [[  |:|]],
-      [[  |:|]] },
-    { [[ . . .]],
-      [[(||||]],
-      [[ \|||/]],
-      [[  )|(]],
-      [[  |:|]],
-      [[  |:|]] },
-  },
-  parts = { ["!"] = "t", ["."] = "t", [":"] = "d" },
-}
-
--- A wraith: hood, burning eyes, a ragged tail.
-ART.wraith = {
-  frames = {
-    { [[ .-"-.]],
-      [[( o o )]],
-      [[ \ O /]],
-      [[ /   \]],
-      [[ ~^~^~]] },
-    { [[ .-"-.]],
-      [[( - - )]],
-      [[ \ o /]],
-      [[ \   /]],
-      [[ ^~^~^]] },
-  },
-  parts = { o = "e", ["-"] = "e", O = "m", ["~"] = "d", ["^"] = "d" },
-}
-
--- A wolf's face: ears up, then a snarl.
-ART.wolf = {
-  frames = {
-    { [[/\___/\]],
-      [[( o o )]],
-      [[ \ ^ /]],
-      [[  \_/]] },
-    { [[/\___/\]],
-      [[( O O )]],
-      [[ \vvv/]],
-      [[  ^^^]] },
-  },
-  parts = { o = "e", O = "e", v = "t", ["^"] = "t", _ = "d" },
 }
 
 -- Jaws: open wide out of the bar, then snap shut.
 ART.jaws = {
   frames = {
-    { [[\VVVVV/]],
+    { [[\▼▼▼▼▼/]],
       [[ \   /]],
       [[ /   \]],
-      [[/^^^^^\]] },
+      [[/▲▲▲▲▲\]] },
     { [[ _____]],
-      [[<VVVVV>]],
-      [[<^^^^^>]] },
+      [[<▼▼▼▼▼>]],
+      [[<▲▲▲▲▲>]] },
   },
-  parts = { V = "t", ["^"] = "t", _ = "d", ["<"] = "d", [">"] = "d" },
+  parts = { ["▼"] = "t", ["▲"] = "t", _ = "d", ["<"] = "d", [">"] = "d" },
+}
+
+-- Two fangs dripping venom.
+ART.fangs = {
+  frames = {
+    { [[\_   _/]],
+      [[  ▼ ▼]],
+      [[  ! !]],
+      [[  . .]] },
+    { [[\_   _/]],
+      [[  ▼ ▼]],
+      [[  : :]],
+      [[]],
+      [[  ' ']] },
+  },
+  parts = { ["▼"] = "t", ["!"] = "x", [":"] = "x", ["."] = "x", ["'"] = "x", _ = "d" },
+}
+
+-- A scorpion's tail, the sting curled over.
+ART.sting = {
+  frames = {
+    { [[ ,-.]],
+      [[(   \]],
+      [[ \  |]],
+      [[  ) |]] },
+    { [[  ,-.]],
+      [[ (   ▼]],
+      [[  \  |]],
+      [[  ( /]] },
+  },
+  parts = { [","] = "t", ["▼"] = "t" },
+}
+
+-- A crab's or scorpion's pincer: open, then clamped.
+ART.pincer = {
+  frames = {
+    { [[(\ /)]],
+      [[ \ /]],
+      [[  |]] },
+    { [[ (|)]],
+      [[  V]],
+      [[  |]] },
+  },
+  parts = { ["("] = "t", [")"] = "t", ["|"] = "d" },
 }
 
 -- Claw marks raked across the air: drawn in one stroke, then gone.
@@ -372,198 +258,43 @@ ART.rake = {
   parts = { ["/"] = "t" },
 }
 
--- A bear's head.
-ART.bear = {
+-- A skeleton's hand: finger bones over the two forearm bones.
+ART.bonehand = {
   frames = {
-    { [[(\_____/)]],
-      [[ / o o \]],
-      [[ \  0  /]],
-      [[  '-v-']] },
-    { [[(\_____/)]],
-      [[ / O O \]],
-      [[ | vvv |]],
-      [[  \^^^/]] },
+    { [[! ! ! !]],
+      [[| | | |]],
+      [[ \|||/]],
+      [[  )|(]] },
+    { [[ . . .]],
+      [[(||||]],
+      [[ \|||/]],
+      [[  )|(]] },
   },
-  parts = { o = "e", O = "e", ["0"] = "m", v = "t", ["^"] = "t", _ = "d", ["'"] = "d", ["-"] = "d" },
+  parts = { ["!"] = "t", ["."] = "t", [":"] = "d" },
 }
 
--- A boar: tusks and a snout.
-ART.boar = {
+-- A reaper's scythe: the long blade hooks off the top of the haft.
+ART.scythe = {
   frames = {
-    { [[ /\   /\]],
-      [[( o   o )]],
-      [[ )(o_o)(]],
-      [[ '|   |']] },
-    { [[ /\   /\]],
-      [[( O   O )]],
-      [[ )(o_o)(]],
-      [[ (|   |)]] },
+    { [[ ____]],
+      [[|    `--._]],
+      [[|]],
+      [[|]] },
   },
-  paint = {
-    { [[ dd   dd]], [[a e   e a]], [[ adxdxda]], [[ tt   tt]] },
-    { [[ dd   dd]], [[a e   e a]], [[ adxdxda]], [[ tt   tt]] },
-  },
+  paint = { { [[ aaaa]], [[d    tttt]], [[d]], [[d]] } },
 }
 
--- A spider: legs step as it runs.
-ART.spider = {
+-- Ice: a cluster of crystal spikes bursting up, small, then full.
+ART.shard = {
   frames = {
-    { [[\  __  /]],
-      [[ \(oo)/]],
-      [[ /(  )\]],
-      [[/  ""  \]] },
-    { [[|  __  |]],
-      [[ \(oo)/]],
-      [[ |(  )|]],
-      [[ \ "" /]] },
+    { [[  ▲]],
+      [[  █]],
+      [[▲ █ ▲]] },
+    { [[  ▲]],
+      [[▲ █ ▲]],
+      [[█ █ █]] },
   },
-  parts = { o = "e", ['"'] = "t", _ = "d" },
-}
-
--- A spider dropping on its thread.
-ART.dropspider = {
-  frames = {
-    { [[   |]],
-      [[   |]],
-      [[\ (oo) /]],
-      [[ \(  )/]],
-      [[ /    \]] },
-    { [[   |]],
-      [[   |]],
-      [[| (oo) |]],
-      [[ \(  )/]],
-      [[ |    |]] },
-  },
-  paint = {
-    { [[   x]], [[   x]], [[a deed a]], [[ ad  da]], [[ a    a]] },
-    { [[   x]], [[   x]], [[a deed a]], [[ ad  da]], [[ a    a]] },
-  },
-}
-
--- Fangs dripping venom.
-ART.fangs = {
-  frames = {
-    { [[\_   _/]],
-      [[  V V]],
-      [[  ! !]],
-      [[  . .]] },
-    { [[\_   _/]],
-      [[  V V]],
-      [[  : :]],
-      [[]],
-      [[  ' ']] },
-  },
-  parts = { V = "t", ["!"] = "x", [":"] = "x", ["."] = "x", ["'"] = "x", _ = "d" },
-}
-
--- A scorpion's tail, the sting curled over.
-ART.sting = {
-  frames = {
-    { [[ ,-.]],
-      [[(   \]],
-      [[ \  |]],
-      [[  ) |]],
-      [[ (  /]] },
-    { [[  ,-.]],
-      [[ (   v]],
-      [[  \  |]],
-      [[  ( /]],
-      [[   )]] },
-  },
-  parts = { [","] = "t", v = "t" },
-}
-
--- A bat: wings up, out, down.
-ART.bat = {
-  frames = {
-    { [[/\ ^v^ /\]] },
-    { [[__\^v^/__]] },
-    { [[  \^v^/]], [[ /     \]] },
-  },
-  parts = { v = "e", ["^"] = "e", _ = "d" },
-}
-
--- An owl that blinks.
-ART.owl = {
-  frames = {
-    { [[{o,o}]], [[|)__)]], [[-"-"-]] },
-    { [[{-,-}]], [[|)__)]], [[-"-"-]] },
-  },
-  paint = {
-    { [[aetea]], [[ad__d]], [[ttttt]] },
-    { [[addda]], [[ad__d]], [[ttttt]] },
-  },
-}
-
--- A bird, wings beating.
-ART.bird = {
-  frames = { { [[\v/]] }, { [[-v-]] }, { [[/v\]] } },
-  parts = { v = "t" },
-}
-
--- A crab, claws snapping.
-ART.crab = {
-  frames = {
-    { [[(\/)(o,,o)(\/)]], [[   /// \\\]] },
-    { [[(/\)(o,,o)(/\)]], [[   \\\ ///]] },
-  },
-  paint = {
-    { [[ttttaeddeatttt]], [[   ddd ddd]] },
-    { [[ttttaeddeatttt]], [[   ddd ddd]] },
-  },
-}
-
--- A crocodile's jaws breaking the surface.
-ART.croc = {
-  frames = {
-    { [[     __]],
-      [[ ___/ o\___]],
-      [[<vvvvvvvvv_)]] },
-    { [[     __]],
-      [[ ___/ O\___]],
-      [[<vvvvvvvvv \]],
-      [[ ^^^^^^^^^_)]] },
-  },
-  parts = { o = "e", O = "e", v = "t", ["^"] = "t", _ = "d" },
-}
-
--- A fish leaping.
-ART.fish = {
-  frames = { { [[><((('>]] }, { [[><(((°>]] } },
-  parts = { ["'"] = "e", ["°"] = "e", ["<"] = "d", [">"] = "t" },
-}
-
--- Eyes opening in the dark, then closing.
-ART.eyes = {
-  frames = {
-    { [[ _   _]] },
-    { [[(-) (-)]] },
-    { [[(o) (o)]] },
-    { [[(O) (O)]] },
-    { [[(o) (o)]] },
-    { [[(-) (-)]] },
-  },
-  parts = { o = "e", O = "e", ["-"] = "d", _ = "d" },
-}
-
--- A butterfly.
-ART.butterfly = {
-  frames = { { [[}i{]] }, { [[)i(]] }, { [[|i|]] } },
-  parts = { i = "d" },
-}
-
--- A storm cloud with lightning inside it.
-ART.cloud = {
-  frames = {
-    { [[  .--.]],
-      [[.(    ).]],
-      [[(___.__)]] },
-    { [[  .--.]],
-      [[.( /\ ).]],
-      [[(__/.__)]],
-      [[   /]] },
-  },
-  parts = { ["/"] = "h", ["\\"] = "h" },
+  parts = { ["▲"] = "h", ["█"] = "a" },
 }
 
 -- A stone fist rising out of the ground; a rune lights on its back.
@@ -572,15 +303,11 @@ ART.stonefist = {
     { [[ _______]],
       [[|_|_|_|_|]],
       [[|       |]],
-      [[ \_____/]],
-      [[  |   |]],
-      [[  |   |]] },
+      [[ \_____/]] },
     { [[ _______]],
       [[|_|_|_|_|]],
       [[|  ‡    |]],
-      [[ \_____/]],
-      [[  |   |]],
-      [[  |   |]] },
+      [[ \_____/]] },
   },
   parts = { ["‡"] = "x", _ = "d" },
 }
@@ -588,8 +315,8 @@ ART.stonefist = {
 -- A standing stone carved with a glowing rune.
 ART.menhir = {
   frames = {
-    { [[ _]], [[| |]], [[|†|]], [[| |]], [[|_|]] },
-    { [[ _]], [[| |]], [[|‡|]], [[| |]], [[|_|]] },
+    { [[ _]], [[| |]], [[|†|]], [[|_|]] },
+    { [[ _]], [[| |]], [[|‡|]], [[|_|]] },
   },
   parts = { ["†"] = "x", ["‡"] = "x", _ = "d" },
 }
@@ -612,20 +339,19 @@ ART.wing = {
   parts = { ["/"] = "d", ["\\"] = "d" },
 }
 
--- A dragon's head, breathing fire.
-ART.dragon = {
+-- An angel's wing of layered feathers (left; mirrored on the right).
+ART.angelwing = {
   frames = {
-    { [[   __/\__]],
-      [[  /  o   \__]],
-      [[ <  vvvv____>]],
-      [[  \_^^^^/]] },
-    { [[   __/\__]],
-      [[  /  O   \__]],
-      [[ <  vvvv    ~~]],
-      [[  \_^^^^__~~~]] },
+    { [[\\\]],
+      [[ \\\\]],
+      [[  \\\\\_]],
+      [[   `\\\\\']] },
+    { [[]],
+      [[_\\\]],
+      [[\\\\\\]],
+      [[ `\\\\\']] },
   },
-  parts = { o = "e", O = "e", v = "t", ["^"] = "t", ["~"] = "f", _ = "d" },
-  flick = "~",
+  parts = { ["`"] = "h", ["'"] = "d", _ = "d" },
 }
 
 -- A cog turning.
@@ -647,77 +373,63 @@ ART.piston = {
   parts = { ["="] = "x" },
 }
 
--- A puff of steam.
+-- A jet of steam.
 ART.steam = {
-  frames = { { [[ o]], [[o O]] }, { [[o 0]], [[ O]] }, { [[ O]], [[0 o]] } },
+  frames = { { [[ ~]], [[~ ~]] }, { [[~ ~]], [[ ~]] }, { [[ ~]], [[ ~ ~]] } },
 }
 
--- A sword.
+-- A sword, point up.
 ART.sword = {
   frames = {
-    { [[ /\]], [[ ||]], [[ ||]], [[ ||]], [[-++-]], [[ ||]] },
+    { [[ ▲]], [[ |]], [[-+-]], [[ |]] },
   },
-  paint = { { [[ tt]], [[ aa]], [[ aa]], [[ aa]], [[dxxd]], [[ dd]] } },
+  paint = { { [[ t]], [[ a]], [[dxd]], [[ d]] } },
 }
 
 -- A double-headed axe.
 ART.axe = {
   frames = {
-    { [[ _.|._]], [[(  |  )]], [[ `-|-']], [[   |]], [[   |]] },
+    { [[ _.|._]], [[(  |  )]], [[ `-|-']], [[   |]] },
   },
-  paint = { { [[ tt tt]], [[t  d  t]], [[ tt tt]], [[   d]], [[   d]] } },
+  paint = { { [[ tt tt]], [[t  d  t]], [[ tt tt]], [[   d]] } },
 }
 
 -- A war hammer.
 ART.hammer = {
   frames = {
-    { [=[ [###]]=], [=[ [###]]=], [[   ||]], [[   ||]], [[   ||]] },
+    { [=[ [###]]=], [=[ [###]]=], [[   ||]], [[   ||]] },
   },
-  paint = { { [[ taaat]], [[ taaat]], [[   dd]], [[   dd]], [[   dd]] } },
+  paint = { { [[ taaat]], [[ taaat]], [[   dd]], [[   dd]] } },
 }
 
--- A war banner on a pole.
-ART.banner = {
-  frames = {
-    { [[|>>>]], [[|>>]], [[|>]], [[|]], [[|]] },
-    { [[|>>]], [[|>>>]], [[|>]], [[|]], [[|]] },
-  },
-  parts = { [">"] = "x", ["|"] = "d" },
+-- A spear, point up.
+ART.spear = {
+  frames = { { [[ ▲]], [[/|\]], [[ |]], [[ |]] } },
+  paint = { { [[ t]], [[tat]], [[ d]], [[ d]] } },
 }
 
--- An eye that opens.
-ART.eye = {
+-- A warglaive: two curved blades on one grip, spinning.
+ART.glaive = {
   frames = {
-    { [[ ___]], [[(___)]] },
-    { [[ .-.]], [[(-o-)]], [[ '-']] },
-    { [[ .-.]], [[( ◎ )]], [[ '-']] },
-    { [[ .-.]], [[( O )]], [[ '-']] },
+    { [[\_     _/]],
+      [[  \_ _/]],
+      [=[   [=]]=] },
+    { [[ _/   \_]],
+      [=[/  [=]  \]=] },
   },
-  parts = { o = "e", ["◎"] = "e", O = "e", ["-"] = "d", ["'"] = "d", ["."] = "d", _ = "d" },
+  parts = { ["="] = "x", ["["] = "d", ["]"] = "d", ["\\"] = "t", ["/"] = "t" },
 }
 
--- A totem pole; its top face blinks.
-ART.totem = {
-  frames = {
-    { [[ _^_]], [[(o.o)]], [[ |=|]], [[(O_O)]], [[ |=|]] },
-    { [[ _^_]], [[(-.-)]], [[ |=|]], [[(O_O)]], [[ |=|]] },
-  },
-  parts = { o = "e", O = "e", ["-"] = "e", ["="] = "x", _ = "d", ["^"] = "x" },
+-- A dagger in flight.
+ART.dagger = {
+  frames = { { [[--|===>]] } },
+  paint = { { [[ddxtttt]] } },
 }
 
--- An angel's wing of layered feathers (left; mirrored on the right).
-ART.angelwing = {
-  frames = {
-    { [[\\\]],
-      [[ \\\\]],
-      [[  \\\\\_]],
-      [[   `\\\\\']] },
-    { [[]],
-      [[_\\\]],
-      [[\\\\\\]],
-      [[ `\\\\\']] },
-  },
-  parts = { ["`"] = "h", ["'"] = "d", _ = "d" },
+-- A dagger, point up.
+ART.dirk = {
+  frames = { { [[ ▲]], [[ |]], [[-+-]], [[ ']] } },
+  paint = { { [[ t]], [[ a]], [[dxd]], [[ d]] } },
 }
 
 -- A cross of light.
@@ -726,36 +438,10 @@ ART.cross = {
   parts = { ["+"] = "h" },
 }
 
--- A dagger.
-ART.dagger = {
-  frames = { { [[--|===>]] } },
-  paint = { { [[ddxtttt]] } },
-}
-
--- A star that twinkles.
+-- A star that flares.
 ART.star = {
   frames = { { [[ .]], [[-☆-]], [[ ']] }, { [[ |]], [[-★-]], [[ |]] }, { [[\ /]], [[ ★]], [[/ \]] } },
   parts = { ["☆"] = "h", ["★"] = "h" },
-}
-
--- A flower opening.
-ART.flower = {
-  frames = {
-    { [[ ,]], [[(@)]], [[ |]] },
-    { [[\|/]], [[-@-]], [[/|\]] },
-    { [[ _]], [[(@)]], [[ |/]] },
-  },
-  paint = {
-    { [[ d]], [[xhx]], [[ d]] },
-    { [[x x]], [[xhx]], [[ d]] },
-    { [[ x]], [[xhx]], [[ dd]] },
-  },
-}
-
--- A crane, wings open.
-ART.crane = {
-  frames = { { [[ \  /]], [[  \/]], [[ _/\_]] }, { [[__  __]], [[  \/]], [[ _/\_]] } },
-  parts = { _ = "d" },
 }
 
 ---------------------------------------------------------------------------
@@ -1196,425 +882,403 @@ local HOLYFIRE = { "ffffff", "fff8d0", "ffe070", "e0a020", "7a4a08" }
 local DRAGONFIRE = { "fffbe0", "ffd040", "ff8010", "d8300a", "6a0e04" }
 local ARCANEFIRE = { "ffffff", "f8d0ff", "c87aff", "6a3ad0", "200a50" }
 
--- Demons, warlocks: the damned clawing out of a burning pit.
+-- Every look follows one plan, so it reads as part of the plate: the mob's
+-- element hugs the whole bar as a tight aura, and its weapons, claws, fangs,
+-- talons or beaks burst out of the bar's edges for a moment and sink back.
+-- Nothing floats free, nothing climbs far, and no layer is filler.
+local AURA = { type = "flame", edge = 4, rate = 30, h0 = 3, h1 = 5, w0 = 1, w1 = 3, size = 9, life = 0.8,
+  z0 = -0.1, z1 = 0.8, embers = 0.8, sway = 2 }
+local function aura(t)
+  local out = {}
+  for k, v in pairs(AURA) do out[k] = v end
+  for k, v in pairs(t or {}) do out[k] = v end
+  return out
+end
+
+-- Demons, warlocks: a hellfire aura round the bar, taloned hands tearing up
+-- out of it, claw strikes at its ends, embers rising.
 LOOKS.hellfire = {
   palette = "hellfire", fire = FIRE, rainSet = "fireMid", rain = { "fff0c0", "ff9a2a", "c8300a", "4a0804" },
   embers = "embers", emberRamp = { "fffbe0", "ffb030", "ff4a10", "6a0a04" },
   wakeSet = "#@%", wake = { "ffb030", "c8300a", "3a0402" }, strideLen = 16,
   layers = {
-    { type = "flame", rate = 16, h0 = 3, h1 = 7, w0 = 2, w1 = 3, size = 12, z0 = -1.4, z1 = 0.9, life = 0.9, embers = 1.6 },
-    { type = "flame", rate = 8, h0 = 3, h1 = 5, w0 = 1, w1 = 2, size = 11, edge = 3, z0 = -0.6, z1 = 0.6, life = 0.7 },
-    { type = "figure", figures = { "damned", "damned", "infernoface", "bigskull", "fireskull" }, motion = "rise",
-      rate = 1.2, size = 12, life = 3.0, reach = 30, vy = 11, z0 = -0.5, z1 = 0.8, anim = 3.5, flick = 0.35 },
-    { type = "figure", figures = { "claw" }, motion = "claw", rate = 1.1, size = 12, life = 2.2, reach = 22,
-      z0 = -0.4, z1 = 1.0, anim = 2.5, pingpong = true, dissolve = "embers" },
-    { type = "rain", rate = 5, rate2 = 18, steps = 8, edge = 0, up = 0.2, spread = 1.0, fan = 0.5, size = 10,
-      head = "ffe0a0", z0 = -0.8, z1 = 0.8, trail = 0.8 },
-    { type = "figure", figures = { "horned", "infernoface" }, motion = "lunge", rate = 0.25, size = 12, life = 1.8,
-      reach = 18, z0 = -0.6, z1 = -0.2, toward = 1.5, flick = 0.35 },
-    { type = "rain", rate = 3, rate2 = 20, steps = 7, edge = 1, up = 1.4, spread = 0.5, fan = 0.4, size = 11,
-      head = "fff4c0", z0 = -0.4, z1 = 0.4, trail = 0.7 },
+    aura(),
+    { type = "flame", edge = 1, rate = 10, h0 = 3, h1 = 4, w0 = 1, w1 = 2, size = 9, z0 = -0.1, z1 = 0.4, life = 0.8,
+      embers = 1.0 },
+    { type = "figure", figures = { "claw", "claw", "talon" }, motion = "claw", rate = 1.0, size = 9, life = 1.6,
+      reach = 0, z0 = -0.3, z1 = 0.8, anim = 2.5, pingpong = true, dissolve = "embers" },
+    { type = "figure", figures = { "rake" }, motion = "flash", rate = 0.7, size = 9, life = 0.45, reach = 4,
+      endShare = 1.0, z0 = -0.2, z1 = 1.0, dissolve = "none" },
+    { type = "rain", rate = 3, rate2 = 18, steps = 4, edge = 1, up = 1.2, spread = 0.6, fan = 0.4, size = 8,
+      head = "ffe0a0", z0 = -0.1, z1 = 0.6, trail = 0.6 },
   },
 }
 
--- Demon hunters, fel creatures: the same pit, burning fel green, with wings.
+-- Demon hunters, fel creatures: fel fire round the bar, warglaives spinning
+-- up out of it, claws, and leathery wings on its ends.
 LOOKS.felfire = {
   palette = "felfire", fire = FELFIRE, rainSet = "fireMid", rain = { "f4ffd0", "8aff2a", "2a8a10", "0a2a04" },
   emberRamp = { "ffffff", "c8ff4a", "3ac81a", "0a3a06" },
   wakeSet = "#@%", wake = { "aaff3a", "2a8a10", "041a02" }, strideLen = 16,
   layers = {
-    { type = "flame", rate = 24, h0 = 5, h1 = 10, w0 = 2, w1 = 4, size = 12, z0 = -1.4, z1 = 0.9, embers = 1.6 },
-    { type = "flame", rate = 8, h0 = 3, h1 = 5, w0 = 1, w1 = 2, size = 11, edge = 3, z0 = -0.6, z1 = 0.6, life = 0.7 },
-    { type = "figure", figures = { "damned", "infernoface", "horned" }, motion = "rise", rate = 1.1, size = 12,
-      life = 2.8, reach = 24, vy = 9, z0 = -1.3, z1 = 0.6, anim = 3.5, flick = 0.35 },
-    { type = "figure", figures = { "claw" }, motion = "claw", rate = 1.2, size = 12, life = 2.2, reach = 22,
-      z0 = -0.8, z1 = 1.0, anim = 2.5, pingpong = true, dissolve = "embers" },
-    { type = "figure", figures = { "wing" }, motion = "attach", size = 12, anim = 3, pingpong = true,
-      anchors = { { -1, 3, false, -0.3 }, { 1, 3, true, -0.3 } }, lift = 6 },
-    { type = "rain", rate = 3, rate2 = 20, steps = 7, edge = 1, up = 1.4, spread = 0.5, size = 11,
-      head = "f4ffd0", z0 = -0.4, z1 = 0.4, trail = 0.7 },
+    aura(),
+    { type = "figure", figures = { "glaive" }, motion = "claw", rate = 0.9, size = 9, life = 1.5, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 6, dissolve = "embers" },
+    { type = "figure", figures = { "claw", "talon" }, motion = "claw", rate = 0.7, size = 9, life = 1.6, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 2.5, pingpong = true, dissolve = "embers" },
+    { type = "figure", figures = { "wing" }, motion = "attach", size = 10, anim = 3, pingpong = true,
+      anchors = { { -1, 3, false, -0.3 }, { 1, 3, true, -0.3 } }, lift = 3 },
+    { type = "rain", rate = 3, rate2 = 20, steps = 4, edge = 1, up = 1.2, spread = 0.5, size = 8,
+      head = "f4ffd0", z0 = -0.1, z1 = 0.4, trail = 0.6 },
   },
 }
 
--- Undead: skulls rise and drop their jaws, bone hands claw up, wraiths
--- drift, all in pale soul fire.
+-- Undead: pale soul fire round the bar, bone hands clawing up out of it, a
+-- reaper's scythe, grave dust falling off its underside.
 LOOKS.bone = {
   palette = "bone", fire = SOULFIRE, rainSet = "bone", rain = { "e8fff4", "8affc8", "2a9a6a", "0a2a1c" },
   embers = "ash", emberRamp = { "f0ece0", "a8a08a", "4a4636" },
   wakeSet = "∴", wake = { "c8ffe0", "4ab884", "0a3020" }, strideLen = 20,
   layers = {
-    { type = "flame", rate = 12, h0 = 3, h1 = 7, w0 = 1, w1 = 3, size = 11, z0 = -1.4, z1 = 0.6, life = 1.1,
-      baseSet = "@%#", midSet = "(){}", tipSet = "'`.,", embers = 0.8 },
-    { type = "figure", figures = { "skull", "skull", "wraith" }, motion = "rise", rate = 1.2, size = 12,
-      life = 3.0, reach = 26, vy = 8, z0 = -1.4, z1 = 0.5, anim = 2.2 },
-    { type = "figure", figures = { "bonehand" }, motion = "claw", rate = 1.4, size = 12, life = 2.4, reach = 24,
-      z0 = -0.8, z1 = 1.0, anim = 2, pingpong = true, dissolve = "rain" },
-    { type = "rain", rate = 5, rate2 = 16, steps = 9, edge = 2, up = -1.2, spread = 0.4, fan = 0.2, size = 11,
-      head = "e8fff4", z0 = -0.5, z1 = 0.5, trail = 1.0 },
+    aura({ baseSet = "@%#", midSet = "(){}", tipSet = "'`.,", rate = 20 }),
+    { type = "figure", figures = { "bonehand" }, motion = "claw", rate = 1.2, size = 9, life = 1.8, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 2, pingpong = true, dissolve = "rain" },
+    { type = "figure", figures = { "scythe" }, motion = "claw", rate = 0.5, size = 9, life = 1.8, reach = 0,
+      z0 = -0.3, z1 = 0.6, dissolve = "rain" },
+    { type = "rain", rate = 4, rate2 = 14, steps = 5, edge = 2, up = -1.2, spread = 0.4, fan = 0.2, size = 8,
+      head = "e8fff4", z0 = -0.1, z1 = 0.5, trail = 0.9 },
   },
 }
 
--- Death knights: skulls and bone hands in ice, frost rising, stars of rime.
+-- Death knights: frost round the bar, ice spikes and runeblades bursting
+-- out of it, bone hands, rime blowing off.
 LOOKS.rime = {
   palette = "rime", fire = FROSTFIRE, rainSet = "frost", rain = { "ffffff", "a8e4ff", "3a90d0", "0a2448" },
   embers = "frost", emberRamp = { "ffffff", "a8e8ff", "3a80c0" },
   wakeSet = "*", wake = { "e8fbff", "6ab8e8", "0e2a50" }, strideLen = 18,
   layers = {
-    { type = "flame", rate = 14, h0 = 3, h1 = 7, w0 = 1, w1 = 3, size = 11, z0 = -1.4, z1 = 0.6, life = 1.2,
-      baseSet = "#*x", midSet = "*+x", tipSet = "'.°", embers = 1.0 },
-    { type = "figure", figures = { "skull", "fireskull" }, motion = "rise", rate = 1.0, size = 12, life = 3.0,
-      reach = 26, vy = 8, z0 = -1.4, z1 = 0.5, anim = 2.2, flick = 0.25 },
-    { type = "figure", figures = { "bonehand", "claw" }, motion = "claw", rate = 1.3, size = 12, life = 2.4,
-      reach = 24, z0 = -0.8, z1 = 1.0, anim = 2, pingpong = true },
-    { type = "figure", figures = { "star" }, motion = "orbit", rate = 0.8, size = 11, life = 3, radius = 22,
-      height = 10, spin = 1.2, anim = 2 },
-    { type = "rain", rate = 4, rate2 = 14, steps = 8, edge = 1, up = 1.0, spread = 0.9, size = 11,
-      head = "ffffff", z0 = -0.6, z1 = 0.6, trail = 1.1 },
+    aura({ baseSet = "#*x", midSet = "*+x", tipSet = "'.°", rate = 20, life = 0.9 }),
+    { type = "figure", figures = { "shard" }, motion = "claw", rate = 1.2, size = 9, life = 1.6, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 3, dissolve = "rain" },
+    { type = "figure", figures = { "sword", "bonehand" }, motion = "claw", rate = 0.7, size = 9, life = 1.6,
+      reach = 0, z0 = -0.3, z1 = 0.9, anim = 2, pingpong = true },
+    { type = "rain", rate = 4, rate2 = 14, steps = 4, edge = 0, up = 0.6, spread = 0.9, size = 8,
+      head = "ffffff", z0 = -0.1, z1 = 0.6, trail = 0.9 },
   },
 }
 
--- Wolves, cats, hyenas, raptors: snarling heads, snapping jaws, claw rakes,
--- eyes in the dark.
+-- Wolves, cats, hyenas, raptors, hunters: jaws snapping out of the bar,
+-- claws, slashes at its ends, dust kicked off its underside.
 LOOKS.fang = {
   palette = "fang", fire = { "ffe0b0", "e8a050", "a85a20", "4a2408" }, rainSet = "dust",
   rain = { "f0d8a8", "b08a50", "5a4024" }, embers = "dust", emberRamp = { "f0d8b0", "a8865a", "4a3420" },
   wakeSet = "∴", wake = { "e8c890", "8a6438", "2a1c0e" }, strideLen = 18, wakeMirror = true,
   layers = {
-    { type = "figure", figures = { "wolf" }, motion = "rise", rate = 0.8, size = 12, life = 2.6, reach = 24,
-      vy = 6, z0 = -1.2, z1 = 0.5, anim = 1.6 },
-    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.9, size = 12, life = 1.6, reach = 18,
-      z0 = -0.6, z1 = 1.0, anim = 4, dissolve = "embers" },
-    { type = "figure", figures = { "rake" }, motion = "flash", rate = 1.2, size = 12, life = 0.45, reach = 26,
-      z0 = -0.3, z1 = 1.1, endShare = 0.5, dissolve = "none" },
-    { type = "figure", figures = { "eyes" }, motion = "flash", rate = 0.7, size = 11, life = 1.6, reach = 30,
-      z0 = -1.6, z1 = -0.8, endShare = 0.6, palette = "wild" },
-    { type = "rain", rate = 3, rate2 = 18, steps = 6, edge = 2, up = -0.6, spread = 1.0, size = 10,
-      head = "fff0d0", z0 = -0.3, z1 = 0.6, trail = 0.6 },
+    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.9, size = 9, life = 1.4, reach = 0,
+      z0 = -0.3, z1 = 0.9, anim = 4, dissolve = "embers" },
+    { type = "figure", figures = { "claw" }, motion = "claw", rate = 0.8, size = 9, life = 1.6, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 2.5, pingpong = true, dissolve = "embers" },
+    { type = "figure", figures = { "rake" }, motion = "flash", rate = 1.2, size = 10, life = 0.45, reach = 4,
+      endShare = 0.7, z0 = -0.3, z1 = 1.1, dissolve = "none" },
+    { type = "rain", rate = 3, rate2 = 18, steps = 4, edge = 2, up = -0.6, spread = 1.0, size = 8,
+      head = "fff0d0", z0 = -0.1, z1 = 0.6, trail = 0.6 },
   },
 }
 
--- Bears, boars, gorillas: big heads, fists and claws, dust.
+-- Bears, boars, gorillas: heavy claws tearing up out of the bar, jaws, big
+-- slashes, dust.
 LOOKS.brute = {
   palette = "brute", fire = { "f0dcc0", "b89a78", "6a5a48", "2a2018" }, rainSet = "dust",
   rain = { "e8d0b0", "a08060", "4a3828" }, embers = "dust", emberRamp = { "e8d8c0", "a08868", "4a3c2c" },
   wakeSet = "∴", wake = { "d8b890", "8a6a48", "2a2014" }, strideLen = 24, wakeMirror = true,
   layers = {
-    { type = "figure", figures = { "bear", "boar" }, motion = "rise", rate = 0.7, size = 12, life = 2.6,
-      reach = 22, vy = 5, z0 = -1.2, z1 = 0.4, anim = 1.5 },
-    { type = "figure", figures = { "claw" }, motion = "claw", rate = 1.1, size = 12, life = 1.9,
-      reach = 20, z0 = -0.7, z1 = 1.0, anim = 2.5, pingpong = true, dissolve = "embers" },
-    { type = "figure", figures = { "rake" }, motion = "flash", rate = 1.0, size = 13, life = 0.45, reach = 24,
-      z0 = -0.2, z1 = 1.1, endShare = 0.5, dissolve = "none", palette = "fang" },
-    { type = "rain", rate = 4, rate2 = 16, steps = 5, edge = 2, up = -0.4, spread = 1.2, fan = 0.6, size = 10,
-      head = "fff0d8", z0 = -0.3, z1 = 0.7, trail = 0.6 },
+    { type = "figure", figures = { "claw" }, motion = "claw", rate = 1.1, size = 10, life = 1.7, reach = 0,
+      z0 = -0.3, z1 = 0.9, anim = 2.5, pingpong = true, dissolve = "embers" },
+    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.5, size = 10, life = 1.4, reach = 0,
+      z0 = -0.3, z1 = 0.6, anim = 4, palette = "fang", dissolve = "embers" },
+    { type = "figure", figures = { "rake" }, motion = "flash", rate = 1.0, size = 11, life = 0.45, reach = 4,
+      endShare = 0.7, z0 = -0.2, z1 = 1.1, dissolve = "none", palette = "fang" },
+    { type = "rain", rate = 4, rate2 = 16, steps = 4, edge = 2, up = -0.4, spread = 1.2, fan = 0.6, size = 8,
+      head = "fff0d8", z0 = -0.1, z1 = 0.7, trail = 0.6 },
   },
 }
 
--- Spiders, scorpids, silithid, wasps: spiders run along the bar and drop on
--- threads, fangs drip venom, stings curl up, silk hangs.
+-- Spiders, scorpids, silithid, wasps: fangs dripping venom, stings and
+-- pincers out of the bar, venom dripping off its underside.
 LOOKS.venom = {
   palette = "venom", fire = { "f0ffb0", "b6ff3a", "5ab010", "1a4004" }, rainSet = "!:.'",
   rain = { "f0ffb0", "a8f02a", "4a9a10", "142a04" }, embers = "!:.'", emberRamp = { "e8ffa0", "8ae02a", "2a6a0a" },
   wakeSet = ":", wake = { "d8ff8a", "6ab01a", "1a3a04" }, strideLen = 10,
   layers = {
-    { type = "figure", figures = { "spider" }, motion = "crawl", rate = 1.2, size = 11, speed = 46, anim = 7,
-      hop = 1, z0 = -1.0, z1 = 0.8, facing = 1, mirror = false },
-    { type = "figure", figures = { "dropspider" }, motion = "hang", rate = 0.6, size = 11, life = 3, reach = 26,
-      anim = 5, z0 = -0.8, z1 = 0.6, sway = 6, swayRate = 1.5, dissolve = "none" },
-    { type = "figure", figures = { "fangs" }, motion = "claw", rate = 0.8, size = 12, life = 2.0, reach = 16,
-      anim = 2.5, z0 = -0.6, z1 = 0.9 },
-    { type = "figure", figures = { "sting" }, motion = "claw", rate = 0.6, size = 12, life = 2.2, reach = 20,
-      anim = 2, pingpong = true, z0 = -1.2, z1 = 0.2 },
-    { type = "tendril", rate = 1.2, len0 = 6, len1 = 12, size = 10, curl = 0.4, up = 0.2, wave = 0.05,
-      edge = 2, set = "|", pattern = "|||:", tipSet = ".", ramp = { "f0f0ff", "a8a0c8", "4a4060" },
-      tipRamp = { "e8ffa0", "a8f02a", "4a9a10" }, accent = ":", life = 2.5, z0 = -0.6, z1 = 0.6, taper = 0.2 },
+    { type = "figure", figures = { "fangs" }, motion = "claw", rate = 0.9, size = 9, life = 1.8, reach = 0,
+      anim = 2.5, z0 = -0.3, z1 = 0.9 },
+    { type = "figure", figures = { "sting", "pincer" }, motion = "claw", rate = 0.8, size = 9, life = 1.8,
+      reach = 0, anim = 2, pingpong = true, z0 = -0.3, z1 = 0.4 },
+    { type = "rain", rate = 5, rate2 = 15, steps = 5, edge = 2, up = -1.5, spread = 0.3, fan = 0.2, size = 8,
+      head = "f0ffb0", z0 = -0.1, z1 = 0.4, trail = 0.9 },
   },
 }
 
--- Bats, owls, carrion birds, wind serpents: bats wheel round the bar, an owl
--- blinks on its end, wind curls off it.
+-- Bats, owls, carrion birds, wind serpents: talons rake up out of the bar,
+-- a beak strikes off its ends, wind curls off it.
 LOOKS.gale = {
   palette = "gale", fire = { "f4fbff", "c0e0f8", "7ab0e0", "2a5a90" }, rainSet = "~-'.,",
   rain = { "ffffff", "c8e4ff", "6aa8e0", "1e3c68" }, embers = "'.,`", emberRamp = { "f4fbff", "a8c8e8", "4a6a90" },
   wakeSet = "v", wake = { "e8f4ff", "8ab0d8", "2a3c5a" }, strideLen = 26,
   layers = {
-    { type = "figure", figures = { "bat", "bat", "bird" }, motion = "orbit", rate = 1.6, size = 11, life = 3.2,
-      radius = 24, height = 16, spin = 1.8, anim = 9, depth = 1.4, bob = 6 },
-    { type = "figure", figures = { "owl" }, motion = "flash", rate = 0.35, size = 12, life = 3.0, reach = 14,
-      endShare = 1.0, loop = true, anim = 0.8, z0 = -0.3, z1 = 0.3, dissolve = "rain" },
-    { type = "rain", rate = 7, rate2 = 24, steps = 9, edge = 3, up = 0.2, spread = 0.4, fan = 0.0, curl = 1.4,
-      size = 11, head = "ffffff", z0 = -0.8, z1 = 0.8, trail = 0.8 },
+    { type = "figure", figures = { "talon" }, motion = "claw", rate = 1.1, size = 9, life = 1.5, reach = 0,
+      z0 = -0.3, z1 = 0.9, anim = 3, dissolve = "rain" },
+    { type = "figure", figures = { "beak" }, motion = "flash", rate = 0.6, size = 9, life = 0.9, reach = 3,
+      endShare = 1.0, z0 = -0.3, z1 = 0.6, anim = 4, dissolve = "rain" },
+    { type = "rain", rate = 6, rate2 = 24, steps = 6, edge = 3, up = 0.2, spread = 0.4, fan = 0.0, curl = 1.4,
+      size = 8, head = "ffffff", z0 = -0.1, z1 = 0.8, trail = 0.7 },
   },
 }
 
--- Crabs, crocolisks, turtles, sea serpents: crabs scuttle, jaws break the
--- surface, fish leap, water runs off the bar.
+-- Crabs, crocolisks, turtles, sea serpents: jaws breaking the surface,
+-- pincers, water running off the bar.
 LOOKS.tide = {
   palette = "tide", fire = { "e8ffff", "8ae8ff", "2aa8d8", "0a3a6a" }, rainSet = "water",
   rain = { "ffffff", "a8f0ff", "2aa8d8", "0a2a4a" }, embers = "water", emberRamp = { "ffffff", "8ae8ff", "2a7ab0" },
   wakeSet = "~", wake = { "c8f8ff", "4ab0d8", "0a2a48" }, strideLen = 16,
   layers = {
-    { type = "figure", figures = { "crab" }, motion = "crawl", rate = 0.7, size = 10, speed = 30, anim = 5,
-      z0 = -0.8, z1 = 0.8, mirror = false },
-    { type = "figure", figures = { "croc" }, motion = "claw", rate = 0.6, size = 11, life = 2.2, reach = 12,
-      anim = 3, z0 = -0.8, z1 = 0.6, palette = "marsh", dissolve = "rain" },
-    { type = "figure", figures = { "fish" }, motion = "crawl", rate = 0.9, size = 11, speed = 60, hop = 22,
-      anim = 2.2, z0 = -1.0, z1 = 0.9, facing = -1, mirror = false, dissolve = "rain" },
-    { type = "rain", rate = 8, rate2 = 15, steps = 8, edge = 2, up = -1.5, spread = 0.3, fan = 0.2, size = 11,
-      head = "ffffff", z0 = -0.4, z1 = 0.4, trail = 1.0 },
+    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.7, size = 9, life = 1.6, reach = 0,
+      anim = 3, z0 = -0.3, z1 = 0.6, palette = "marsh", dissolve = "rain" },
+    { type = "figure", figures = { "pincer" }, motion = "claw", rate = 0.9, size = 9, life = 1.6, reach = 0,
+      anim = 2.5, pingpong = true, z0 = -0.3, z1 = 0.8, dissolve = "rain" },
+    { type = "rain", rate = 7, rate2 = 15, steps = 5, edge = 2, up = -1.5, spread = 0.3, fan = 0.2, size = 8,
+      head = "ffffff", z0 = -0.1, z1 = 0.4, trail = 0.9 },
+    { type = "rain", rate = 3, rate2 = 18, steps = 3, edge = 1, up = 1.0, spread = 0.8, size = 8,
+      head = "ffffff", z0 = -0.1, z1 = 0.5, trail = 0.6 },
   },
 }
 
--- Other beasts: eyes in the dark, jaws, claw rakes, brambles.
+-- Other beasts: jaws, claws, slashes, thorned brambles out of the bar.
 LOOKS.wild = {
   palette = "wild", fire = { "e8f0c0", "a8c070", "5a7038", "1e2810" }, rainSet = "leaf",
   rain = { "e8f8b0", "9ac850", "4a7020", "142008" }, embers = "dust", emberRamp = { "e0e8c0", "8a9a68", "3a4428" },
   wakeSet = "∴", wake = { "d8e0b0", "7a8a58", "1e2414" }, strideLen = 18, wakeMirror = true,
   layers = {
-    { type = "figure", figures = { "eyes" }, motion = "flash", rate = 1.6, size = 11, life = 1.8, reach = 34,
-      z0 = -1.6, z1 = 0.2, endShare = 0.5 },
-    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.7, size = 12, life = 1.6, reach = 16,
-      z0 = -0.6, z1 = 1.0, anim = 4, palette = "fang", dissolve = "embers" },
-    { type = "figure", figures = { "rake" }, motion = "flash", rate = 0.9, size = 12, life = 0.45, reach = 24,
-      z0 = -0.2, z1 = 1.1, endShare = 0.5, dissolve = "none", palette = "fang" },
-    { type = "tendril", rate = 1.0, len0 = 6, len1 = 11, size = 10, curl = 1.2, up = 0.6, edge = 4,
-      set = "|/\\", pattern = "|/%|\\&", tipSet = "%&", ramp = { "c8e890", "6a9a3a", "2a4014" },
-      tipRamp = { "e8ffb0", "a8d860" }, accent = "%&", life = 3, z0 = -1.2, z1 = 0.4 },
+    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.7, size = 9, life = 1.4, reach = 0,
+      z0 = -0.3, z1 = 0.9, anim = 4, palette = "fang", dissolve = "embers" },
+    { type = "figure", figures = { "claw" }, motion = "claw", rate = 0.6, size = 9, life = 1.6, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 2.5, pingpong = true, palette = "fang", dissolve = "embers" },
+    { type = "figure", figures = { "rake" }, motion = "flash", rate = 0.9, size = 9, life = 0.45, reach = 4,
+      endShare = 0.7, z0 = -0.2, z1 = 1.1, dissolve = "none", palette = "fang" },
+    { type = "tendril", rate = 1.4, len0 = 4, len1 = 7, size = 8, curl = 1.2, up = 0.6, edge = 4,
+      set = "|/\\", pattern = "|>/|<\\", tipSet = "^", ramp = { "c8e890", "6a9a3a", "2a4014" },
+      tipRamp = { "f0f8d0", "c8e890" }, accent = "<>", life = 2.2, z0 = -0.1, z1 = 0.4 },
   },
 }
 
--- Critters: a butterfly and a few glowing motes. Gentle; it's a rabbit.
-LOOKS.mote = {
-  palette = "mote", fire = { "fffde0", "fff0a0", "e8c870", "8a7040" }, rainSet = "·°.'",
-  rain = { "fffbe0", "ffe8a0", "c8a860" }, embers = "·°.", emberRamp = { "ffffff", "fff0b0", "c8b070" },
-  wakeSet = "·", wake = { "fff8d0", "c8b880", "4a4430" }, strideLen = 14,
-  layers = {
-    { type = "figure", figures = { "butterfly" }, motion = "orbit", rate = 0.7, size = 10, life = 4, radius = 18,
-      height = 12, spin = 1.1, anim = 6, bob = 6 },
-    { type = "rain", rate = 1.5, rate2 = 8, steps = 4, edge = 1, up = 1.2, spread = 1.0, size = 9,
-      set = "·°.'", head = "fffbe0", z0 = -0.4, z1 = 0.4, trail = 1.2 },
-  },
-}
-
--- Elementals: storm clouds over the bar, lightning out of it, whirlwinds.
+-- Elementals, shamans: lightning cracks out of the bar, sparks crackle round
+-- it, wind coils off its top and ends.
 LOOKS.tempest = {
   palette = "tempest", fire = { "ffffff", "d8eeff", "9ac8ff", "6a6aff", "2a206a" }, rainSet = "storm",
   rain = { "ffffff", "c8e8ff", "7aa8ff", "3a3aa8", "10103a" }, embers = "spark",
   emberRamp = { "ffffff", "c8e8ff", "7a8aff" }, wakeSet = "'", wake = { "c8e8ff", "6a8ad8", "1a2050" }, strideLen = 14,
   layers = {
-    { type = "figure", figures = { "cloud" }, motion = "rise", rate = 0.7, size = 12, life = 3.2, reach = 20,
-      vy = 4, anim = 3, z0 = -1.4, z1 = 0.3 },
-    { type = "rain", rate = 2.2, steps = 9, edge = 0, up = 0.4, spread = 1.6, size = 12, instant = true,
+    aura({ rate = 22, h0 = 2, h1 = 4, embers = 1.2 }),
+    -- bolts: from the bar's ends out sideways, and up from behind the name
+    { type = "rain", rate = 2.2, steps = 6, edge = 3, up = 0.2, spread = 0.5, fan = 0.9, size = 9, instant = true,
       zig = 1.1, trail = 0.35, head = "ffffff", set = "storm", ramp = { "ffffff", "d8f0ff", "8aa8ff", "4a3ad0" },
-      z0 = -0.4, z1 = 1.0 },
-    { type = "tendril", rate = 1.4, len0 = 10, len1 = 18, size = 10, curl = 2.6, up = 0.8, edge = 4, wave = 0.04,
+      z0 = -0.1, z1 = 1.0 },
+    { type = "rain", rate = 1.4, steps = 7, edge = 1, up = 1.4, spread = 0.9, size = 9, instant = true,
+      zig = 1.2, trail = 0.35, head = "ffffff", set = "storm", ramp = { "ffffff", "d8f0ff", "8aa8ff", "4a3ad0" },
+      z0 = -0.1, z1 = 1.0 },
+    { type = "rain", rate = 7, rate2 = 26, steps = 2, edge = 3, up = 0.5, spread = 0.8, size = 7, set = "spark",
+      head = "ffffff", ramp = { "ffffff", "c8e8ff", "7aa8ff" }, z0 = -0.1, z1 = 0.8, trail = 0.5 },
+    { type = "figure", figures = { "spear" }, motion = "flash", rate = 0.5, size = 9, life = 0.4, reach = 3,
+      endShare = 0.6, z0 = -0.1, z1 = 0.8, dissolve = "rain" },
+    { type = "tendril", rate = 1.4, len0 = 6, len1 = 10, size = 8, curl = 2.6, up = 0.8, edge = 4, wave = 0.04,
       set = "~-'", pattern = "~-~'", tipSet = "'", ramp = { "f4fbff", "a8c8f0", "4a6aa8" },
-      tipRamp = { "ffffff", "d8f0ff" }, life = 2.4, z0 = -1.2, z1 = 1.0, zcurl = 2 },
+      tipRamp = { "ffffff", "d8f0ff" }, life = 2.0, z0 = -0.1, z1 = 1.0, zcurl = 2 },
   },
 }
 
--- Giants: stone fists and standing stones rise with glowing runes.
+-- Giants and totems: stone fists and rune stones heave up out of the bar,
+-- rock shards, grit pouring off it.
 LOOKS.monolith = {
   palette = "monolith", fire = { "e8fff8", "7affd8", "1ab89a", "0a4a3a" }, rainSet = "dust",
   rain = { "e8e0d0", "b0a690", "6a6250", "2a261e" }, embers = "dust", emberRamp = { "e8e0d0", "a89e88", "4a443a" },
   wakeSet = "∴", wake = { "d8d0c0", "8a8270", "2a2620" }, strideLen = 30,
   layers = {
-    { type = "figure", figures = { "stonefist" }, motion = "claw", rate = 0.5, size = 12, life = 3.0, reach = 22,
-      anim = 1.5, z0 = -1.0, z1 = 0.6, dissolve = "rain" },
-    { type = "figure", figures = { "menhir" }, motion = "claw", rate = 0.8, size = 12, life = 3.4, reach = 14,
-      anim = 2, z0 = -1.5, z1 = 0.4, dissolve = "rain" },
-    { type = "figure", figures = { "star" }, motion = "orbit", rate = 0.6, size = 10, life = 3.5, radius = 26,
-      height = 10, spin = 0.9, anim = 2, palette = "sigil" },
-    { type = "rain", rate = 5, rate2 = 12, steps = 6, edge = 2, up = -1.4, spread = 0.4, size = 10,
-      head = "f0ece0", z0 = -0.3, z1 = 0.3, trail = 0.9 },
+    { type = "figure", figures = { "stonefist" }, motion = "claw", rate = 0.5, size = 9, life = 2.2, reach = 0,
+      anim = 1.5, z0 = -0.3, z1 = 0.6, dissolve = "rain" },
+    { type = "figure", figures = { "menhir", "shard" }, motion = "claw", rate = 0.8, size = 9, life = 2.2,
+      reach = 0, anim = 2, z0 = -0.3, z1 = 0.4, dissolve = "rain" },
+    { type = "rain", rate = 5, rate2 = 12, steps = 4, edge = 2, up = -1.4, spread = 0.4, size = 8,
+      head = "f0ece0", z0 = -0.1, z1 = 0.3, trail = 0.9 },
   },
 }
 
--- Dragonkin, evokers: wings beat from the bar's ends, a dragon's head
--- breathes fire, flame pours off the top.
+-- Dragonkin, evokers: wings beating from the bar's ends, dragonfire round
+-- it, talons and fangs out of it.
 LOOKS.wyrmfire = {
   palette = "wyrmfire", fire = DRAGONFIRE, rainSet = "fireMid", rain = { "fff8d0", "ffb020", "e04a10", "5a0e04" },
   emberRamp = { "ffffff", "ffd040", "ff6010", "6a0e04" }, wakeSet = "#%", wake = { "ffb030", "c8400a", "3a0802" },
   strideLen = 22,
   layers = {
-    { type = "figure", figures = { "wing" }, motion = "attach", size = 17, anim = 3.2, pingpong = true,
-      anchors = { { -1, 3, false, -0.2 }, { 1, 3, true, -0.2 } }, lift = 14 },
-    { type = "flame", rate = 18, h0 = 4, h1 = 9, w0 = 2, w1 = 4, size = 12, z0 = -1.2, z1 = 0.8, embers = 1.4 },
-    { type = "figure", figures = { "dragon" }, motion = "lunge", rate = 0.35, size = 11, life = 2.0, reach = 16,
-      z0 = -0.5, z1 = -0.1, toward = 1.3 },
-    { type = "rain", rate = 3, rate2 = 20, steps = 7, edge = 1, up = 1.3, spread = 0.5, size = 11,
-      head = "fff8d0", z0 = -0.4, z1 = 0.4, trail = 0.7 },
+    { type = "figure", figures = { "wing" }, motion = "attach", size = 10, anim = 3.2, pingpong = true,
+      anchors = { { -1, 3, false, -0.2 }, { 1, 3, true, -0.2 } }, lift = 4 },
+    aura(),
+    { type = "figure", figures = { "talon", "jaws" }, motion = "claw", rate = 0.9, size = 9, life = 1.5,
+      reach = 0, z0 = -0.3, z1 = 0.8, anim = 3, dissolve = "embers" },
+    { type = "rain", rate = 3, rate2 = 20, steps = 4, edge = 1, up = 1.3, spread = 0.5, size = 8,
+      head = "fff8d0", z0 = -0.1, z1 = 0.4, trail = 0.6 },
   },
 }
 
--- Mechanical: cogs turn on the bar, pistons pump off its top, steam vents,
--- circuit traces run out of it.
+-- Mechanical: cogs turn on the bar's ends, pistons pump off its top, steam
+-- jets, circuit traces run along it.
 LOOKS.circuit = {
   palette = "circuit", fire = { "f4f8fa", "c8d4dc", "8a98a4", "4a5460" }, rainSet = "binary",
-  rain = { "e8fff8", "3affd0", "0a8a70", "042a22" }, embers = "spark", emberRamp = { "ffffff", "bff8ff", "3ac8e0" },
+  rain = { "f0fcff", "6ae0ff", "1a8ab8", "062a40" }, embers = "spark", emberRamp = { "ffffff", "bff8ff", "3ac8e0" },
   wakeSet = "=", wake = { "c8d4dc", "6a7a8a", "1e2630" }, strideLen = 14,
   layers = {
-    { type = "figure", figures = { "gear" }, motion = "attach", size = 13, anim = 6,
-      anchors = { { -1, 3, false, 0.2 }, { 1, 3, true, 0.2 }, { -0.45, 1, false, -0.6 }, { 0.45, 1, true, -0.6 } },
-      lift = 2 },
-    { type = "figure", figures = { "piston" }, motion = "attach", size = 11, anim = 5, pingpong = true,
-      anchors = { { -0.15, 1, false, -0.9 }, { 0.2, 1, false, -1.1 } }, lift = 1 },
-    { type = "figure", figures = { "steam" }, motion = "rise", rate = 1.4, size = 10, life = 1.8, reach = 18,
-      vy = 14, anim = 3, z0 = -1.2, z1 = 0.2, dissolve = "none" },
-    { type = "tendril", rate = 1.4, len0 = 8, len1 = 14, size = 10, curl = 0, wave = 0, edge = 0, up = 0,
-      set = "-|+", pattern = "--+||+", tipSet = "o", ramp = { "a8fff0", "3ac8a8", "0a4a3a" },
-      tipRamp = { "ffffff", "8affe8" }, accent = "+", life = 2.2, z0 = -1.0, z1 = 0.6, spread = 0.0 },
-    { type = "rain", rate = 4, rate2 = 22, steps = 8, edge = 0, up = 0.2, spread = 0.6, size = 10,
-      head = "e8fff8", z0 = -0.5, z1 = 0.7, trail = 0.8 },
+    { type = "figure", figures = { "gear" }, motion = "attach", size = 9, anim = 6,
+      anchors = { { -1, 3, false, 0.2 }, { 1, 3, true, 0.2 } }, lift = 0 },
+    { type = "figure", figures = { "piston" }, motion = "attach", size = 8, anim = 5, pingpong = true,
+      anchors = { { -0.6, 1, false, -0.9 }, { 0.6, 1, false, -1.1 } }, lift = 0 },
+    { type = "figure", figures = { "steam" }, motion = "rise", rate = 1.0, size = 8, life = 1.0, reach = 2,
+      vy = 6, anim = 3, z0 = -0.3, z1 = 0.2, dissolve = "none" },
+    { type = "tendril", rate = 1.6, len0 = 4, len1 = 8, size = 8, curl = 0, wave = 0, edge = 0, up = 0,
+      set = "-|+", pattern = "--+||+", tipSet = "o", ramp = { "c8f4ff", "4ab8e0", "0a4a6a" },
+      tipRamp = { "ffffff", "8ae8ff" }, accent = "+", life = 1.8, z0 = -0.1, z1 = 0.6, spread = 0.0 },
   },
 }
 
--- Humanoids, ogres included: blades and fists thrust up out of the bar,
--- banners fly on its ends.
+-- Humanoids, ogres included: swords, axes, hammers and spears thrust up out
+-- of the bar; sparks fly off steel.
 LOOKS.warband = {
   palette = "warband", fire = { "ffe8c0", "ff9a3a", "d8401a", "601008" }, rainSet = "!|/\\",
   rain = { "fff0e0", "ffa070", "c83a1a", "4a0a04" }, embers = "embers", emberRamp = { "fff0d0", "ff9a3a", "a02a0a" },
   wakeSet = "∴", wake = { "d8c0a0", "8a6a48", "2a1c10" }, strideLen = 22, wakeMirror = true,
   layers = {
-    { type = "figure", figures = { "sword", "axe", "sword" }, motion = "claw", rate = 1.5, size = 12, life = 1.8,
-      reach = 18, z0 = -1.2, z1 = 0.9, anim = 1, dissolve = "embers" },
-    { type = "figure", figures = { "hammer" }, motion = "claw", rate = 0.8, size = 12, life = 1.8, reach = 18,
-      z0 = -0.5, z1 = 1.0, anim = 1, dissolve = "embers" },
-    { type = "figure", figures = { "banner" }, motion = "attach", size = 11, anim = 3,
-      anchors = { { -1, 1, false, -0.5 }, { 1, 1, false, -0.5 } } },
-    { type = "flame", rate = 6, h0 = 2, h1 = 4, w0 = 1, w1 = 2, size = 10, z0 = -1.2, z1 = 0.2, life = 0.8 },
+    { type = "figure", figures = { "sword", "axe", "sword" }, motion = "claw", rate = 1.3, size = 9, life = 1.5,
+      reach = 0, z0 = -0.3, z1 = 0.9, anim = 1, dissolve = "embers" },
+    { type = "figure", figures = { "hammer", "spear" }, motion = "claw", rate = 0.7, size = 9, life = 1.5,
+      reach = 0, z0 = -0.3, z1 = 1.0, anim = 1, dissolve = "embers" },
+    { type = "rain", rate = 3, rate2 = 26, steps = 3, edge = 1, up = 1.0, spread = 1.0, size = 7, set = "spark",
+      head = "ffffff", ramp = { "ffffff", "ffd0a0", "ff7a2a" }, z0 = -0.1, z1 = 0.6, trail = 0.5 },
   },
 }
 
--- Aberrations and the void: tentacles curl out of every edge, eyes open in
--- the dark around it.
+-- Aberrations and the void: tentacles curl out of every edge, a maw opens
+-- in the bar, void seeps off it.
 LOOKS.void = {
   palette = "void", fire = { "f0e0ff", "c09aff", "7a4ae0", "2a0a6a" }, rainSet = "void",
   rain = { "f0e0ff", "c09aff", "6a3ac8", "1e0a48" }, embers = "void", emberRamp = { "ffffff", "d8b8ff", "7a4ae0" },
   wakeSet = "o", wake = { "e0c8ff", "8a5ae0", "200a48" }, strideLen = 16,
   layers = {
-    { type = "tendril", rate = 3.2, len0 = 10, len1 = 20, size = 11, curl = 1.6, up = 0.4, wave = 0.16,
+    { type = "tendril", rate = 2.6, len0 = 6, len1 = 12, size = 9, curl = 1.6, up = 0.4, wave = 0.16,
       edge = 0, set = "Oo", pattern = "OOoOo°oo°", tipSet = "~", ramp = { "d8b8ff", "8a4ae8", "3a148a" },
-      tipRamp = { "ffd0f4", "ff6ad0" }, accent = "°", life = 3.2, z0 = -1.4, z1 = 1.0, zcurl = 1.6, taper = 0.45 },
-    { type = "figure", figures = { "eye" }, motion = "flash", rate = 1.2, size = 11, life = 2.2, reach = 30,
-      z0 = -1.6, z1 = 0.4, endShare = 0.5, anim = 2.5, dissolve = "rain" },
-    { type = "rain", rate = 3, rate2 = 12, steps = 7, edge = 0, up = 0.2, spread = 1.0, curl = 0.8, size = 10,
-      head = "ffffff", z0 = -0.8, z1 = 0.8, trail = 1.0 },
+      tipRamp = { "ffd0f4", "ff6ad0" }, accent = "°", life = 2.6, z0 = -0.1, z1 = 1.0, zcurl = 1.6, taper = 0.45 },
+    { type = "figure", figures = { "jaws" }, motion = "claw", rate = 0.5, size = 9, life = 1.6, reach = 0,
+      z0 = -0.3, z1 = 0.6, anim = 3, dissolve = "rain" },
+    { type = "rain", rate = 3, rate2 = 12, steps = 4, edge = 0, up = 0.2, spread = 1.0, curl = 0.8, size = 8,
+      head = "ffffff", z0 = -0.1, z1 = 0.8, trail = 0.8 },
   },
 }
 
--- Totems: a totem pole rises, runes and stones orbit, kanji rise.
-LOOKS.sigil = {
-  palette = "sigil", fire = { "fff4d0", "ffd070", "e09020", "6a3a08" }, rainSet = "kanji",
-  rain = { "fff4d0", "ffc850", "b07018", "3a1e04" }, embers = "rune", emberRamp = { "fff8e0", "ffd070", "a86a10" },
-  wakeSet = "†", wake = { "fff0c0", "c08a30", "3a2208" }, strideLen = 20,
-  layers = {
-    { type = "figure", figures = { "totem" }, motion = "claw", rate = 0.5, size = 11, life = 3.4, reach = 14,
-      anim = 1.2, z0 = -1.0, z1 = 0.4 },
-    { type = "figure", figures = { "star" }, motion = "orbit", rate = 0.6, size = 10, life = 3.5,
-      radius = 24, height = 12, spin = 1.0, anim = 2 },
-    -- standing stones go round on the ground, below the bar
-    { type = "figure", figures = { "menhir" }, motion = "orbit", ground = true, rate = 0.5, size = 7, life = 4.5,
-      radius = 22, depth = 0.8, spin = 0.6, anim = 2 },
-    { type = "rain", rate = 5, rate2 = 14, steps = 8, edge = 1, up = 1.2, spread = 0.8, size = 11,
-      head = "fffbe8", z0 = -0.6, z1 = 0.6, trail = 1.0 },
-  },
-}
-
--- Paladins, priests: angel wings on the ends, crosses of light rising, rays.
+-- Paladins, priests: wings of light on the bar's ends, holy blades and
+-- crosses rising out of it, rays.
 LOOKS.radiant = {
   palette = "radiant", fire = HOLYFIRE, rainSet = "holy", rain = { "ffffff", "fff4c0", "ffd060", "a87010" },
   embers = "holy", emberRamp = { "ffffff", "fff4c0", "e0b040" }, wakeSet = "+", wake = { "fffbe0", "e0c060", "4a3a10" },
   strideLen = 20,
   layers = {
-    { type = "figure", figures = { "angelwing" }, motion = "attach", size = 13, anim = 1.6, pingpong = true,
-      anchors = { { -1, 3, false, -0.4 }, { 1, 3, true, -0.4 } }, lift = 10 },
-    { type = "figure", figures = { "cross" }, motion = "rise", rate = 0.9, size = 11, life = 2.6, reach = 22,
-      vy = 10, anim = 2, z0 = -1.2, z1 = 0.6 },
-    { type = "flame", rate = 10, h0 = 3, h1 = 7, w0 = 1, w1 = 2, size = 11, z0 = -1.4, z1 = 0.6,
-      baseSet = "|!", midSet = "|!:", tipSet = "'.", life = 1.2, embers = 0.6, sway = 1.5 },
-    { type = "rain", rate = 5, rate2 = 16, steps = 10, edge = 1, up = 2.0, spread = 0.2, fan = 0.5, size = 11,
-      head = "ffffff", z0 = -0.6, z1 = 0.6, trail = 1.0 },
+    { type = "figure", figures = { "angelwing" }, motion = "attach", size = 10, anim = 1.6, pingpong = true,
+      anchors = { { -1, 3, false, -0.4 }, { 1, 3, true, -0.4 } }, lift = 3 },
+    aura({ baseSet = "|!", midSet = "|!:", tipSet = "'.", rate = 14, life = 1.0, embers = 0.4, sway = 1 }),
+    { type = "figure", figures = { "sword", "cross" }, motion = "claw", rate = 0.8, size = 9, life = 1.6, reach = 0,
+      z0 = -0.3, z1 = 0.6, anim = 2, dissolve = "rain" },
+    { type = "rain", rate = 4, rate2 = 16, steps = 5, edge = 1, up = 2.0, spread = 0.2, fan = 0.5, size = 8,
+      head = "ffffff", z0 = -0.1, z1 = 0.6, trail = 0.8 },
   },
 }
 
--- Rogues: daggers fly along the bar, eyes in the shadow, smoke coils.
+-- Rogues: daggers fly along the bar and stab up out of it, smoke coils off
+-- it.
 LOOKS.shade = {
   palette = "shade", fire = { "e0d8f0", "a898c8", "6a5a8a", "2a2040" }, rainSet = "smoke",
   rain = { "e8e0f8", "9a88c0", "4a3a6a", "18102a" }, embers = "smoke", emberRamp = { "e0d8f0", "8a7aa8", "2a2040" },
   wakeSet = ".", wake = { "c8b8e8", "6a5a8a", "1a1428" }, strideLen = 16,
   layers = {
-    { type = "figure", figures = { "dagger" }, motion = "crawl", rate = 1.8, size = 12, speed = 120, hop = 0,
-      anim = 1, z0 = -0.6, z1 = 1.0, lift = 6, dissolve = "embers" },
-    { type = "figure", figures = { "eyes" }, motion = "flash", rate = 1.3, size = 11, life = 1.8, reach = 30,
-      z0 = -1.6, z1 = 0.0, endShare = 0.6 },
-    { type = "tendril", rate = 2.0, len0 = 8, len1 = 14, size = 11, curl = 2.0, up = 0.8, wave = 0.1, edge = 4,
+    { type = "figure", figures = { "dagger" }, motion = "flash", rate = 1.2, size = 9, life = 0.5, reach = 2,
+      endShare = 1.0, z0 = -0.1, z1 = 1.0, dissolve = "embers" },
+    { type = "figure", figures = { "dirk" }, motion = "claw", rate = 1.0, size = 9, life = 1.2, reach = 0,
+      z0 = -0.3, z1 = 0.9, anim = 1, dissolve = "embers" },
+    { type = "tendril", rate = 1.6, len0 = 5, len1 = 9, size = 8, curl = 2.0, up = 0.8, wave = 0.1, edge = 4,
       set = "~-=", pattern = "~~-=~-", tipSet = "~", ramp = { "f4eeff", "b8a8e0", "5a4a80" },
-      tipRamp = { "e8ffb0", "9aff4a" }, life = 2.6, z0 = -1.4, z1 = 0.6, taper = 0.5 },
+      tipRamp = { "e8ffb0", "9aff4a" }, life = 2.2, z0 = -0.1, z1 = 0.6, taper = 0.5 },
   },
 }
 
--- Mages: stars wheel round the bar, an eye opens, arcane fire.
+-- Mages: arcane fire round the bar, crystal shards out of it, stars wheel
+-- close round it.
 LOOKS.arcane = {
   palette = "arcane", fire = ARCANEFIRE, rainSet = "rune", rain = { "ffffff", "f0c8ff", "b06aff", "3a1a8a" },
   embers = "stars", emberRamp = { "ffffff", "e8c8ff", "8a5ae0" }, wakeSet = "☆", wake = { "f0e0ff", "a870f0", "2a1260" },
   strideLen = 20,
   layers = {
-    { type = "figure", figures = { "star" }, motion = "orbit", rate = 2.0, size = 11, life = 3.4, radius = 24,
-      height = 12, spin = 1.6, anim = 3, depth = 1.5 },
-    { type = "figure", figures = { "eye" }, motion = "flash", rate = 0.5, size = 11, life = 2.0, reach = 28,
-      z0 = -1.2, z1 = 0.2 },
-    { type = "flame", rate = 12, h0 = 3, h1 = 7, w0 = 1, w1 = 3, size = 11, z0 = -1.4, z1 = 0.6,
-      baseSet = "*◇◆", midSet = "*+◇", tipSet = "'.·", life = 1.1, embers = 1.0 },
-    { type = "rain", rate = 4, rate2 = 16, steps = 8, edge = 0, up = 0.6, spread = 1.0, curl = 0.6, size = 11,
-      head = "ffffff", z0 = -0.6, z1 = 0.6, trail = 1.0 },
+    aura({ baseSet = "*◇◆", midSet = "*+◇", tipSet = "'.·", rate = 18, life = 0.9 }),
+    { type = "figure", figures = { "shard" }, motion = "claw", rate = 0.9, size = 9, life = 1.6, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 3, dissolve = "rain" },
+    { type = "figure", figures = { "star" }, motion = "orbit", rate = 1.2, size = 8, life = 3.0, radius = 6,
+      height = 6, spin = 1.6, anim = 3, depth = 1.2, bob = 2 },
+    { type = "rain", rate = 3, rate2 = 16, steps = 4, edge = 0, up = 0.6, spread = 1.0, curl = 0.6, size = 8,
+      head = "ffffff", z0 = -0.1, z1 = 0.6, trail = 0.8 },
   },
 }
 
--- Druids: vines with leaves and flowers grow out of the bar, an owl blinks.
+-- Druids: thorned vines grow out of the bar, claws tear up out of it,
+-- leaves fall.
 LOOKS.bloom = {
   palette = "bloom", fire = { "f0ffd0", "b8f06a", "5ab02a", "1a4a0a" }, rainSet = "leaf",
   rain = { "f0ffd0", "a8e050", "4a8a20", "142a06" }, embers = "leaf", emberRamp = { "f0ffd0", "b8f06a", "4a8a20" },
   wakeSet = "%", wake = { "c8f08a", "5a9a2a", "142a06" }, strideLen = 18,
   layers = {
-    { type = "tendril", rate = 2.4, len0 = 9, len1 = 18, size = 11, curl = 1.2, up = 0.7, wave = 0.08, edge = 4,
-      set = "|/\\", pattern = "|/%|\\&|/@", tipSet = "@*", ramp = { "c8e890", "6a9a3a", "1e3410" },
-      tipRamp = { "ffe8f4", "ff8ac8" }, accent = "%&@", life = 3.4, z0 = -1.3, z1 = 0.8, taper = 0.3 },
-    { type = "figure", figures = { "flower" }, motion = "claw", rate = 0.9, size = 11, life = 2.6, reach = 10,
-      anim = 1.5, z0 = -0.8, z1 = 0.8 },
-    { type = "figure", figures = { "owl" }, motion = "flash", rate = 0.25, size = 12, life = 3.0, reach = 12,
-      endShare = 1.0, loop = true, anim = 0.8, z0 = -0.3, z1 = 0.3, palette = "gale" },
+    { type = "tendril", rate = 2.2, len0 = 5, len1 = 10, size = 8, curl = 1.2, up = 0.7, wave = 0.08, edge = 4,
+      set = "|/\\", pattern = "|>/|<\\", tipSet = "%&", ramp = { "c8e890", "6a9a3a", "1e3410" },
+      tipRamp = { "f0ffd0", "b8f06a" }, accent = "<>", life = 2.6, z0 = -0.1, z1 = 0.8, taper = 0.3 },
+    { type = "figure", figures = { "claw" }, motion = "claw", rate = 0.6, size = 9, life = 1.6, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 2.5, pingpong = true, palette = "fang", dissolve = "embers" },
+    { type = "rain", rate = 3, rate2 = 12, steps = 4, edge = 2, up = -1.0, spread = 0.8, size = 8,
+      head = "f0ffd0", z0 = -0.1, z1 = 0.4, trail = 0.8 },
   },
 }
 
--- Monks: jade swirls, cranes, fists.
+-- Monks: jade and gold wind coiling off the bar, a spear thrust up out of
+-- it.
 LOOKS.jade = {
   palette = "jade", fire = { "f4fff8", "a8ffd8", "3ad898", "0e7a50", "04301e" }, rainSet = "~'.",
   rain = { "f4fff8", "8affc8", "2ab880", "0a3a24" }, embers = "~'.", emberRamp = { "ffffff", "a8ffd8", "3ac88a" },
   wakeSet = "~", wake = { "c8ffe8", "4ac898", "0a2a1c" }, strideLen = 18,
   layers = {
-    { type = "tendril", rate = 2.2, len0 = 10, len1 = 18, size = 10, curl = 2.8, up = 0.8, wave = 0.04, edge = 4,
+    { type = "tendril", rate = 2.0, len0 = 6, len1 = 10, size = 8, curl = 2.8, up = 0.8, wave = 0.04, edge = 4,
       set = "~-", pattern = "~-~-'", tipSet = "'", ramp = { "e8fff4", "5affb0", "0e6a48" },
-      tipRamp = { "fff4c8", "ffd86a" }, life = 2.4, z0 = -1.4, z1 = 1.0, zcurl = 2, taper = 0.5 },
-    { type = "figure", figures = { "crane" }, motion = "orbit", rate = 0.6, size = 11, life = 3.6, radius = 26,
-      height = 18, spin = 1.0, anim = 2.5 },
-    { type = "tendril", rate = 1.4, len0 = 6, len1 = 12, size = 10, curl = -2.4, up = 0.6, wave = 0.05, edge = 3,
+      tipRamp = { "fff4c8", "ffd86a" }, life = 2.0, z0 = -0.1, z1 = 1.0, zcurl = 2, taper = 0.5 },
+    { type = "tendril", rate = 1.2, len0 = 5, len1 = 8, size = 8, curl = -2.4, up = 0.6, wave = 0.05, edge = 3,
       set = "~-", pattern = "~-~'", tipSet = "°", ramp = { "fffbe8", "ffe08a", "c8a030" },
-      tipRamp = { "ffffff", "e8fff4" }, life = 2.0, z0 = -0.8, z1 = 0.8, zcurl = 1.5, taper = 0.5 },
+      tipRamp = { "ffffff", "e8fff4" }, life = 1.8, z0 = -0.1, z1 = 0.8, zcurl = 1.5, taper = 0.5 },
+    { type = "figure", figures = { "spear" }, motion = "claw", rate = 0.6, size = 9, life = 1.4, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 1, dissolve = "rain" },
   },
 }
 
--- Warriors: blades and steel, sparks, banners.
+-- Warriors: blades, axes and hammers thrust up out of the bar; sparks.
 LOOKS.steel = {
   palette = "steel", fire = { "fff0e0", "ffb07a", "e0502a", "601808" }, rainSet = "!|/\\",
   rain = { "ffffff", "c8d4e8", "7a8aa8", "2a3040" }, embers = "spark", emberRamp = { "ffffff", "ffd0a0", "e06020" },
   wakeSet = "∴", wake = { "d0d8e8", "7a8498", "1e2230" }, strideLen = 22, wakeMirror = true,
   layers = {
-    { type = "figure", figures = { "sword", "axe", "hammer" }, motion = "claw", rate = 1.8, size = 12, life = 1.6,
-      reach = 18, z0 = -1.3, z1 = 1.0, anim = 1, dissolve = "embers" },
-    { type = "figure", figures = { "banner" }, motion = "attach", size = 11, anim = 3,
-      anchors = { { -1, 1, false, -0.5 }, { 1, 1, false, -0.5 } }, palette = "warband" },
-    { type = "flame", rate = 8, h0 = 3, h1 = 5, w0 = 1, w1 = 2, size = 10, z0 = -1.2, z1 = 0.4, life = 0.8 },
+    { type = "figure", figures = { "sword", "axe", "hammer" }, motion = "claw", rate = 1.5, size = 9, life = 1.4,
+      reach = 0, z0 = -0.3, z1 = 1.0, anim = 1, dissolve = "embers" },
+    { type = "figure", figures = { "spear" }, motion = "claw", rate = 0.5, size = 9, life = 1.4, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 1, dissolve = "embers" },
+    { type = "rain", rate = 4, rate2 = 26, steps = 3, edge = 1, up = 1.0, spread = 1.0, size = 7, set = "spark",
+      head = "ffffff", ramp = { "ffffff", "ffd0a0", "ff7a2a" }, z0 = -0.1, z1 = 0.6, trail = 0.5 },
   },
 }
 
@@ -1623,12 +1287,13 @@ LOOKS.steel = {
 ---------------------------------------------------------------------------
 -- Creature types, as UnitCreatureType returns them on an English client.
 -- Other languages fall through to the class lookup or a neutral look.
+-- Critters and pets get nothing.
 Themes.BY_CREATURE = {
   Demon = "hellfire", Undead = "bone", Elemental = "tempest", Giant = "monolith",
   Dragonkin = "wyrmfire", Mechanical = "circuit", Humanoid = "warband", Aberration = "void",
-  ["Not specified"] = "void", ["Gas Cloud"] = "tempest", Totem = "sigil", Critter = "mote",
-  Beast = "wild", ["Wild Pet"] = "mote", ["Non-combat Pet"] = "mote",
+  ["Not specified"] = "void", ["Gas Cloud"] = "tempest", Totem = "monolith", Beast = "wild",
 }
+Themes.NONE = { Critter = true, ["Wild Pet"] = true, ["Non-combat Pet"] = true }
 -- Beast families (UnitCreatureFamily).
 Themes.BY_FAMILY = {
   Wolf = "fang", Cat = "fang", Hyena = "fang", Raptor = "fang", Fox = "fang", Devilsaur = "fang",
@@ -1646,14 +1311,16 @@ Themes.BY_CLASS = {
 }
 
 Themes.ORDER = { "hellfire", "felfire", "bone", "rime", "fang", "brute", "venom", "gale", "tide", "wild",
-  "mote", "tempest", "monolith", "wyrmfire", "circuit", "warband", "void", "sigil", "radiant", "shade",
-  "arcane", "bloom", "jade", "steel" }
+  "tempest", "monolith", "wyrmfire", "circuit", "warband", "void", "radiant", "shade", "arcane", "bloom",
+  "jade", "steel" }
 
 -- The look for a mob: class for players, then beast family, then creature
--- type. Any of them may be nil (unreadable or secret).
+-- type. Any of them may be nil (unreadable or secret). Critters and pets get
+-- none (nil).
 function Themes.pick(classFile, family, creatureType)
   if classFile and Themes.BY_CLASS[classFile] then return Themes.BY_CLASS[classFile] end
   if family and Themes.BY_FAMILY[family] then return Themes.BY_FAMILY[family] end
+  if creatureType and Themes.NONE[creatureType] then return nil end
   if creatureType and Themes.BY_CREATURE[creatureType] then return Themes.BY_CREATURE[creatureType] end
   return "void"
 end
