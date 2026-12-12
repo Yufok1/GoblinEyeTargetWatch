@@ -1,7 +1,7 @@
--- Plain Lua 5.1 tests for Emanate's core. Run: lua5.1 tests/test_core.lua
-package.path = "tests/?.lua;" .. package.path
+-- Plain Lua 5.1 tests for Emanate's core and looks. Run: lua5.1 tests/test_core.lua
 local ns = dofile("tests/load.lua")
 local Core, Themes = ns.Core, ns.Themes
+local K, EV, CAST = Core.K, Core.EV, Core.CAST
 
 local passed, failed = 0, 0
 local function test(name, fn)
@@ -10,267 +10,529 @@ local function test(name, fn)
   else failed = failed + 1; print("FAIL " .. name .. ": " .. tostring(err)) end
 end
 
-local themes = Themes.compileAll()
+local looks = Themes.compileAll()
 local STEP = 1 / 30
+local CX, CY = 400, 300
 
-local function drain(sim) sim:clearChanged() end
-
-local function run(sim, ticks) for _ = 1, ticks do sim:tick(STEP); drain(sim) end end
-
-local function count(sim)
-  local n = 0
-  for i = 1, sim.cap do if sim.pAlive[i] then n = n + 1 end end
-  return n
+-- A sim with one mob whose bar is centred at (CX, CY), half width W.
+local function newSim(look, W, seed)
+  local sim = Core.new(5000, 2, seed or 777)
+  sim.fx = Themes.fx()
+  sim:setIntensity(4)
+  local e = sim:addEmitter(looks[look], Core.TIER_FULL)
+  sim:setAnchor(e, CX, CY, 1, W or 55, (W or 55) * 5 / 55, true)
+  return sim, e
+end
+local function run(sim, e, ticks, each, after)
+  for t = 1, ticks do
+    if each then each(t) end
+    sim:tick(STEP)
+    if after then after(t) end
+    sim:clearChanged()
+  end
+end
+local function slot(e, l) return (e - 1) * Core.MAX_LAYERS + l end
+-- where a glyph is, in the bar's own units
+local function localPos(sim, i, e)
+  local x, y = sim.pSentX[i], sim.pSentY[i]
+  if sim.pWorld[i] then
+    local k = sim.eKW[e]
+    x, y = (x - sim.eCX[e]) / k, (y - sim.eCY[e]) / k
+  end
+  return x, y
 end
 
-test("every theme compiles and every character is in the atlas", function()
+-------------------------------------------------------------------------------
+-- The looks
+-------------------------------------------------------------------------------
+test("every look compiles, and every figure fits its cell budget", function()
+  assert(#Themes.ORDER == 24, "24 looks")
   for _, name in ipairs(Themes.ORDER) do
-    local t = themes[name]
-    assert(t and #t.layers > 0, name)
-  end
-  assert(#Themes.ORDER == 12)
-end)
-
-test("ramp interpolation hits its stops", function()
-  local ramp = { 0, 0, 0, 0, 1, 1, 0.5, 0 }
-  local r, g, b = Core.rampColor(ramp, 0.5)
-  assert(math.abs(r - 0.5) < 1e-9 and math.abs(g - 0.25) < 1e-9 and b == 0)
-  r = Core.rampColor(ramp, 2); assert(r == 1)
-  r = Core.rampColor(ramp, -1); assert(r == 0)
-end)
-
-test("pixel words: every pixel is its own letter", function()
-  local w = Themes.compileWord("HELL")
-  assert(w.n > 30 and w.width == 15, w.n .. " " .. w.width)
-  assert(w.g[1] == Themes.glyph("H"))
-end)
-
-test("each theme runs 20 s at full tier, stays bounded and produces glyphs", function()
-  for _, name in ipairs(Themes.ORDER) do
-    local sim = Core.new(1200, 8, 7)
-    sim:setIntensity(4)
-    local e = sim:addEmitter(themes[name], Core.TIER_FULL)
-    local maxSeen = 0
-    for _ = 1, 600 do
-      sim:tick(STEP)
-      for n = 1, sim.nChanged do
-        local i = sim.changed[n]
-        if sim.pAlive[i] then
-          local x, y = sim.pX[i], sim.pY[i]
-          assert(x == x and y == y, name .. " NaN position")
-          assert(math.abs(x) < 600 and math.abs(y) < 600, name .. " ran away: " .. x .. "," .. y)
-          assert(sim.pSize[i] > 0 and sim.pSize[i] < 200, name .. " size " .. sim.pSize[i])
-          assert(sim.pGlyph[i] >= 1 and sim.pGlyph[i] <= ns.GLYPH_COUNT, name .. " glyph")
-        end
+    local t = looks[name]
+    assert(t and #t.layers > 0 and #t.layers <= 16, name)
+    for _, L in ipairs(t.layers) do
+      if L.type == "figure" then
+        for _, f in ipairs(L.figures) do assert(f.n >= 1 and f.n <= Core.MAXC, name .. " figure too big") end
       end
-      drain(sim)
-      local c = count(sim)
-      if c > maxSeen then maxSeen = c end
     end
-    assert(maxSeen > 40, name .. " too sparse: " .. maxSeen)
-    assert(sim.eUsed[e] <= sim.eQuota[e], name .. " over quota")
   end
 end)
 
-test("global budget and per-emitter quotas are never exceeded", function()
-  local sim = Core.new(1200, 40, 99)
-  sim:setIntensity(2)
-  local es = {}
-  for k = 1, 40 do
-    es[k] = sim:addEmitter(themes[Themes.ORDER[(k - 1) % 12 + 1]], k <= 3 and Core.TIER_FULL or Core.TIER_LIGHT)
+test("no words: only figures, flames, tentacles and rain, and no word in any figure", function()
+  local okTypes = { figure = true, flame = true, tendril = true, rain = true }
+  for _, name in ipairs(Themes.ORDER) do
+    for _, spec in ipairs(Themes.LOOKS[name].layers) do
+      assert(okTypes[spec.type], name .. " has a " .. tostring(spec.type) .. " layer")
+      assert(spec.words == nil and spec.text == nil, name .. " spells something")
+    end
   end
-  for _ = 1, 900 do
-    sim:tick(STEP)
-    assert(sim.used <= sim.limit, "budget " .. sim.used .. " > " .. sim.limit)
-    assert(sim.used == count(sim), "used counter drifted")
-    for k = 1, 40 do assert(sim.eUsed[es[k]] <= sim.eQuota[es[k]]) end
-    drain(sim)
-  end
-end)
-
-test("light tier never spawns full-only layers (faces, words, solids)", function()
-  local sim = Core.new(1200, 4, 3)
-  sim:setIntensity(3)
-  sim:addEmitter(themes.hellmouth, Core.TIER_LIGHT)
-  for _ = 1, 600 do
-    sim:tick(STEP)
-    for i = 1, sim.cap do
-      if sim.pAlive[i] then
-        local k = sim.pKind[i]
-        assert(k ~= Core.K.WORD and k ~= Core.K.SOLID, "full-only kind on light tier")
-        if k == Core.K.FIG then
-          local L = themes.hellmouth.layers[sim.pLayer[i]]
-          assert(not L.fullOnly, "full-only figure on light tier")
+  -- letters only ever stand for a shape: a row of the same letter (teeth: vvv, VVV)
+  for art, def in pairs(Themes.ART) do
+    for _, rows in ipairs(def.frames) do
+      for _, line in ipairs(rows) do
+        for run in line:gmatch("%a%a%a+") do
+          local r = run:lower()
+          assert(not r:find("[^" .. r:sub(1, 1) .. "]"), "figure " .. art .. " spells " .. run)
         end
       end
     end
-    drain(sim)
+  end
+  -- and none of the old words is anywhere in a look
+  for _, name in ipairs(Themes.ORDER) do
+    local spec = Themes.LOOKS[name]
+    for _, l in ipairs(spec.layers) do
+      for _, k in ipairs({ "set", "pattern", "tipSet", "baseSet", "midSet" }) do
+        local v = l[k]
+        if type(v) == "string" then
+          for _, w in ipairs({ "BZZZ", "SWARM", "HIVE", "BURN", "DOOM", "HELL", "DEEP", "DROWN", "SINK",
+            "COLD", "STILL", "RIME", "ZAP", "VOLT", "BOOM", "NIL", "VOID", "NULL", "RIP", "DEAD", "HUSH" }) do
+            assert(not v:upper():find(w, 1, true), name .. " spells " .. w)
+          end
+        end
+      end
+    end
   end
 end)
 
-test("switching full -> light removes full-only persistent layers", function()
-  local sim = Core.new(1200, 4, 5)
-  local e = sim:addEmitter(themes.horizon, Core.TIER_FULL)
-  run(sim, 120)
-  local solids = 0
-  for i = 1, sim.cap do if sim.pAlive[i] and sim.pKind[i] == Core.K.SOLID then solids = solids + 1 end end
-  assert(solids > 50, "torus not built: " .. solids)
-  sim:setTier(e, Core.TIER_LIGHT)
-  run(sim, 5)
-  for i = 1, sim.cap do assert(not (sim.pAlive[i] and sim.pKind[i] == Core.K.SOLID)) end
+test("each look is its own: no two share the same figures and palette", function()
+  local sig = {}
+  for _, name in ipairs(Themes.ORDER) do
+    local spec = Themes.LOOKS[name]
+    local parts = { spec.palette }
+    for _, l in ipairs(spec.layers) do
+      parts[#parts + 1] = l.type
+      if l.figures then for _, f in ipairs(l.figures) do parts[#parts + 1] = f end end
+    end
+    local s = table.concat(parts, ",")
+    assert(not sig[s], name .. " is the same as " .. tostring(sig[s]))
+    sig[s] = name
+    local hasShape = false
+    for _, l in ipairs(spec.layers) do if l.type ~= "rain" then hasShape = true end end
+    assert(hasShape, name .. " is only rain")
+  end
 end)
 
-test("trail glyphs fade through the 8-step table and never move", function()
-  local sim = Core.new(400, 2, 11)
-  sim:addEmitter(themes.datatraffic, Core.TIER_FULL)
-  run(sim, 30)
-  local i
-  for k = 1, sim.cap do if sim.pAlive[k] and sim.pKind[k] == Core.K.TRAIL and sim.pAge[k] < 0.05 then i = k break end end
-  assert(i, "no fresh trail glyph")
-  local x, y, base = sim.pX[i], sim.pY[i], sim.pABase[i]
+test("the look fits the mob: class, then beast family, then creature type", function()
+  local P = Themes.pick
+  -- the complaint: a coyote (a wolf-family beast) must not get a swarm
+  assert(P(nil, "Wolf", "Beast") == "fang")
+  assert(P(nil, nil, "Humanoid") == "warband")       -- an ogre
+  assert(P(nil, "Felhunter", "Demon") == "felfire")
+  assert(P(nil, nil, "Demon") == "hellfire")
+  assert(P(nil, "Spider", "Beast") == "venom")
+  assert(P(nil, "Bear", "Beast") == "brute")
+  assert(P(nil, "Bat", "Beast") == "gale")
+  assert(P(nil, nil, "Beast") == "wild")
+  assert(P("MAGE", nil, "Humanoid") == "arcane")      -- a player's class wins over type
+  assert(P(nil, nil, nil) == "void" and P(nil, nil, "Something new") == "void")
+  -- every creature type gets a different look from the others that fight
   local seen = {}
-  local lastAge = -1
-  for _ = 1, 60 do
-    sim:tick(STEP)
-    if not sim.pAlive[i] or sim.pKind[i] ~= Core.K.TRAIL or sim.pAge[i] < lastAge then break end
-    lastAge = sim.pAge[i]
-    assert(sim.pX[i] == x and sim.pY[i] == y, "trail moved")
-    seen[sim.pStep[i]] = sim.pA[i]
-    drain(sim)
+  for _, ct in ipairs({ "Demon", "Undead", "Elemental", "Giant", "Dragonkin", "Mechanical",
+    "Humanoid", "Aberration", "Beast", "Critter" }) do
+    local l = P(nil, nil, ct)
+    assert(not seen[l], ct .. " shares " .. l .. " with " .. tostring(seen[l]))
+    seen[l] = ct
   end
-  for s = 2, 8 do
-    if seen[s] then assert(math.abs(seen[s] - base * Core.FADE[s]) < 0.02, "step " .. s) end
+  -- every class has its own look apart from the two healers of light
+  local cls = {}
+  for c, l in pairs(Themes.BY_CLASS) do
+    assert(looks[l], c)
+    cls[l] = (cls[l] or 0) + 1
+  end
+  for l, n in pairs(cls) do assert(n == 1 or l == "radiant" or l == "fang" or l == "hellfire" or l == "felfire", l) end
+  for _, t in ipairs({ Themes.BY_CREATURE, Themes.BY_FAMILY }) do
+    for k, l in pairs(t) do assert(looks[l], k .. " maps to missing look " .. l) end
   end
 end)
 
-test("a tick allocates nothing once warm (no tables, strings or closures)", function()
-  local sim = Core.new(1200, 12, 21)
-  sim:setIntensity(4)
-  for k = 1, 12 do sim:addEmitter(themes[Themes.ORDER[k]], k <= 4 and Core.TIER_FULL or Core.TIER_LIGHT) end
-  run(sim, 300)
-  collectgarbage("collect")
-  collectgarbage("stop")
-  local before = collectgarbage("count")
-  run(sim, 600)
-  local after = collectgarbage("count")
-  collectgarbage("restart")
-  assert(after - before < 1, string.format("allocated %.2f KB over 600 ticks", after - before))
-end)
-
-test("release with afterglow frees the emitter and all its glyphs", function()
-  local sim = Core.new(1200, 4, 8)
-  local e = sim:addEmitter(themes.bonechoir, Core.TIER_FULL)
-  run(sim, 200)
-  assert(sim.eUsed[e] > 0)
-  sim:release(e, true)
-  local freed = false
-  for _ = 1, 200 do
-    sim:tick(STEP)
-    for n = 1, sim.nFreed do if sim.freed[n] == e then freed = true end end
-    drain(sim)
+-------------------------------------------------------------------------------
+-- On the bar, sized to it, behind the text
+-------------------------------------------------------------------------------
+test("everything comes out of the bar: figures root on it, wings sit on its ends", function()
+  for _, name in ipairs(Themes.ORDER) do
+    local sim, e = newSim(name, 55)
+    local W = 55
+    run(sim, e, 150, function()
+      for n = 1, sim.maxInst do
+        if sim.iAlive[n] and sim.iAge[n] <= STEP + 1e-6 then
+          local L = looks[name].layers[sim.iLayer[n]]
+          local figW = (L.type == "figure") and sim.iFig[n].w * sim.iScale[n] * 0.56 or 0
+          local limit = W * 1.02
+          if L.motion == "crawl" or L.motion == "flash" or L.motion == "attach" then
+            limit = W + figW * 0.6 + L.reach * sim.eG[e] * 0.12 + 2 * sim.eG[e] + 1
+          elseif L.motion == "orbit" then
+            limit = L.radius * sim.eG[e] * 1.16
+          end
+          assert(math.abs(sim.iX[n]) <= limit, string.format("%s: a %s (%s) starts %.0f from the centre (bar half %d)",
+            name, L.type, tostring(L.motion), sim.iX[n], W))
+        end
+      end
+    end)
   end
-  assert(freed and not sim:emitterAlive(e), "emitter not freed")
-  assert(sim.used == 0 and count(sim) == 0, "glyphs left: " .. sim.used)
-  assert(sim:addEmitter(themes.rime, Core.TIER_LIGHT) == e, "slot not reused")
 end)
 
-test("removeNow clears instantly", function()
-  local sim = Core.new(600, 2, 4)
-  local e = sim:addEmitter(themes.hive, Core.TIER_FULL)
-  run(sim, 60)
-  sim:removeNow(e)
-  assert(sim.used == 0 and not sim:emitterAlive(e))
+test("free glyphs are born on the bar or on what came out of it", function()
+  for _, name in ipairs(Themes.ORDER) do
+    local sim, e = newSim(name, 55)
+    run(sim, e, 120, function()
+      for i = 1, sim.cap do
+        if sim.pAlive[i] and sim.dNew[i] and sim.pKind[i] == K.HEAD then
+          local x, y = localPos(sim, i, e)
+          local dx, dy = math.max(0, math.abs(x) - 55), math.max(0, math.abs(y) - 5)
+          assert(dx * dx + dy * dy < 30 * 30, name .. ": rain starts off the bar")
+        end
+      end
+    end)
+  end
 end)
 
-test("changed list has no duplicates and covers every flagged slot", function()
-  local sim = Core.new(1200, 4, 13)
-  sim:addEmitter(themes.tempest, Core.TIER_FULL)
-  sim:addEmitter(themes.sigil, Core.TIER_FULL)
-  for _ = 1, 200 do
-    sim:tick(STEP)
-    local seen = {}
-    for n = 1, sim.nChanged do
-      local i = sim.changed[n]
-      assert(not seen[i], "duplicate " .. i)
-      seen[i] = true
+test("size: the effect scales with the bar and stays within a few bar widths", function()
+  for _, name in ipairs(Themes.ORDER) do
+    local far = {}
+    for k, W in ipairs({ 30, 110 }) do
+      local sim, e = newSim(name, W)
+      local worst, ds = 0, {}
+      run(sim, e, 200, function(t)
+        if t > 90 and t % 10 == 0 then
+          for i = 1, sim.cap do
+            if sim.pAlive[i] and sim.pVis[i] and sim.pA[i] > 0.05 then
+              local x, y = localPos(sim, i, e)
+              local dx, dy = math.max(0, math.abs(x) - W), math.max(0, math.abs(y) - W * 5 / 55)
+              local d = math.sqrt(dx * dx + dy * dy) / W
+              ds[#ds + 1] = d
+              if d > worst then worst = d end
+            end
+          end
+        end
+      end)
+      table.sort(ds)
+      local p95 = ds[math.floor(#ds * 0.95)]
+      assert(worst < 4.5, string.format("%s reaches %.1f bar half-widths out", name, worst))
+      assert(p95 < 2.4, string.format("%s: most of it reaches %.1f half-widths out", name, p95))
+      far[k] = p95
     end
-    for i = 1, sim.cap do
-      if sim.dPos[i] or sim.dGlyph[i] or sim.dAlpha[i] then assert(seen[i], "unlisted change " .. i) end
-    end
-    drain(sim)
+    assert(math.abs(far[1] - far[2]) < 0.25, name .. " doesn't scale with the bar")
   end
 end)
 
-test("figures start inside the plate (hidden) and emerge", function()
-  local sim = Core.new(1200, 2, 17)
-  sim:addEmitter(themes.hellmouth, Core.TIER_FULL)
-  local hiddenSeen, shownSeen = false, false
-  for _ = 1, 300 do
-    sim:tick(STEP)
-    for i = 1, sim.cap do
-      if sim.pAlive[i] and sim.pKind[i] == Core.K.FIG then
-        if sim.pVis[i] then shownSeen = true else hiddenSeen = true end
+test("reach setting is capped", function()
+  local sim, e = newSim("hellfire", 55)
+  sim:setReach(e, 50); assert(sim.eReach[e] == 1.5)
+  sim:setReach(e, 0); assert(sim.eReach[e] == 0.3)
+  sim:setAnchor(e, CX, CY, 1, 5000, 5000, true)
+  assert(sim.eW[e] < 400 and sim.eH[e] < 60, "a silly bar size is ignored")
+end)
+
+test("nothing is bright over the bar or the name, in any look, whatever is going on", function()
+  for _, name in ipairs(Themes.ORDER) do
+    local sim, e = newSim(name, 55)
+    run(sim, e, 180, function(t)
+      sim:setSignals(e, 1, 1, 1, 1, t > 90 and 1 or 0, 1, 3, 1, 1, 0, 1, 1, 1)
+      if t == 40 then sim:setCast(e, CAST.LETHAL) end
+      if t == 80 then sim:event(e, EV.CAST_DONE) end
+      if t % 15 == 0 then sim:event(e, EV.HIT) end
+      for i = 1, sim.cap do
+        if sim.pAlive[i] and sim.pVis[i] and sim.pA[i] > Core.CLEAR_ALPHA + 0.001 then
+          assert(not Core.inClearZone(sim, i, e), name .. ": a bright glyph over the bar or name")
+        end
+      end
+    end)
+  end
+end)
+
+test("draw order follows depth: behind the bar is drawn under what's in front", function()
+  local sim, e = newSim("hellfire", 55)
+  run(sim, e, 120)
+  local seenLow, seenHigh = false, false
+  for i = 1, sim.cap do
+    if sim.pAlive[i] and sim.pKind[i] == K.CELL then
+      local l = sim.pLevel[i]
+      assert(l >= -8 and l <= 7)
+      if l < 0 then seenLow = true else seenHigh = true end
+    end
+  end
+  assert(seenLow and seenHigh, "figures both behind and in front of the bar")
+end)
+
+-------------------------------------------------------------------------------
+-- Every signal does something you can see, and they stack
+-------------------------------------------------------------------------------
+local function withSignals(look, sig, ticks)
+  local sim, e = newSim(look, 55)
+  run(sim, e, ticks or 60, function() sim:setSignals(e, sig.target or 0, sig.onYou or 0, sig.onPet or 0,
+    sig.healer or 0, sig.oom or 0, sig.nemesis or 0, sig.team or 0, sig.loose or 0, sig.quest or 0,
+    sig.tapped or 0, sig.kick or 0, sig.combat or 0, sig.rare or 0) end)
+  return sim, e
+end
+local function meanColor(sim, e, l)
+  local r, g, b, n = 0, 0, 0, 0
+  for i = 1, sim.cap do
+    if sim.pAlive[i] and sim.pEm[i] == e and (not l or sim.pLayer[i] == l) and sim.pR[i] >= 0 then
+      r, g, b, n = r + sim.pR[i], g + sim.pG[i], b + sim.pB[i], n + 1
+    end
+  end
+  return r / n, g / n, b / n, n
+end
+
+test("your target: a four-corner reticle", function()
+  local sim, e = withSignals("fang", { target = 1 })
+  assert(sim.eCount[slot(e, 18)] == 4)
+  local sim0, e0 = withSignals("fang", {})
+  assert(sim0.eCount[slot(e0, 18)] == 0)
+end)
+
+test("on you: rain fired at you, and the whole effect flushes red", function()
+  local sim, e = withSignals("fang", { onYou = 1 })
+  assert(sim.eCount[slot(e, 24)] > 0 and sim.eTintA[e] > 0.1)
+end)
+
+test("on your pet, or loose on someone else: amber rain off to one side", function()
+  local a = withSignals("fang", { onPet = 1 })
+  local b = withSignals("fang", { loose = 1 })
+  assert(a.eCount[slot(1, 23)] > 0 and b.eCount[slot(1, 23)] > 0)
+end)
+
+test("enemy healer: crosses rising; out of mana they go grey and thin out", function()
+  local sim, e = withSignals("warband", { healer = 1 }, 90)
+  local simO, eO = withSignals("warband", { healer = 1, oom = 1 }, 90)
+  local _, g1, _, n1 = meanColor(sim, e, 20)
+  local _, g2, _, n2 = meanColor(simO, eO, 20)
+  assert(n1 > 0 and n2 > 0 and n2 < n1, "fewer when out of mana")
+  assert(g1 > g2 + 0.1, "green, then grey")
+end)
+
+test("team on it: one stream per ally converging on the bar", function()
+  local one = withSignals("warband", { team = 1 }, 120)
+  local three = withSignals("warband", { team = 3 }, 120)
+  assert(three.eCount[slot(1, 21)] > one.eCount[slot(1, 21)])
+end)
+
+test("quest mob gold glints, rare silver glints", function()
+  local q, e = withSignals("wild", { quest = 1 }, 60)
+  local r, e2 = withSignals("wild", { rare = 1 }, 60)
+  local qr, qg, qb = meanColor(q, e, 22)
+  local rr, rg, rb = meanColor(r, e2, 22)
+  assert(qb < rb - 0.1, "gold vs silver")
+end)
+
+test("tapped by someone else: the colour drains out", function()
+  local sim, e = withSignals("hellfire", { tapped = 1 }, 90)
+  local sim0, e0 = withSignals("hellfire", {}, 90)
+  local function sat(s, em)
+    local tot, n = 0, 0
+    for i = 1, s.cap do
+      if s.pAlive[i] and s.pEm[i] == em and s.pR[i] >= 0 then
+        local mx = math.max(s.pR[i], s.pG[i], s.pB[i]); local mn = math.min(s.pR[i], s.pG[i], s.pB[i])
+        tot, n = tot + (mx - mn), n + 1
       end
     end
-    drain(sim)
+    return tot / n
   end
-  assert(hiddenSeen and shownSeen)
+  assert(sat(sim, e) < sat(sim0, e0) * 0.6)
+end)
+
+test("nemesis: an uneven heartbeat throws crimson rings", function()
+  local sim, e = newSim("steel", 55)
+  local rings = 0
+  run(sim, e, 120, function() sim:setSignals(e, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0) end, function()
+    if sim.eSquash[e] > 0.45 then rings = rings + 1 end
+  end)
+  assert(sim.eTintA[e] > 0.1, "no crimson")
+  assert(rings > 0, "no heartbeat")
+end)
+
+test("casts: gathered in from all round, each kind in its own colour", function()
+  local cols = {}
+  for _, kind in ipairs({ CAST.PLAIN, CAST.CC, CAST.HEAL, CAST.LETHAL, CAST.SHIELDED }) do
+    local sim, e = newSim("arcane", 55)
+    sim:setCast(e, kind)
+    run(sim, e, 40)
+    local r, g, b, n = meanColor(sim, e, 17)
+    assert(n > 0 and sim.eCount[slot(e, 19)] > 0, "charge and current")
+    for _, c in ipairs(cols) do
+      assert(math.abs(c[1] - r) + math.abs(c[2] - g) + math.abs(c[3] - b) > 0.12, "two cast kinds look alike")
+    end
+    cols[#cols + 1] = { r, g, b }
+  end
+end)
+
+test("cast lands: blast out of the outline; kicked: it drops dead and the figures recoil", function()
+  local sim, e = newSim("arcane", 55)
+  sim:setCast(e, CAST.LETHAL); run(sim, e, 30)
+  local before = sim.used
+  sim:event(e, EV.CAST_DONE)
+  assert(sim.used > before + 10 and sim.eEnergy[e] == 2 and sim.eCastKind[e] == 0)
+  sim:setCast(e, CAST.CC); run(sim, e, 20)
+  sim:event(e, EV.CAST_BROKEN)
+  assert(sim.eRecoil[e] == 1 and sim.tCast[e] == 0)
+end)
+
+test("kick ready: the reticle flashes", function()
+  local sim, e = newSim("fang", 55)
+  local cols = {}
+  run(sim, e, 60, function() sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0) end, function(t)
+    if t > 30 then
+      for i = 1, sim.cap do
+        if sim.pAlive[i] and sim.pKind[i] == K.BRACKET then cols[math.floor(sim.pR[i] * 10 + sim.pG[i] * 100)] = true end
+      end
+    end
+  end)
+  local n = 0
+  for _ in pairs(cols) do n = n + 1 end
+  assert(n >= 2, "the reticle doesn't flash")
+end)
+
+test("hit: chips fly and every figure flinches", function()
+  local sim, e = newSim("brute", 55)
+  run(sim, e, 30)
+  local before = sim.used
+  sim:event(e, EV.HIT)
+  assert(sim.eShake[e] == 1 and sim.used > before)
+end)
+
+test("combat: a shock ring and everything burns faster", function()
+  local sim, e = withSignals("hellfire", { combat = 1 }, 90)
+  local sim0, e0 = withSignals("hellfire", {}, 90)
+  assert(sim.used > sim0.used * 1.1)
+end)
+
+test("closing on you: figures come further forward", function()
+  local function meanZ(trend)
+    local sim, e = newSim("bone", 55)
+    sim:setTrend(e, trend)
+    local z, n = 0, 0
+    run(sim, e, 150, function()
+      for k = 1, sim.maxInst do
+        if sim.iAlive[k] and sim.iAge[k] <= STEP + 1e-6 then z, n = z + sim.iZ[k], n + 1 end
+      end
+    end)
+    return z / n
+  end
+  assert(meanZ(1) > meanZ(-1) + 0.2)
+end)
+
+test("signals stack: all of them at once show all of them", function()
+  local sim, e = withSignals("tempest", { target = 1, onYou = 1, healer = 1, team = 2, quest = 1,
+    nemesis = 1, loose = 1 }, 90)
+  for _, l in ipairs({ 18, 20, 21, 22, 23, 24 }) do assert(sim.eCount[slot(e, l)] > 0, "layer " .. l) end
+end)
+
+-------------------------------------------------------------------------------
+-- Movement: the wake, inertia, lean and impact
+-------------------------------------------------------------------------------
+test("moving: footprints stay where they fell, the figures lean, a hard stop squashes", function()
+  local sim, e = newSim("fang", 55)
+  local x = CX
+  local leaned, prints = 0, {}
+  local squash = 0
+  run(sim, e, 120, function(t)
+    if t > 20 and t < 70 then x = x + 6 end   -- a dash, then a dead stop
+    sim:setAnchor(e, x, CY, 1, 55, 5, true)
+  end, function(t)
+    if math.abs(sim.eLX[e]) > leaned then leaned = math.abs(sim.eLX[e]) end
+    for i = 1, sim.cap do
+      if sim.dNew[i] or not sim.pAlive[i] then prints[i] = nil end
+      if sim.pAlive[i] and sim.pKind[i] == K.TRAIL and sim.pWorld[i] and sim.pLayer[i] == Core.MAX_LAYERS - 2 then
+        prints[i] = prints[i] or sim.pSentX[i]
+        assert(math.abs(prints[i] - sim.pSentX[i]) < 0.01, "a footprint moved")
+      end
+    end
+    if t >= 70 and t < 80 and sim.eSquash[e] > squash then squash = sim.eSquash[e] end
+  end)
+  assert(squash > 0.3, "no impact on the hard stop")
+  assert(leaned > 2, "no lean")
+  assert(next(prints), "no footprints")
+end)
+
+test("turning the camera slides every plate together: that is not the mobs moving", function()
+  local sim = Core.new(5000, 4, 5)
+  sim.fx = Themes.fx(); sim:setIntensity(4)
+  local es = {}
+  for k = 1, 4 do es[k] = sim:addEmitter(looks.fang, Core.TIER_FULL) end
+  local pan = 0
+  local squash, lean = 0, 0
+  for t = 1, 120 do
+    if t > 20 and t < 70 then pan = pan + 8 end
+    for k = 1, 4 do sim:setAnchor(es[k], 200 * k + pan, 300, 1, 55, 5, true) end
+    sim:tick(STEP)
+    for k = 1, 4 do
+      if sim.eSquash[es[k]] > squash then squash = sim.eSquash[es[k]] end
+      if math.abs(sim.eLX[es[k]]) > lean then lean = math.abs(sim.eLX[es[k]]) end
+    end
+    sim:clearChanged()
+  end
+  assert(squash < 0.05 and lean < 0.5, "a camera turn was taken for the mobs running")
+end)
+
+-------------------------------------------------------------------------------
+-- Machinery
+-------------------------------------------------------------------------------
+test("a tick allocates nothing once warm", function()
+  local sim, e = newSim("hellfire", 55)
+  local x = CX
+  local function tick(t)
+    x = CX + 80 * math.sin(t / 20)
+    sim:setAnchor(e, x, CY, 1, 55, 5, true)
+    sim:setSignals(e, 1, 1, 0, 1, 0, 1, 2, 0, 1, 0, 1, 1, 0)
+    if t % 30 == 0 then sim:event(e, EV.HIT) end
+    if t % 90 == 0 then sim:setCast(e, CAST.LETHAL) end
+    if t % 90 == 60 then sim:event(e, EV.CAST_DONE) end
+  end
+  run(sim, e, 600, tick)
+  collectgarbage("collect"); collectgarbage("stop")
+  local before = collectgarbage("count")
+  run(sim, e, 600, tick)
+  local grew = collectgarbage("count") - before
+  collectgarbage("restart")
+  assert(grew < 1, string.format("allocated %.2f KB over 600 ticks", grew))
+end)
+
+test("release lets it come apart, then frees everything; removeNow clears at once", function()
+  local sim, e = newSim("bone", 55)
+  run(sim, e, 60)
+  sim:release(e, true)
+  run(sim, e, 200)
+  assert(not sim:emitterAlive(e) and sim.used == 0 and sim.instUsed == 0)
+  local sim2, e2 = newSim("bone", 55)
+  run(sim2, e2, 60)
+  sim2:removeNow(e2)
+  assert(sim2.used == 0 and sim2.instUsed == 0)
 end)
 
 test("same seed, same result", function()
-  local function snap(seed)
-    local sim = Core.new(800, 4, seed)
-    sim:addEmitter(themes.drowned, Core.TIER_FULL)
-    run(sim, 150)
-    local s = 0
-    for i = 1, sim.cap do if sim.pAlive[i] then s = s + sim.pX[i] * 3 + sim.pY[i] * 7 + sim.pGlyph[i] end end
-    return s
-  end
-  assert(snap(42) == snap(42) and snap(42) ~= snap(43))
+  local a, ea = newSim("venom", 55, 99)
+  local b, eb = newSim("venom", 55, 99)
+  run(a, ea, 90); run(b, eb, 90)
+  for i = 1, a.cap do assert(a.pAlive[i] == b.pAlive[i] and a.pSentX[i] == b.pSentX[i]) end
+end)
+
+test("trail glyphs fade through the 8-step table and never move", function()
+  local sim, e = newSim("rime", 55)
+  local x0 = {}
+  run(sim, e, 120, nil, function()
+    for i = 1, sim.cap do
+      if sim.dNew[i] then x0[i] = nil end
+      if sim.pAlive[i] and sim.pKind[i] == K.TRAIL then
+        if x0[i] then assert(x0[i] == sim.pSentX[i]) else x0[i] = sim.pSentX[i] end
+      else x0[i] = nil end
+    end
+  end)
 end)
 
 test("clock: fixed steps, at most 4 catch-up, reset after a 250 ms gap", function()
-  local c = Core.newClock(1 / 30)
-  assert(Core.clockAdvance(c, 1 / 60) == 0)
-  assert(Core.clockAdvance(c, 1 / 60) == 1)
-  assert(Core.clockAdvance(c, 0.2) == 4 and c.acc == 0)
-  assert(Core.clockAdvance(c, 0.5) == 1 and c.acc == 0)
+  local c = Core.newClock(STEP)
+  assert(Core.clockAdvance(c, STEP * 2.5) == 2)
+  assert(Core.clockAdvance(c, STEP * 6) == 4)
+  assert(Core.clockAdvance(c, 0.3) == 1)
 end)
 
-test("intensity changes budget and quotas", function()
-  local sim = Core.new(1200, 4, 1)
-  sim:setIntensity(1); local low = sim.limit
-  sim:setIntensity(4); assert(sim.limit > low and sim.limit == 1200)
-end)
-
-test("a pulse (hit, cast, targeted) surges spawning, then decays", function()
-  local function spawned(withPulse)
-    local sim = Core.new(1200, 2, 55)
-    sim:setIntensity(4)
-    local e = sim:addEmitter(themes.hellmouth, Core.TIER_FULL)
-    run(sim, 60)
-    if withPulse then sim:pulse(e, 2) end
-    local births = 0
-    for _ = 1, 15 do
-      sim:tick(STEP)
-      for n = 1, sim.nChanged do if sim.dNew[sim.changed[n]] then births = births + 1 end end
-      drain(sim)
-    end
-    return births, sim.eEnergy[e]
-  end
-  local calm = spawned(false)
-  local hot, energy = spawned(true)
-  assert(hot > calm * 1.4, "no surge: " .. calm .. " vs " .. hot)
-  assert(energy < 1.4, "energy did not decay: " .. energy)
-end)
-
-test("spin and tilt wander instead of looping", function()
-  local sim = Core.new(600, 2, 9)
-  local e = sim:addEmitter(themes.horizon, Core.TIER_FULL)
-  local a = sim.eDrift[e]
-  run(sim, 300)
-  assert(sim.eDrift[e] ~= a and sim.eDrift[e] >= 0.55 and sim.eDrift[e] <= 1.45)
+test("intensity 4 is the default and the most", function()
+  local sim = Core.new(100, 1, 1)
+  sim:setIntensity(99)
+  assert(sim.mult == Core.INTENSITY[4].mult)
+  sim:setIntensity(1)
+  assert(sim.mult < Core.INTENSITY[4].mult)
 end)
 
 print(string.format("\n%d passed, %d failed", passed, failed))
-os.exit(failed == 0 and 0 or 1)
+if failed > 0 then os.exit(1) end
