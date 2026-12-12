@@ -1388,27 +1388,27 @@ end
 --   nemesis  it has killed you before: dark horns rise out of the bar
 local REACTIONS = {
   -- it turns on you: a maw gapes out of the plate and comes at you, slamming shut
-  aggro = { li = 17, count = 1, spec = { type = "figure", shapes = { "maw" }, palette = "rage",
+  aggro = { li = 25, count = 1, spec = { type = "figure", shapes = { "maw" }, palette = "rage",
     motion = "lunge", size = 8, life = 0.9, toward = 2.2, reach = 4, spread = 0.2, z0 = 0.1, z1 = 0.4,
     dissolve = "embers" } },
   -- and while it stays on you, it keeps snapping and raking
-  onYou = { li = 18, count = 1, spec = { type = "figure", shapes = { "maw", "claw" }, palette = "rage",
+  onYou = { li = 26, count = 1, spec = { type = "figure", shapes = { "maw", "claw" }, palette = "rage",
     motion = "lunge", size = 5.5, life = 0.7, toward = 1.6, reach = 3, spread = 0.6, z0 = 0, z1 = 0.4,
     dissolve = "embers" } },
   -- a cast lands on you: a spear or a bolt flies out at you
-  castYou = { li = 19, count = 1, spec = { type = "figure", shapes = { "spear", "bolt" }, palette = "rage",
+  castYou = { li = 27, count = 1, spec = { type = "figure", shapes = { "spear", "bolt" }, palette = "rage",
     motion = "lunge", size = 6.5, life = 0.55, toward = 2.4, reach = 4, spread = 0.25, z0 = 0.2, z1 = 0.5,
     anim = 4, dissolve = "embers" } },
   -- it can be kicked now: a blade stands over the plate while the cast runs
-  kick = { li = 20, count = 1, spec = { type = "figure", shapes = { "dagger" }, palette = "blade",
+  kick = { li = 28, count = 1, spec = { type = "figure", shapes = { "dagger" }, palette = "blade",
     motion = "flash", endShare = 0, spread = 0, reach = 3, size = 12, life = 1.1, vy = 0, hold = true, z0 = 0, z1 = 0.4,
     dissolve = "embers" } },
   -- the cast was broken: it shatters
-  broken = { li = 21, count = 2, spec = { type = "figure", shapes = { "splinter" }, palette = "blade",
+  broken = { li = 29, count = 2, spec = { type = "figure", shapes = { "splinter" }, palette = "blade",
     motion = "flash", endShare = 0, spread = 0.25, reach = 5, size = 7, life = 0.7, vy = 10, fling = 90, z0 = 0, z1 = 0.6,
     dissolve = "embers" } },
   -- a nemesis: dark horns rise out of it
-  nemesis = { li = 22, count = 1, spec = { type = "figure", shapes = { "horns" }, palette = "dread",
+  nemesis = { li = 30, count = 1, spec = { type = "figure", shapes = { "horns" }, palette = "dread",
     motion = "claw", size = 7.5, life = 2.2, reach = 0, anim = 1.5, pingpong = true, spread = 0.3,
     z0 = -0.2, z1 = 0.3, dissolve = "embers" } },
 }

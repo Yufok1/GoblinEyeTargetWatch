@@ -54,7 +54,10 @@ local E_FREE, E_LIVE, E_RELEASE = 0, 1, 2
 local TIER_LIGHT, TIER_FULL = 1, 2
 Core.TIER_LIGHT, Core.TIER_FULL = TIER_LIGHT, TIER_FULL
 
-Core.MAX_LAYERS = 24
+-- Slots: a look's own layers 1-16, the signal effects 17-24 (SL_* below),
+-- the call-outs' figures 25 on
+Core.MAX_LAYERS = 40
+Core.SIGNAL_LAYER_LAST = 24
 
 Core.CAST = { NONE = 0, PLAIN = 1, CC = 2, HEAL = 3, LETHAL = 4, SHIELDED = 5 }
 local EV_HIT, EV_CAST_DONE, EV_CAST_BROKEN, EV_COMBAT, EV_ACQUIRED, EV_BEAT = 1, 2, 3, 4, 5, 6
@@ -1090,7 +1093,7 @@ function Sim:event(e, ev)
   if self.eState[e] ~= E_LIVE then return end
   local fx = self.fx
   if not fx then return end
-  local L = Core.MAX_LAYERS
+  local L = Core.SIGNAL_LAYER_LAST
   local th = self.eTheme[e]
   if self.sigK <= 0 then return end
   local mult = self.mult * self.densK * self.sigK
@@ -1268,7 +1271,7 @@ function Sim:release(e, dramatic)
     for k = 1, n do
       local x = ((k - 0.5) / n * 2 - 1) * w
       local hr, hg, hb = rampColor(theme.rainRamp, 0)
-      if not rainFrom(self, e, Core.MAX_LAYERS, x, h, (rnd(self) - 0.5) * 0.25, 1, theme.rainSet,
+      if not rainFrom(self, e, Core.SIGNAL_LAYER_LAST, x, h, (rnd(self) - 0.5) * 0.25, 1, theme.rainSet,
         theme.rainRamp, 13, 8 + floor(rnd(self) * 10), 20, 1.2, 0.4, 0, 0, hr, hg, hb) then break end
     end
   end
@@ -2342,7 +2345,7 @@ function Sim:_footprint(e, vx, vy)
   local py = -h - 6 * g + (foot == 0 and -2 or 2) * g
   local count = th.wakeCount or 1
   for c = 1, count do
-    local i = alloc(self, e, K_TRAIL, Core.MAX_LAYERS - 2)
+    local i = alloc(self, e, K_TRAIL, Core.SIGNAL_LAYER_LAST - 2)
     if not i then return end
     local r, gg, b = rampColor(th.wakeRamp, 0)
     local gl = set[((c - 1) % #set) + 1]
@@ -2367,7 +2370,7 @@ function Sim:_impact(e)
   local w, h, g = self.eW[e], self.eH[e], self.eG[e]
   local n = floor(16 * self.mult * self.densK * mk)
   for _ = 1, n do
-    local i = alloc(self, e, K_MOVER, Core.MAX_LAYERS)
+    local i = alloc(self, e, K_MOVER, Core.SIGNAL_LAYER_LAST)
     if not i then break end
     local x = dx * w + (rnd(self) - 0.5) * w * 0.4
     local y = (rnd(self) * 2 - 1) * h

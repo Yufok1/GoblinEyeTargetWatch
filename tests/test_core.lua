@@ -536,7 +536,7 @@ test("moving: footprints stay where they fell, the figures lean, a hard stop squ
     if math.abs(sim.eLX[e]) > leaned then leaned = math.abs(sim.eLX[e]) end
     for i = 1, sim.cap do
       if sim.dNew[i] or not sim.pAlive[i] then prints[i] = nil end
-      if sim.pAlive[i] and sim.pKind[i] == K.TRAIL and sim.pWorld[i] and sim.pLayer[i] == Core.MAX_LAYERS - 2 then
+      if sim.pAlive[i] and sim.pKind[i] == K.TRAIL and sim.pWorld[i] and sim.pLayer[i] == Core.SIGNAL_LAYER_LAST - 2 then
         prints[i] = prints[i] or sim.pSentX[i]
         assert(math.abs(prints[i] - sim.pSentX[i]) < 0.01, "a footprint moved")
       end
@@ -908,7 +908,7 @@ test("a lone mob: your own strafing or turning isn't read as the mob moving", fu
       if sim.eSquash[e] > squash then squash = sim.eSquash[e] end
       if math.abs(sim.eLX[e]) > lean then lean = math.abs(sim.eLX[e]) end
       for i = 1, sim.cap do
-        if sim.dNew[i] and sim.pKind[i] == K.TRAIL and sim.pLayer[i] == Core.MAX_LAYERS - 2 then prints = prints + 1 end
+        if sim.dNew[i] and sim.pKind[i] == K.TRAIL and sim.pLayer[i] == Core.SIGNAL_LAYER_LAST - 2 then prints = prints + 1 end
       end
     end)
     return squash, lean, prints
@@ -1132,6 +1132,29 @@ test("call-outs: every look has every call's figure, in slots past its own layer
     end
     for i, L in ipairs(t.layers) do assert(t.byLayer[i] == L, name .. " layer " .. i) end
   end
+end)
+
+test("call-outs never share a slot with the signal effects", function()
+  for key, r in pairs(Themes.REACTIONS) do
+    assert(r.li > Core.SIGNAL_LAYER_LAST and r.li <= Core.MAX_LAYERS, key .. " shares a signal slot")
+  end
+end)
+
+test("the reticle stays whole while a call-out's figure is up", function()
+  local sim, e = newSim("fang", 55)
+  -- it turns on you and snaps, and only then do you target it
+  local k = 0
+  repeat
+    run(sim, e, 1, function() sim:setSignals(e, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0) end)
+    k = k + 1
+  until reacting(sim, e, "onYou") > 0 or k > 200
+  assert(reacting(sim, e, "onYou") > 0, "it never snapped")
+  run(sim, e, 3, function() sim:setSignals(e, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0) end)
+  local n = 0
+  for i = 1, sim.cap do
+    if sim.pAlive[i] and sim.pEm[i] == e and sim.pKind[i] == K.BRACKET then n = n + 1 end
+  end
+  assert(n == 4, "the reticle has " .. n .. " corners")
 end)
 
 test("aggro: it turns on you and a maw comes at you, then keeps snapping while it's on you", function()
