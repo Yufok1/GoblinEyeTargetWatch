@@ -20,7 +20,7 @@ Open **Options → AddOns → Goblin Eye**, or type `/gewatch options`. The page
 
 Goblin Eye can draw a moving glyph effect around enemy nameplates: fire, frost, lightning, venom and shadow, with claws, talons, fangs, beaks and weapons climbing out from the bar. The look follows the mob's creature type, so every Beast, Demon or Undead gets its own. Critters and pets get none. Effects stay behind the name and the health numbers, scale with camera zoom, and do nothing to the game's own nameplate frames.
 
-The Options page has four controls under **Nameplate effects**: on or off, Size (50 to 200%), Brightness (50 to 200%), and which plates (every enemy or only your target). `/gewatch fx on|off|size <0.5-2>|bright <0.5-2>|who enemies|target|test|test off|reset` does the same from chat. Settings are saved in `GoblinEyeTargetWatchDB.nameplateFx`; with effects off, Goblin Eye behaves as before.
+The Options page has five controls under **Nameplate effects**: on or off, Size (50 to 200%), Brightness (50 to 200%), which plates (every enemy or only your target), and Style. Style picks how the effects are drawn: **Characters** draws everything in glyphs, **Mixed** (the default) draws the claws, teeth and weapons as strokes of light with glyphs round them, and **Glow** draws everything as light. `/gewatch fx on|off|size <0.5-2>|bright <0.5-2>|who enemies|target|style characters|mixed|glow|test|test off|reset` does the same from chat. Settings are saved in `GoblinEyeTargetWatchDB.nameplateFx`; with effects off, Goblin Eye behaves as before.
 
 The glyph atlas is drawn from Noto Sans Mono CJK under the SIL Open Font License (`Emanate/licenses`).
 

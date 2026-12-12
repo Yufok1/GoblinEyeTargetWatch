@@ -36,15 +36,22 @@ local TEXTURE = "Interface\\AddOns\\" .. ADDON .. (MODULE and "\\Emanate" or "")
 -- the same glyphs with a dark halo, for solid (BLEND) glyphs: a thin outline
 -- that keeps their colour strong over any ground
 local TEXTURE_SOLID = TEXTURE .. "_solid"
+-- the glow styles draw each stroke of a shape as one turned sprite of light
+local STROKES = TEXTURE:gsub("glyphs$", "strokes\\")
 local CMD = MODULE and "/gewatch fx" or "/ema"
 local FALLBACK_W, FALLBACK_H = 55, 5     -- half size used when the bar can't be read
 local HIT_GAP = 0.12                      -- at most one hit flinch this often per mob
 
--- Four settings (asked in game, 2026-12-12: the old sixteen sliders were
--- "out of control" and "confusing"): on/off, size, brightness, and who gets
--- an effect (every enemy, or only your target). Everything else is fixed at
--- the look as designed.
-local DEFAULTS = { enabled = true, size = 1.0, brightness = 1.0, who = "enemies" }
+-- Five settings (asked in game, 2026-12-12: the old sixteen sliders were
+-- "out of control" and "confusing"): on/off, size, brightness, who gets an
+-- effect (every enemy, or only your target), and the style it is drawn in.
+-- Everything else is fixed at the look as designed.
+--   characters  every part drawn in glyphs
+--   mixed       shapes drawn in strokes of light, the rest in glyphs
+--   glow        shapes in strokes of light, the rest as sparks of light
+local DEFAULTS = { enabled = true, size = 1.0, brightness = 1.0, who = "enemies", style = "mixed" }
+local STYLES = { characters = true, mixed = true, glow = true }
+ns.STYLES = { "characters", "mixed", "glow" }
 local INTENSITY = 3                       -- how much of each thing: elegant, not packed
 -- the old knobs, fixed now: zoom scaling and the small bar boost
 local TUNING = { zoomStrength = 1, minBar = 90 }
@@ -75,6 +82,12 @@ local sim, clock
 local compiled = {}
 local field                                -- full-screen frame for what has left the bar
 local textures, texHome, texShown, texLevel, texBlend = {}, {}, {}, {}, {}
+-- per texture: which file it shows (-1 glyphs, -2 solid glyphs, n stroke n)
+-- and how far it is turned
+local texFile, texRot = {}, {}
+local strokeFile = {}
+local dotMap                               -- glow style: every glyph to a spark
+local SPRITE_K = ns.SPRITE_K or 1
 local emFrames, emUnit, emBar, emBarless, emScale, emBlend = {}, {}, {}, {}, {}, {}
 local emHitT, emCastKind, emRepick = {}, {}, {}
 -- where the bar's position on screen was last read from ("bar", "own frame",
@@ -145,7 +158,7 @@ local function now() return GetTime and GetTime() or 0 end
 local function buildUV()
   local cols, rows = ns.GLYPH_COLS, ns.GLYPH_ROWS
   local inset = 0.5 / (cols * 64)
-  for g = 1, ns.GLYPH_COUNT do
+  for g = 1, ns.ATLAS_COUNT or ns.GLYPH_COUNT do
     local c = (g - 1) % cols
     local r = floor((g - 1) / cols)
     U0[g] = c / cols + inset
@@ -153,6 +166,7 @@ local function buildUV()
     V0[g] = r / rows + inset
     V1[g] = (r + 1) / rows - inset
   end
+  for j, name in ipairs(ns.STROKE_NAMES or {}) do strokeFile[j] = STROKES .. name end
 end
 
 local function behind(f)
@@ -183,6 +197,7 @@ local function createPool()
     t:SetBlendMode("ADD")
     t:Hide()
     textures[i], texHome[i], texShown[i], texLevel[i], texBlend[i] = t, 0, false, 99, "ADD"
+    texFile[i], texRot[i] = -1, 0
   end
 end
 
@@ -220,6 +235,8 @@ local function render()
   local pX, pY, pS, pGlyph, pFlip = sim.pSentX, sim.pSentY, sim.pSentS, sim.pGlyph, sim.pFlip
   local pR, pG, pB, pA, pSolid, pKind = sim.pR, sim.pG, sim.pB, sim.pA, sim.pSolid, sim.pKind
   local pInst, iType = sim.pInst, sim.iType
+  local pSpr, pAng = sim.pSpr, sim.pAng
+  local dots = dotMap
   local dNew, dPos, dGlyph, dColor, dAlpha = sim.dNew, sim.dPos, sim.dGlyph, sim.dColor, sim.dAlpha
   for n = 1, sim.nChanged do
     local i = changed[n]
@@ -239,17 +256,25 @@ local function render()
         texHome[i], texLevel[i] = home, 99
         moved = true
       end
+      local spr = pSpr[i]
       local bl = emBlend[e]
+      -- light (strokes, and everything in the glow style) always adds
+      if spr > 0 or dots then bl = "ADD" end
       -- auto: the figures, and everything behind the bar, solid; the light
       -- (fire, sparks, rain) in front glowing
       if bl == "AUTO" then
         local k = pKind[i]
-        bl = (pSolid[i] or k == K_CRAWL or (k == K_CELL and iType[pInst[i]] == I_FIG)) and "BLEND" or "ADD"
+        -- figures glow like the flames now: spectral, lit from inside
+        bl = (pSolid[i] or k == K_CRAWL) and "BLEND" or "ADD"
       end
       if bl ~= texBlend[i] then
         t:SetBlendMode(bl)
-        t:SetTexture(bl == "BLEND" and TEXTURE_SOLID or TEXTURE)
         texBlend[i] = bl
+      end
+      local file = spr > 0 and spr or (bl == "BLEND" and -2 or -1)
+      if file ~= texFile[i] then
+        t:SetTexture(spr > 0 and strokeFile[spr] or (bl == "BLEND" and TEXTURE_SOLID or TEXTURE))
+        texFile[i] = file
         moved = true   -- a new texture: set its coordinates again
       end
       local lv = pLevel[i]
@@ -258,13 +283,25 @@ local function render()
         local s = pS[i]
         if world then t:SetPoint("CENTER", field, "BOTTOMLEFT", pX[i], pY[i])
         else t:SetPoint("CENTER", rel, "CENTER", pX[i], pY[i]) end
+        if dots and spr == 0 then s = s * SPRITE_K end
         if s < 0.5 then s = 0.5 end
         t:SetSize(s, s)
       end
       if new or moved or dGlyph[i] then
-        local g = pGlyph[i]
-        if pFlip[i] then t:SetTexCoord(U1[g], U0[g], V0[g], V1[g])
-        else t:SetTexCoord(U0[g], U1[g], V0[g], V1[g]) end
+        if spr > 0 then
+          if moved or new then t:SetTexCoord(0, 1, 0, 1) end
+          local a = pAng[i]
+          if a ~= texRot[i] then t:SetRotation(a); texRot[i] = a end
+        else
+          if texRot[i] ~= 0 then t:SetRotation(0); texRot[i] = 0 end
+          local g = pGlyph[i]
+          if dots then g = dots[g] or g end
+          -- a stroke cell not used by this pose has no glyph yet: it is hidden
+          if g > 0 then
+            if pFlip[i] then t:SetTexCoord(U1[g], U0[g], V0[g], V1[g])
+            else t:SetTexCoord(U0[g], U1[g], V0[g], V1[g]) end
+          end
+        end
       end
       if new or moved or dColor[i] then t:SetVertexColor(pR[i], pG[i], pB[i]) end
       if new or moved or dAlpha[i] then t:SetAlpha(pA[i]) end
@@ -777,6 +814,21 @@ local function tryRegister(event)
   eventOK[event] = pcall(driver.RegisterEvent, driver, event)
 end
 
+-- The drawing style: strokes for the shapes in mixed and glow, sparks for
+-- everything else in glow. Takes hold on the effects made from now on; a
+-- rebuild redraws the ones on screen.
+local function applyStyle()
+  if not built then return end
+  local st = db.style
+  sim:setStrokes(st ~= "characters")
+  if st == "glow" and ns.Shapes and ns.Shapes.styleMaps then
+    local _, dm = ns.Shapes.styleMaps()
+    dotMap = dm
+  else
+    dotMap = nil
+  end
+end
+
 -- Build once (out of combat), then run. Off means no OnUpdate at all, so
 -- with the effects off the host addon pays nothing per frame.
 local function start()
@@ -798,6 +850,7 @@ local function start()
   worldScale = readScale(WorldFrame) or 1
   sim:setIntensity(INTENSITY)
   for key in pairs(Core.PARAMS) do sim:setParam(key, param(key)) end
+  applyStyle()
   camK = readCamera()
   ready = true
   driver:SetScript("OnUpdate", onUpdate)
@@ -857,6 +910,7 @@ driver:SetScript("OnEvent", function(_, event, arg1)
     end
     for k, v in pairs(DEFAULTS) do if db[k] == nil then db[k] = v end end
     if db.who ~= "enemies" and db.who ~= "target" then db.who = DEFAULTS.who end
+    if not STYLES[db.style] then db.style = DEFAULTS.style end
   elseif event == "PLAYER_LOGIN" then
     start()
   elseif event == "PLAYER_REGEN_ENABLED" then
@@ -1243,6 +1297,12 @@ function ns.Set(key, v)
     db.who = v
     if ready then rebuild() end
     return v
+  elseif key == "style" then
+    if not STYLES[v] then return nil end
+    db.style = v
+    applyStyle()
+    if ready then rebuild() end
+    return v
   end
   return nil
 end
@@ -1253,6 +1313,7 @@ function ns.Reset()
   for k, v in pairs(DEFAULTS) do db[k] = v end
   if built then
     for key in pairs(Core.PARAMS) do sim:setParam(key, param(key)) end
+    applyStyle()
   end
   if ready then rebuild() elseif db.enabled then start() end
 end
@@ -1266,8 +1327,9 @@ ns.SettingText = shown
 
 local function help()
   say("commands (" .. CMD .. " <command>):")
-  say("  on | off   -   size 50%-200%   -   bright 50%-200%   -   who enemies|target   -   reset")
-  if MODULE then say("  the same four are in Options, AddOns, Goblin Eye, under Nameplate effects") end
+  say("  on | off   -   size 50%-200%   -   bright 50%-200%   -   who enemies|target")
+  say("  style characters|mixed|glow   -   reset")
+  if MODULE then say("  the same five are in Options, AddOns, Goblin Eye, under Nameplate effects") end
   say("  test  (cycle every look in the middle of the screen)  -  test off  -  stats  -  probes")
 end
 
@@ -1302,6 +1364,9 @@ function ns.Command(msg)
   elseif cmd == "who" then
     if ns.Set("who", rest) then say("who: " .. (rest == "target" and "only your target" or "every enemy"))
     else say("who enemies|target") end
+  elseif cmd == "style" then
+    if ns.Set("style", rest) then say("style: " .. rest)
+    else say("style characters|mixed|glow (now " .. db.style .. ")") end
   elseif cmd == "test" then
     if rest == "off" then
       stopTest(); say("test off")

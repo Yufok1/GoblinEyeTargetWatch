@@ -207,15 +207,15 @@ local function build()
     checkbox("recap", "Death recap card", "Show a card when WoW identifies the killer or reports enemy player involvement. Click it to close.")
     checkbox("pvpAlerts", "Player alerts in battlegrounds and arenas", "Off by default: big fights would alert constantly. Bounty, rare and treasure alerts are unaffected.")
 
-    -- Nameplate effects. Four controls (asked in game, 2026-12-12: the old
-    -- sixteen sliders were "out of control"). Each reads and writes through
+    -- Nameplate effects. Five controls (asked in game, 2026-12-12: the old
+    -- sixteen sliders were "out of control"; the style added the same day). Each reads and writes through
     -- the effects' own settings, the same ones /gewatch fx uses, so the two
     -- always agree. Saved in GoblinEyeTargetWatchDB.nameplateFx.
     local fx = addon.Emanate
     if fx and fx.Set and fx.Get and fx.SETTINGS then
         header("Nameplate effects")
         -- the page's Defaults button sets each control to these
-        addon.defaults.fx_enabled, addon.defaults.fx_who = true, "enemies"
+        addon.defaults.fx_enabled, addon.defaults.fx_who, addon.defaults.fx_style = true, "enemies", "mixed"
         local function fxGet(key)
             return function()
                 local v = fx.Get(key)
@@ -242,6 +242,11 @@ local function build()
             { "enemies", "Every enemy" },
             { "target", "Only your target" },
         }, fxGet("who"), fxSet("who")), fxGet("who"))
+        keep(dropdown("fx_style", VarType.String, "Style", "How the effects are drawn: all in characters, shapes in strokes of light with characters round them, or all light.", {
+            { "characters", "Characters" },
+            { "mixed", "Mixed" },
+            { "glow", "Glow" },
+        }, fxGet("style"), fxSet("style")), fxGet("style"))
         button("Nameplate effects", "Reset", "Put the nameplate effect settings back to how they were designed.", function()
             fx.Reset()
             -- show the new values on the open page

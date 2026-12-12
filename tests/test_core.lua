@@ -239,7 +239,7 @@ test("size: the effect scales with the bar and stays within a few bar widths", f
       assert(p95 < 2.4, string.format("%s: most of it reaches %.1f half-widths out", name, p95))
       far[k] = p95
     end
-    print(name, far[1], far[2]);     assert(math.abs(far[1] - far[2]) < 0.25, name .. " doesn't scale with the bar")
+    assert(math.abs(far[1] - far[2]) < 0.25, name .. " doesn't scale with the bar")
   end
 end)
 
@@ -583,10 +583,10 @@ test("a tick allocates nothing once warm", function()
     if t % 90 == 60 then sim:event(e, EV.CAST_DONE) end
   end
   run(sim, e, 600, tick)
-  -- a full collect shrinks Lua's own call stack; one more tick regrows it.
-  -- That's the collector, not the tick, so it isn't counted.
-  collectgarbage("collect")
-  run(sim, e, 1, tick)
+  -- No full collect first: a collect shrinks Lua's own call stack, and the
+  -- next deep call (a shape being made) regrows it. That's the collector,
+  -- not the tick. Stopping the collector is enough: from here on the count
+  -- only grows by what the ticks allocate.
   collectgarbage("stop")
   local before = collectgarbage("count")
   run(sim, e, 600, tick)
@@ -1055,10 +1055,12 @@ test("pieces that break off keep the mob's motion, and ride the world when the c
     for k = 1, 4 do sim:setAnchor(es[k], 200 * k + pan, 300, 1, 55, 5, true) end
     sim:tick(STEP)
     if t == 40 then
+      -- follow the trail with the most life left, so it lives long enough to see
+      local best = 0
       for i = 1, sim.cap do
         if sim.pAlive[i] and sim.pWorld[i] and sim.pKind[i] == K.TRAIL and not sim.dNew[i] then
-          tracked, startX, startPan = i, sim.pSentX[i], pan
-          break
+          local left = sim.pLife[i] - sim.pAge[i]
+          if left > best then best, tracked, startX, startPan = left, i, sim.pSentX[i], pan end
         end
       end
     end

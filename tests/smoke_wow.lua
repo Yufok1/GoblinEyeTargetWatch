@@ -30,6 +30,11 @@ function Region:SetVertexColor(r, g, b) check(r >= 0 and r <= 1.001 and g >= 0 a
 function Region:SetAlpha(a) if not (a >= 0 and a <= 1.001) then error("alpha " .. a, 2) end; self.alpha = a end
 function Region:SetDrawLayer(l, s) check(l == "ARTWORK" and s >= -8 and s <= 7, "draw layer") end
 local blends = { ADD = 0, BLEND = 0 }
+local rotations = 0
+function Region:SetRotation(a)
+  check(type(a) == "number" and a == a and a > -10 and a < 10, "SetRotation")
+  if a ~= 0 then rotations = rotations + 1 end
+end
 function Region:SetBlendMode(m) check(m == "ADD" or m == "BLEND", "blend"); blends[m] = blends[m] + 1 end
 local texSet = {}
 function Region:SetTexture(p) check(type(p) == "string", "texture path"); self.tex = p; texSet[p] = (texSet[p] or 0) + 1 end
@@ -104,7 +109,7 @@ function UnitIsTapDenied(u) return u == "nameplate7" end
 function UnitAffectingCombat() return true end
 
 local parent = {}
-for _, f in ipairs({ "Glyphs.lua", "Core.lua", "Themes.lua", "Emanate.lua" }) do
+for _, f in ipairs({ "Glyphs.lua", "Sprites.lua", "Shapes.lua", "Core.lua", "Themes.lua", "Emanate.lua" }) do
   assert(loadfile("Emanate/" .. f))(ADDON, parent)
 end
 local ns = parent.Emanate
@@ -392,9 +397,10 @@ local grew = collectgarbage("count") - before
 collectgarbage("restart")
 assert(grew < 2, string.format("per-frame path allocated %.2f KB over 600 frames", grew))
 
--- the settings: four of them (asked in game, 2026-12-12: the sixteen
--- sliders were "out of control"): on/off, size, brightness, who. Saved
--- under a fresh key; the old "emanate" key isn't brought back.
+-- the settings: five of them (asked in game, 2026-12-12: the sixteen
+-- sliders were "out of control"): on/off, size, brightness, who, and (asked
+-- later the same day: "every one with the settings to choose") the style.
+-- Saved under a fresh key; the old "emanate" key isn't brought back.
 local Core = ns.Core
 local saved = (ADDON == "Emanate") and EmanateDB or GoblinEyeTargetWatchDB.nameplateFx
 if ADDON ~= "Emanate" then assert(GoblinEyeTargetWatchDB.emanate == nil, "the old emanate key came back") end
@@ -403,7 +409,7 @@ assert(#ns.SETTINGS == 2, "two sliders: size and brightness")
 local keys = {}
 for k in pairs(saved) do if k ~= "probes" then keys[#keys + 1] = k end end
 table.sort(keys)
-assert(table.concat(keys, ",") == "brightness,enabled,size,who", "saved settings: " .. table.concat(keys, ","))
+assert(table.concat(keys, ",") == "brightness,enabled,size,style,who", "saved settings: " .. table.concat(keys, ","))
 for _, st in ipairs(ns.SETTINGS) do
   assert(st.low <= st.default and st.default <= st.high and st.label and st.tip, st.key .. " spec")
   assert(ns.Get(st.key) == st.default, st.key .. " doesn't start at its default")
@@ -427,6 +433,21 @@ for _, c in ipairs({ "set density 150%", "intensity 4", "theme rime", "glow off"
   ns.Command(c)
 end
 assert(sim.densK == 1 and sim.mult == Core.INTENSITY[3].mult, "an old command still changes something")
+-- style: characters, mixed or glow, each drawn with good API values; strokes
+-- turn, and in characters nothing is turned or drawn from the stroke files
+assert(saved.style == "mixed", "style default")
+assert(ns.Set("style", "x") == nil and ns.Set("style", nil) == nil and saved.style == "mixed")
+for _, st in ipairs({ "characters", "glow", "mixed" }) do
+  ns.Command("style " .. st); assert(saved.style == st, "style " .. st)
+  assert(sim.strokes == (st ~= "characters"), st .. ": strokes on the core")
+  rotations = 0
+  for _ = 1, 240 do frame(1 / 60) end
+  if st == "characters" then assert(rotations == 0, "characters: something turned")
+  else assert(rotations > 0, st .. ": no stroke was turned") end
+end
+local usedStroke = false
+for path in pairs(texSet) do if path:find("\\strokes\\line") then usedStroke = true end end
+assert(usedStroke, "no stroke file was used")
 -- who: every enemy, or only your target; the effect follows the target
 assert(ns.Set("who", "all") == nil and ns.Set("who", "x") == nil)
 ns.Command("who target"); assert(saved.who == "target")
@@ -462,10 +483,10 @@ assert(grew2 < 2, string.format("with settings changed, per-frame path allocated
 ns.Command("reset")
 for _, st in ipairs(ns.SETTINGS) do assert(ns.Get(st.key) == st.default, st.key .. " not reset") end
 for key, p in pairs(Core.PARAMS) do assert(sim:getParam(key) == p[1], key .. " not reset in the core") end
-assert(saved.who == "enemies" and saved.enabled == true)
+assert(saved.who == "enemies" and saved.enabled == true and saved.style == "mixed")
 
 for _, c in ipairs({ "", "help", "size 1.5", "size 9", "size 0.5", "bright 120", "bright x",
-  "who target", "who enemies", "who all", "test", "test rime", "test story", "test story bone", "test all",
+  "who target", "who enemies", "who all", "style glow", "style", "style characters", "style mixed", "test", "test rime", "test story", "test story bone", "test all",
   "stats", "probes", "off", "stats", "on", "toggle", "toggle", "reset", "test off", "bogus" }) do
   ns.Command(c)
   for _ = 1, 30 do frame(1 / 60) end
@@ -533,11 +554,11 @@ if ADDON ~= "Emanate" then
   end
   assert(sawHeader and reset, "no Nameplate effects section with a Reset button")
   local function S(key) return assert(reg["GOBLIN_EYE_FX_" .. key:upper()], "no control for " .. key) end
-  -- four controls and nothing else (asked in game, 2026-12-12)
+  -- five controls and nothing else (asked in game, 2026-12-12)
   local fxControls = {}
   for var in pairs(reg) do if var:find("^GOBLIN_EYE_FX_") then fxControls[#fxControls + 1] = var end end
   table.sort(fxControls)
-  assert(table.concat(fxControls, ",") == "GOBLIN_EYE_FX_BRIGHTNESS,GOBLIN_EYE_FX_ENABLED,GOBLIN_EYE_FX_SIZE,GOBLIN_EYE_FX_WHO",
+  assert(table.concat(fxControls, ",") == "GOBLIN_EYE_FX_BRIGHTNESS,GOBLIN_EYE_FX_ENABLED,GOBLIN_EYE_FX_SIZE,GOBLIN_EYE_FX_STYLE,GOBLIN_EYE_FX_WHO",
     "options: " .. table.concat(fxControls, ","))
   local sliders = 0
   for _, st in ipairs(ns.SETTINGS) do
@@ -555,13 +576,15 @@ if ADDON ~= "Emanate" then
   ns.Command("size 80%"); assert(S("size"):GetValue() == 80, "slash and page disagree")
   assert(S("enabled").kind == "checkbox" and S("who").kind == "dropdown" and #S("who").choices == 2)
   S("who"):SetValue("target"); assert(saved.who == "target")
+  assert(S("style").kind == "dropdown" and #S("style").choices == 3 and S("style"):GetValue() == "mixed")
+  S("style"):SetValue("glow"); assert(saved.style == "glow" and sim.strokes, "style dropdown not live and saved")
   S("enabled"):SetValue(false); assert(saved.enabled == false)
   S("enabled"):SetValue(true); assert(saved.enabled == true)
   reset()
   for _, st in ipairs(ns.SETTINGS) do
     assert(S(st.key):GetValue() == S(st.key).default, st.key .. " not back to default after Reset")
   end
-  assert(saved.who == "enemies" and saved.size == 1 and saved.brightness == 1)
+  assert(saved.who == "enemies" and saved.size == 1 and saved.brightness == 1 and saved.style == "mixed")
   -- the page's own Defaults button: every control set to its default
   S("size"):SetValue(200)
   for _, st in pairs(reg) do if st.var:find("^GOBLIN_EYE_FX_") then st:SetValue(st.default) end end
