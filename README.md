@@ -91,14 +91,42 @@ It reacts to Goblin Eye's signals, and they stack:
 - An enemy closing in brings its figures forward; one backing off sinks them back.
 - A moving mob leaves footprints, its figures lean with the motion, and a hard stop throws them forward. Turning the camera doesn't count as movement.
 
+Settings: Options, AddOns, Goblin Eye has a **Nameplate effects** section. Everything there applies at once, is saved, and matches the slash commands. 100% is the look as designed.
+
+| Setting | Range | What it does |
+|---|---|---|
+| Nameplate effects | on / off | The whole thing. Off does no per-frame work. |
+| Look | auto, mix, or one of the 24 | Which look each mob gets. |
+| On which plates | enemies / all | Which nameplates get it. |
+| Intensity | Low, Normal, High, Hell | Overall amount (Hell, the default, is everything). |
+| Camera zoom | auto, off, x1.5 to x3 | Bigger when the camera is far out. |
+| Glow | each look's own, all glowing, all solid | Glowing glyphs add light; solid ones cover what's behind. |
+| Size | 25% to 300% | How big it is drawn and how far it reaches out of the bar. |
+| Zoom scaling | 0% to 200% | How much zooming out enlarges it. 0 = the camera makes no difference. |
+| Small bar boost | 0 to 200 | A bar narrower than this on screen is drawn as if this wide (90 by default). 0 = off. |
+| Density | 25% to 300% | How much of everything. |
+| Figures | 0% to 300% | How many figures climb out; above 100% they may crowd closer. |
+| Animation speed | 25% to 300% | How fast everything moves and fades. |
+| Depth | 0% to 200% | Perspective and parallax. 0 = flat. |
+| Opacity | 10% to 100% | How solid every glyph is. |
+| Brightness | 50% to 200% | Colour strength. |
+| Colour saturation | 0% to 200% | 0 = grey, 200% = more vivid. |
+| Rain trail length | 25% to 300% | How long trails behind falling glyphs last. |
+| Movement reaction | 0% to 300% | Lean, footprints and the burst when a mob stops. |
+| Reaction strength | 0% to 300% | How strongly it reacts to targeting, casts, hits and the other signals. |
+| Glyphs over name and numbers | 0% to 40% | How visible glyphs are where they cross the text (16% by default). |
+
+The section's Reset button puts every one back.
+
 Commands:
 
 - `/gewatch fx off` turns it off. With it off it does no per-frame work, and Goblin Eye behaves exactly as before. `/gewatch fx on` turns it back on.
 - `/gewatch fx test story` shows a stand-in health bar in the middle of the screen running through every signal in a 10-second loop: moving, targeted, targeting you, a lethal cast that lands, hits, kick ready, a crowd-control cast that gets kicked. `/gewatch fx test story <look>` does it with one look, `/gewatch fx test all` cycles the looks, `/gewatch fx test off` ends it.
 - `/gewatch fx themes` lists the 24 looks; `/gewatch fx theme <look>` uses one for every enemy, `auto` (default) picks by mob, `mix` varies it per enemy.
-- `/gewatch fx intensity 1-4` sets how much there is (4, the default, is everything). `/gewatch fx size 0.5-1.5` sets how far it reaches out of the bar. `/gewatch fx who enemies|all` picks which plates get it.
+- `/gewatch fx intensity 1-4` sets how much there is (4, the default, is everything). `/gewatch fx size 25%-300%` sets how big it is and how far it reaches out of the bar. `/gewatch fx who enemies|all` picks which plates get it.
+- `/gewatch fx set <setting> <value>` sets any slider above, for example `set density 150%` or `set figures 0`; `/gewatch fx params` lists them all with their ranges and current values. `/gewatch fx glow auto|on|off` sets the glow.
 - `/gewatch fx zoom auto|off|1-3`: with `auto` (the default) everything is drawn bigger the further out the camera is (about 1.8 times at a 2.4 zoom setting), so the figures still read when you play zoomed out. A number sets the factor yourself; `off` sizes it to the bar alone. Either way a bar that's small on screen is drawn as if it were a readable size.
 - `/gewatch fx stats` shows the frame cost. `/gewatch fx probe` checks the game features it relies on on your current target; paste its output when reporting a problem.
-- `/gewatch fx reset` restores the defaults.
+- `/gewatch fx reset` restores the defaults, sliders included.
 
 The effect frames are Goblin Eye's own, anchored to the health bar in the background; Blizzard's nameplates are never modified. Creature types and families are read by their English names, so on other clients mobs fall back to the neutral look until those names are added. Settings are saved per character in `GoblinEyeTargetWatchDB.emanate`. The glyph atlas is made from Noto Sans Mono CJK (SIL Open Font License; notice in `Emanate/licenses`). The figures are original. Tests: `lua5.1 tests/test_core.lua`, `lua5.1 tests/smoke_wow.lua GoblinEyeTargetWatch`, `lua5.1 tests/check_toc.lua`.
