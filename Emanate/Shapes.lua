@@ -521,6 +521,58 @@ make.splinter = function(p)
   if p < 0.3 then blob(0, cy, 0.7, 0, 1, 0, P_H, false) end
 end
 
+-- A halo: a ring of light seen from a little above, its back half dim and
+-- its front bright, short rays standing up off it, motes rising through it.
+make.halo = function(p)
+  local R = S[3] * 1.1 + S[2] * 0.35
+  local ry = R * 0.32
+  local cy = ry + S[2] * 0.15
+  local n = 8
+  local da = 2 * pi / n
+  local k = 1 / cos(da / 2)
+  local ph = S[9] * 6.28
+  for i = 0, n - 1 do
+    local a0, a1 = ph + i * da, ph + (i + 1) * da
+    local am = (a0 + a1) / 2
+    local front = sin(am) < 0
+    stroke(cos(a0) * R, cy + sin(a0) * ry, cos(am) * R * k, cy + sin(am) * ry * k,
+      cos(a1) * R, cy + sin(a1) * ry, 0.1, 0.1, front and P_A or P_D, front and P_A or P_D, 1, false)
+  end
+  -- thin shafts of light rising off the whole ring, breathing
+  local nr = S[1] * 2 + 6
+  for i = 1, nr do
+    local a = ph + (i - 0.5) / nr * 2 * pi
+    local u, v = cos(a) * R, cy + sin(a) * ry
+    local len = S[2] * (0.35 + S[4 + (i % 8)] * 0.35) * (0.6 + ((p + i * 0.37) % 1) * 0.6)
+    local front = sin(a) < 0
+    stroke(u, v, u, v + len * 0.5, u * 1.04, v + len, 0.07, 0.03, front and P_A or P_D, P_T, 0.5, true)
+  end
+  -- motes drifting up through it
+  for i = 1, 3 do
+    local t = (p + i / 3) % 1
+    blob((S[4 + i] - 0.5) * R * 0.8, cy + (t - 0.2) * S[2] * 0.7, 0.16, 0, 1, 0, P_H, false)
+  end
+end
+
+-- A streak: something running off fast. Three comet trails, staggered,
+-- thin at the tail and swelling to a hard point at the head, which leads.
+make.streak = function(p)
+  local L = S[2] * 1.3
+  local H = S[2] * 0.3
+  for i = 1, 3 do
+    local v = H * (0.6 + (i - 1) * 0.9) + (S[4 + i] - 0.5) * H * 0.4
+    local lead = (i == 2 and 0.35 or 0) * L + S[6 + i] * L * 0.12
+    local len = L * (0.6 + S[4 + ((i + 3) % 8)] * 0.3) * (0.8 + p * 0.3)
+    local hu = lead
+    local tu = hu - len
+    local bow = (i - 2) * H * 0.25
+    -- the trail: a hair of light thickening toward the head
+    stroke(tu, v + bow, (tu + hu) * 0.5, v - bow * 0.5, hu - 0.6, v, 0.03, 0.16 + S[10] * 0.08, P_D, P_A, 0.7, false)
+    -- the head: a short hard point
+    stroke(hu - 0.6, v, hu, v + 0.03, hu + 1.1, v, 0.16 + S[10] * 0.08, 0.03, P_A, P_T, 0.4, true)
+  end
+end
+
 -- Fangs: two long curved serpent fangs, dripping.
 make.fangs = function(p)
   local H, sp = S[2], S[3] * 0.9

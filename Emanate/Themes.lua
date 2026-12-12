@@ -829,6 +829,37 @@ P.dread = {
 }
 
 ---------------------------------------------------------------------------
+P.mend = {
+  a = { ramp = { "ffffff", "f4ffd8", "c8f07a", "6ab83a", "1a4a10" }, t = 0.1, grad = 0.45, shim = 0.15 },
+  d = { ramp = { "b8e890", "5a9a38", "1a3a10" }, t = 0.2 },
+  e = { ramp = { "ffffff", "f8ffd0", "d8f060" }, t = 0.05, shim = 0.2 },
+  m = { ramp = { "ffffe8", "d8f080", "7ac040" }, t = 0.2 },
+  t = { ramp = { "ffffff", "fffff0", "f0ffc0" }, t = 0.0 },
+  f = { ramp = { "ffffe0", "e0f890", "8ad04a", "2a6018" }, t = 0.3, shim = 0.2 },
+  h = { ramp = { "ffffff", "fffff0" }, t = 0.0 },
+  x = { ramp = { "f0ff9a", "8ac040" }, t = 0.15 },
+}
+P.ash = {
+  a = { ramp = { "e8e8e4", "b0b0aa", "6a6a66", "2a2a28" }, t = 0.15, grad = 0.4 },
+  d = { ramp = { "8a8a86", "4a4a48", "1a1a1a" }, t = 0.2 },
+  e = { ramp = { "f0f0ec", "a0a09a" }, t = 0.05 },
+  m = { ramp = { "d8d8d4", "8a8a86", "3a3a38" }, t = 0.2 },
+  t = { ramp = { "ffffff", "d8d8d4" }, t = 0.0 },
+  f = { ramp = { "d8d8d4", "8a8a86", "3a3a38", "101010" }, t = 0.3 },
+  h = { ramp = { "ffffff", "e8e8e4" }, t = 0.0 },
+  x = { ramp = { "c0c0bc", "5a5a58" }, t = 0.15 },
+}
+P.hunt = {
+  a = { ramp = { "fff4e0", "ffd08a", "f09a2a", "a05a0a", "3a1e02" }, t = 0.1, grad = 0.5, shim = 0.12 },
+  d = { ramp = { "e09a3a", "8a4a0a", "2a1402" }, t = 0.2 },
+  e = { ramp = { "ffffff", "ffe8b0", "ffb030" }, t = 0.05, shim = 0.2 },
+  m = { ramp = { "fff0d0", "ffb84a", "c06a0a" }, t = 0.2 },
+  t = { ramp = { "ffffff", "fff4e0", "ffd8a0" }, t = 0.0 },
+  f = { ramp = { "fff0c8", "ffb040", "c0600a", "3a1a02" }, t = 0.3, shim = 0.2 },
+  h = { ramp = { "ffffff", "fff8ec" }, t = 0.0 },
+  x = { ramp = { "ffc04a", "a05a0a" }, t = 0.15 },
+}
+
 -- Layer defaults.
 ---------------------------------------------------------------------------
 local DEFAULTS = {
@@ -1411,6 +1442,22 @@ local REACTIONS = {
   nemesis = { li = 30, count = 1, spec = { type = "figure", shapes = { "horns" }, palette = "dread",
     motion = "claw", size = 7.5, life = 2.2, reach = 0, anim = 1.5, pingpong = true, spread = 0.3,
     z0 = -0.2, z1 = 0.3, dissolve = "embers" } },
+  -- an enemy healer: a ring of mending light gathers over it, shafts rising
+  healer = { li = 31, count = 1, spec = { type = "figure", shapes = { "halo" }, palette = "mend",
+    motion = "claw", size = 9, life = 2.6, reach = 2, anim = 2.5, spread = 0.15, z0 = -0.2, z1 = 0.2,
+    dissolve = "embers" } },
+  -- out of mana: its light breaks into grey splinters
+  drained = { li = 32, count = 2, spec = { type = "figure", shapes = { "splinter" }, palette = "ash",
+    motion = "flash", endShare = 0, spread = 0.2, reach = 6, size = 7, life = 0.9, vy = 8, fling = 50,
+    z0 = 0, z1 = 0.5, dissolve = "embers" } },
+  -- loose on someone else: streaks dart off the side it's running to
+  loose = { li = 33, count = 1, spec = { type = "figure", shapes = { "streak" }, palette = "hunt",
+    motion = "flash", endShare = 0, spread = 0.1, reach = 4, size = 7.5, life = 1.4, vy = 4, fling = 65,
+    toLoose = true, mirror = false, z0 = 0, z1 = 0.4, dissolve = "embers" } },
+  -- on your pet: a claw rakes off the end of the bar
+  onPet = { li = 34, count = 1, spec = { type = "figure", shapes = { "claw", "talon" }, palette = "hunt",
+    motion = "flash", endShare = 1, reach = 3, size = 6, life = 0.8, vy = 0, z0 = 0, z1 = 0.4,
+    dissolve = "embers" } },
 }
 Themes.REACTIONS = REACTIONS
 

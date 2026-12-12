@@ -160,7 +160,7 @@ local EMITTER_FIELDS = {
   "sOom", "tOom", "sNemesis", "tNemesis", "sTeam", "tTeam", "sLoose", "tLoose",
   "sQuest", "tQuest", "sTapped", "tTapped", "sKick", "tKick", "sCombat", "tCombat",
   "sCast", "tCast", "sTrend", "tTrend", "sRare", "tRare",
-  "eCastKind", "eCastRamp", "eCastSet", "eLooseSide", "eBeat", "eSnap", "eDread", "eAcquire", "eRecoil",
+  "eCastKind", "eCastRamp", "eCastSet", "eLooseSide", "eBeat", "eSnap", "eDread", "eMend", "eAcquire", "eRecoil",
   "eTintR", "eTintG", "eTintB", "eTintA", "eMobSpeed", "eRange", "eWait",
 }
 
@@ -1014,6 +1014,25 @@ function Sim:setSignals(e, target, onYou, onPet, healer, oom, nemesis, team, loo
     self.eSnap[e] = 1.4 + rnd(self) * 0.6
   end
   if kick > 0.5 and self.tKick[e] < 0.5 and self.tCast[e] > 0.5 then self:react(e, "kick") end
+  if healer > 0.5 and oom < 0.5 and (self.tHealer[e] < 0.5 or self.tOom[e] > 0.5) then
+    self:react(e, "healer")
+    self.eMend[e] = 6 + rnd(self) * 2
+  end
+  if healer > 0.5 and oom > 0.5 and self.tOom[e] < 0.5 then
+    -- out of mana: its light breaks
+    local hr = self.eTheme[e].reactions
+    hr = hr and hr.healer
+    if hr then
+      for n = 1, self.maxInst do
+        if self.iAlive[n] and self.iEm[n] == e and self.iLayer[n] == hr.li and self.iAge[n] < self.iLife[n] * 0.9 then
+          self.iAge[n] = self.iLife[n] * 0.9
+        end
+      end
+    end
+    self:react(e, "drained")
+  end
+  if loose > 0.5 and self.tLoose[e] < 0.5 then self:react(e, "loose") end
+  if onPet > 0.5 and self.tOnPet[e] < 0.5 then self:react(e, "onPet") end
   if nemesis > 0.5 and self.tNemesis[e] < 0.5 then
     self:react(e, "nemesis")
     self.eDread[e] = 4 + rnd(self) * 2
@@ -1438,10 +1457,14 @@ spawn.figure = function(sim, e, L, li, slot)
     -- pieces flung apart: each flies out from the middle, to each side in turn
     if L.fling then
       sim.flingSide = -(sim.flingSide or 1)
+      -- a loose mob's goes the way it's running
+      local side = L.toLoose and sim.eLooseSide[e] or sim.flingSide
+      if side == 0 then side = sim.flingSide end
       local x = sim.iX[n]
       if x < 0 then x = -x end
-      sim.iX[n] = x * sim.flingSide
-      sim.iVX[n] = L.fling * g * sim.flingSide * (0.7 + rnd(sim) * 0.6)
+      sim.iX[n] = x * side
+      sim.iVX[n] = L.fling * g * side * (0.7 + rnd(sim) * 0.6)
+      if L.toLoose then sim.iMirror[n] = (side < 0) ~= (L.facing < 0) end
     end
   elseif motion == "hang" then
     local spread = (w - figW * 0.3) * L.spread
@@ -2478,6 +2501,15 @@ function Sim:_signals(e, dt, base)
       t = 1.8 + rnd(self) * 1.2
     end
     self.eSnap[e] = t
+  end
+  -- A healer with mana: its light rises again every few seconds.
+  if self.tHealer[e] > 0.5 and self.tOom[e] < 0.5 then
+    local t = self.eMend[e] - dt
+    if t <= 0 then
+      self:react(e, "healer")
+      t = 6 + rnd(self) * 2
+    end
+    self.eMend[e] = t
   end
   -- A nemesis: its horns rise again every few seconds while it lives.
   if self.tNemesis[e] > 0.5 then

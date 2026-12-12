@@ -1224,6 +1224,47 @@ test("nemesis: dark horns rise out of it, and again every few seconds", function
   assert(seen >= 1, "the horns didn't rise again")
 end)
 
+test("healer: a ring of mending light rises over it, and again while it can still heal", function()
+  local sim, e = newSim("fang", 55)
+  local function sig(heal, oom) sim:setSignals(e, 1, 0, 0, heal, oom, 0, 0, 0, 0, 0, 0, 1, 0) end
+  sig(1, 0)
+  assert(reacting(sim, e, "healer") == 1, "no ring of light on a healer")
+  local again, gone = 0, false
+  run(sim, e, 330, function() sig(1, 0) end, function()
+    local n = reacting(sim, e, "healer")
+    if n == 0 then gone = true elseif gone then again = again + 1; gone = false end
+  end)
+  assert(again >= 1, "the light didn't rise again")
+  -- out of mana: the light breaks, and doesn't come back
+  sig(1, 1)
+  assert(reacting(sim, e, "drained") >= 1, "out of mana, but nothing broke")
+  run(sim, e, 20, function() sig(1, 1) end)
+  assert(reacting(sim, e, "healer") == 0, "the light outlived its mana")
+  run(sim, e, 300, function() sig(1, 1) end, function()
+    assert(reacting(sim, e, "healer") == 0, "light again with no mana")
+  end)
+end)
+
+test("loose on someone else: streaks dart off the side it's running to", function()
+  local sim, e = newSim("fang", 55)
+  run(sim, e, 5, function() sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0) end)
+  sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0)
+  assert(reacting(sim, e, "loose") == 1, "nothing ran loose")
+  local side = sim.eLooseSide[e]
+  for k = 1, sim.maxInst do
+    if sim.iAlive[k] and sim.iLayer[k] == sim.eTheme[e].reactions.loose.li then
+      assert(sim.iVX[k] * side > 0, "it ran the wrong way")
+    end
+  end
+end)
+
+test("on your pet: a claw rakes off the end of the bar", function()
+  local sim, e = newSim("fang", 55)
+  run(sim, e, 5, function() sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0) end)
+  sim:setSignals(e, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0)
+  assert(reacting(sim, e, "onPet") == 1, "nothing at your pet")
+end)
+
 test("call-outs go past the plate's share of glyphs, so a busy plate still shows them", function()
   local sim, e = newSim("hellfire", 55)
   sim:setIntensity(1)
@@ -1244,7 +1285,10 @@ test("call-outs allocate nothing once warm", function()
   local function tick(t)
     local ph = t % 240
     local on = ph > 20 and ph < 150 and 1 or 0
-    sim:setSignals(e, 1, on, 0, 0, 0, (t % 400) < 200 and 1 or 0, 0, 0, 0, 0, (ph > 60 and ph < 100) and 1 or 0, 1, 0)
+    local q = t % 300
+    sim:setSignals(e, 1, on, (q > 40 and q < 90) and 1 or 0, (q > 30 and q < 250) and 1 or 0,
+      (q > 180) and 1 or 0, (t % 400) < 200 and 1 or 0, 0, (q > 120 and q < 160) and 1 or 0, 0, 0,
+      (ph > 60 and ph < 100) and 1 or 0, 1, 0)
     if ph == 50 then sim:setCast(e, CAST.LETHAL) end
     if ph == 110 then sim:event(e, t % 480 < 240 and EV.CAST_BROKEN or EV.CAST_DONE) end
   end
