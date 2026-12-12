@@ -3173,6 +3173,8 @@ events:SetScript("OnEvent", function(self, event, unit)
         self:UnregisterEvent(event)
         GoblinEyeTargetWatchDB = GoblinEyeTargetWatchDB or {}
         settings = GoblinEyeTargetWatchDB
+        -- The nameplate effects (0.59 to 0.64) were removed; drop their saved settings.
+        settings.emanate = nil
         settings.ladderLog = settings.ladderLog or {}
         settings.grudges = settings.grudges or {}
         if addon.CleanGrudges then addon.CleanGrudges(settings) end
