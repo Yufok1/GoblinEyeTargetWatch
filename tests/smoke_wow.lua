@@ -29,7 +29,8 @@ end
 function Region:SetVertexColor(r, g, b) check(r >= 0 and r <= 1.001 and g >= 0 and g <= 1.001 and b >= 0 and b <= 1.001, "color") end
 function Region:SetAlpha(a) if not (a >= 0 and a <= 1.001) then error("alpha " .. a, 2) end; self.alpha = a end
 function Region:SetDrawLayer(l, s) check(l == "ARTWORK" and s >= -8 and s <= 7, "draw layer") end
-function Region:SetBlendMode(m) check(m == "ADD" or m == "BLEND", "blend") end
+local blends = { ADD = 0, BLEND = 0 }
+function Region:SetBlendMode(m) check(m == "ADD" or m == "BLEND", "blend"); blends[m] = blends[m] + 1 end
 function Region:SetTexture(p) check(type(p) == "string", "texture path"); self.tex = p end
 function Region:GetTexture() return self.tex end
 function Region:SetParent(p) calls.SetParent = calls.SetParent + 1; check(type(p) == "table", "SetParent"); self.parent = p end
@@ -237,9 +238,83 @@ local grew = collectgarbage("count") - before
 collectgarbage("restart")
 assert(grew < 2, string.format("per-frame path allocated %.2f KB over 600 frames", grew))
 
+-- the settings: every slider applies live, is saved, and reset brings the look back
+local Core = ns.Core
+local saved = (ADDON == "Emanate") and EmanateDB or GoblinEyeTargetWatchDB.emanate
+assert(#ns.SETTINGS == 14, "14 sliders")
+for _, st in ipairs(ns.SETTINGS) do
+  assert(st.low <= st.default and st.default <= st.high and st.label and st.tip, st.key .. " spec")
+  assert(ns.Get(st.key) == st.default, st.key .. " doesn't start at its default")
+end
+ns.Command("set density 150%"); assert(sim.densK == 1.5 and saved.params.density == 1.5, "set density 150%")
+ns.Command("set density 2"); assert(sim.densK == 2, "set density 2")
+ns.Command("set density 9"); assert(sim.densK == 2, "out of range taken")
+ns.Command("set density 400%"); assert(sim.densK == 2, "out of range % taken")
+ns.Command("set OPACITY 50"); assert(sim.alphaK == 0.5 and saved.params.opacity == 0.5, "set opacity 50 (a %)")
+ns.Command("set textdim 30%"); assert(math.abs(sim.clearA - 0.3) < 1e-9, "set textDim")
+ns.Command("set nope 3"); ns.Command("set"); ns.Command("set density"); ns.Command("params")
+ns.Command("size 250"); assert(saved.size == 2.5 and sim.eReach[unitEm.nameplate3] == 2.5, "size 250 (a %)")
+ns.Command("size 2"); assert(saved.size == 2, "size 2")
+for _, st in ipairs(ns.SETTINGS) do                      -- every one, through the API, both ends
+  assert(ns.Set(st.key, st.high) == st.high and ns.Get(st.key) == st.high, st.key .. " high")
+  if Core.PARAMS[st.key] then assert(sim:getParam(st.key) == st.high, st.key .. " not live") end
+end
+for _ = 1, 120 do frame(1 / 60) end                     -- everything at the top: no bad API values
+for _, st in ipairs(ns.SETTINGS) do
+  assert(ns.Set(st.key, st.low) == st.low, st.key .. " low")
+  assert(ns.Set(st.key, 0 / 0) == nil and ns.Set(st.key, "x") == nil and ns.Get(st.key) == st.low, st.key .. " junk")
+end
+for _ = 1, 120 do frame(1 / 60) end
+-- zoom scaling 0: the camera makes no difference; small bar boost 0: none
+ns.Set("size", 1); ns.Set("zoomStrength", 0); ns.Set("minBar", 0)
+fire("NAME_PLATE_UNIT_ADDED", "nameplate1")             -- the small bar, back in range
+e8, e1v = unitEm.nameplate8, unitEm.nameplate1
+assert(e8 and e1v)
+function GetCameraZoom() return 36 end
+settle()
+near(sim.eView[e8], 1, "zoom scaling 0")
+near(sim.eView[e1v], 1, "small bar boost 0")
+ns.Set("zoomStrength", 2); settle()
+near(sim.eView[e8], math.min(Core.VIEW_MAX, (2) ^ (0.85 * 2)), "zoom scaling 200%")
+ns.Set("minBar", 200); ns.Set("zoomStrength", 1); settle()
+near(sim.eView[e1v], 200 / (90 * 0.76), "small bar boost 200")
+GetCameraZoom = nil
+-- glow: every look solid, then every look glowing, then back to each look's own
+blends.ADD, blends.BLEND = 0, 0
+assert(ns.Set("glow", "nope") == nil)
+ns.Command("glow off"); for _ = 1, 20 do frame(1 / 60) end
+assert(saved.glow == "BLEND" and blends.BLEND > 0, "glow off: solid")
+ns.Command("glow on"); for _ = 1, 20 do frame(1 / 60) end
+assert(saved.glow == "ADD" and blends.ADD > 0, "glow on")
+ns.Command("glow auto"); assert(saved.glow == "auto")
+-- the other choices through the API
+assert(ns.Set("intensity", 2) == 2 and sim.mult == Core.INTENSITY[2].mult and ns.Set("intensity", 7) == nil)
+assert(ns.Set("zoom", 2.5) == "2.5" and saved.zoom == "2.5" and ns.Set("zoom", "far") == nil and ns.Set("zoom", 5) == nil)
+assert(ns.Set("theme", "rime") == "rime" and ns.Set("theme", "nope") == nil and ns.Set("theme", "auto") == "auto")
+assert(ns.Set("who", "all") == "all" and ns.Set("who", "x") == nil and ns.Set("who", "enemies") == "enemies")
+assert(#ns.Looks() == 24)
+-- saved values are applied when it starts again (as after a /reload)
+ns.Set("density", 0.5); ns.Set("speed", 2)
+ns.Command("off"); sim:setParam("density", 1); sim:setParam("speed", 1); ns.Command("on")
+assert(sim.densK == 0.5 and sim.speedK == 2, "saved settings not applied on start")
+-- and with settings away from the defaults the per-frame path still allocates nothing
+for _ = 1, 200 do frame(1 / 60) end
+collectgarbage("collect"); collectgarbage("stop")
+local before2 = collectgarbage("count")
+for k = 1, 600 do bars.nameplate3.cx = 600 + 200 * math.sin(k / 30); frame(1 / 60) end
+local grew2 = collectgarbage("count") - before2
+collectgarbage("restart")
+assert(grew2 < 2, string.format("with settings changed, per-frame path allocated %.2f KB", grew2))
+-- reset: every setting back to the look as designed
+ns.Command("reset")
+for _, st in ipairs(ns.SETTINGS) do assert(ns.Get(st.key) == st.default, st.key .. " not reset") end
+for key, p in pairs(Core.PARAMS) do assert(sim:getParam(key) == p[1], key .. " not reset in the core") end
+assert(saved.intensity == 4 and saved.zoom == "auto" and saved.glow == "auto" and next(saved.params) == nil)
+
 for _, c in ipairs({ "", "help", "themes", "theme rime", "theme mix", "theme auto", "theme nope",
   "intensity 4", "intensity hell", "intensity 9", "size 1.5", "size 9", "size 0.5",
-  "who all", "who enemies", "zoom 2", "zoom 9", "zoom off", "zoom auto", "test", "test sigil", "test story", "test story bone", "test all",
+  "who all", "who enemies", "zoom 2", "zoom 9", "zoom off", "zoom auto", "glow on", "glow x", "glow auto",
+  "set speed 50%", "params", "test", "test sigil", "test story", "test story bone", "test all",
   "stats", "probe", "off", "stats", "on", "toggle", "toggle", "reset", "test off", "bogus" }) do
   ns.Command(c)
   for _ = 1, 30 do frame(1 / 60) end
@@ -248,5 +323,89 @@ ns.Command("test story")
 for _ = 1, 700 do frame(1 / 60) end    -- the whole story, past the loop
 for _ = 1, 400 do frame(1 / 30) end   -- test all cycles looks
 frame(0.5)                            -- a hitch: clock resets
+-- GoblinEye's options page: the Nameplate effects section, against a fake
+-- Settings API that keeps what the page registers
+local pageNote = ""
+if ADDON ~= "Emanate" then
+  local reg, inits = {}, {}
+  local layout = { AddInitializer = function(_, init) inits[#inits + 1] = init end }
+  local function container()
+    local c = { d = {} }
+    function c:Add(v, t) self.d[#self.d + 1] = { value = v, text = t } end
+    function c:GetData() return self.d end
+    return c
+  end
+  Settings = {
+    VarType = { Boolean = "boolean", Number = "number", String = "string" },
+    RegisterVerticalLayoutCategory = function(name) return { name = name, GetID = function() return 1 end }, layout end,
+    RegisterProxySetting = function(_, var, vt, label, default, get, set)
+      assert(default ~= nil, var .. " has no default")
+      local st = { var = var, vt = vt, label = label, default = default, get = get, set = set }
+      function st:SetValue(v) self.set(v) end
+      function st:GetValue() return self.get() end
+      reg[var] = st
+      return st
+    end,
+    SetOnValueChangedCallback = function() end,
+    CreateCheckbox = function(_, st) st.kind = "checkbox" end,
+    CreateDropdown = function(_, st, fn) st.kind, st.choices = "dropdown", fn() end,
+    CreateControlTextContainer = container,
+    CreateSliderOptions = function(lo, hi, step)
+      return { lo = lo, hi = hi, step = step, SetLabelFormatter = function(self, _, f) self.fmt = f end }
+    end,
+    CreateSlider = function(_, st, opts) st.kind, st.opts = "slider", opts end,
+    RegisterAddOnCategory = function() end,
+    OpenToCategory = function() return true end,
+  }
+  MinimalSliderWithSteppersMixin = { Label = { Right = 1 } }
+  CreateSettingsListSectionHeaderInitializer = function(t) return { header = t } end
+  CreateSettingsButtonInitializer = function(label, caption, onClick) return { label = label, caption = caption, click = onClick } end
+  local printed = print
+  print = function() end
+  assert(loadfile("Options.lua"))(ADDON, parent)
+  parent.OpenOptions()
+  local sawHeader, reset = false, nil
+  for _, init in ipairs(inits) do
+    if init.header == "Nameplate effects" then sawHeader = true end
+    if init.label == "Nameplate effects" and init.caption == "Reset" then reset = init.click end
+  end
+  assert(sawHeader and reset, "no Nameplate effects section with a Reset button")
+  local function S(key) return assert(reg["GOBLIN_EYE_FX_" .. key:upper()], "no control for " .. key) end
+  local sliders = 0
+  for _, st in ipairs(ns.SETTINGS) do
+    local c = S(st.key)
+    assert(c.kind == "slider" and c.vt == "number", st.key .. " is not a slider")
+    assert(c.default == c:GetValue(), st.key .. ": the page's default isn't the current value")
+    assert(c.opts.lo == math.floor(st.low * st.scale + 0.5) and c.opts.hi == math.floor(st.high * st.scale + 0.5))
+    c:SetValue(c.opts.hi)
+    assert(math.abs(ns.Get(st.key) - st.high) < 1e-9, st.key .. ": slider doesn't reach the setting")
+    assert(type(c.opts.fmt(c.opts.hi)) == "string")
+    sliders = sliders + 1
+  end
+  assert(S("density").opts.fmt(150) == "150%")
+  S("density"):SetValue(150); assert(sim.densK == 1.5 and saved.params.density == 1.5, "density slider not live and saved")
+  ns.Command("set density 80%"); assert(S("density"):GetValue() == 80, "slash and page disagree")
+  assert(#S("theme").choices == 26 and S("theme").choices[3].value == ns.Looks()[1])
+  S("theme"):SetValue("bone"); assert(saved.theme == "bone")
+  S("zoom"):SetValue("2"); assert(saved.zoom == "2" and S("zoom"):GetValue() == "2")
+  S("glow"):SetValue("BLEND"); assert(saved.glow == "BLEND")
+  S("intensity"):SetValue(2); assert(saved.intensity == 2 and sim.mult == Core.INTENSITY[2].mult)
+  S("who"):SetValue("all"); assert(saved.who == "all")
+  S("enabled"):SetValue(false); assert(saved.enabled == false)
+  S("enabled"):SetValue(true); assert(saved.enabled == true)
+  reset()
+  for _, st in ipairs(ns.SETTINGS) do
+    assert(S(st.key):GetValue() == S(st.key).default, st.key .. " not back to default after Reset")
+  end
+  assert(saved.theme == "auto" and saved.zoom == "auto" and saved.glow == "auto" and saved.intensity == 4 and saved.who == "enemies")
+  -- the page's own Defaults button: every control set to its default
+  S("density"):SetValue(250)
+  for _, st in pairs(reg) do if st.var:find("^GOBLIN_EYE_FX_") then st:SetValue(st.default) end end
+  for key, p in pairs(Core.PARAMS) do assert(sim:getParam(key) == p[1], key .. " not default after Defaults") end
+  for _ = 1, 60 do frame(1 / 60) end
+  print = printed
+  pageNote = string.format("; options page: %d sliders + 6 choices", sliders)
+end
+
 print(string.format("smoke %s ok: 9 mobs got 9 looks; %d SetPoint, %d SetTexCoord, %d SetSize, %d SetParent calls; steady-state growth %.2f KB",
-  ADDON, calls.SetPoint, calls.SetTexCoord, calls.SetSize, calls.SetParent, grew))
+  ADDON, calls.SetPoint, calls.SetTexCoord, calls.SetSize, calls.SetParent, grew) .. pageNote)
