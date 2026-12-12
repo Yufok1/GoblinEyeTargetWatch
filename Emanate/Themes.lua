@@ -82,6 +82,27 @@ Themes.compileSet = compileSet
 -- Colour ramps: a list of {t, "rrggbb"}, or of hex strings spread evenly.
 -- t = 0 is the brightest, hottest end and t = 1 the darkest.
 ---------------------------------------------------------------------------
+-- Stronger colour (asked for in game, 2026-12-12: "these colors don't really
+-- pop"). Each stop keeps its hue; its saturation is pushed up and its value
+-- lifted, so glowing colours don't wash out and solid ones hold their colour
+-- on bright ground. Near-greys (bone, steel, stone) stay grey, only lifted.
+local VIVID_SAT, VIVID_VALUE, GREY = 2.2, 0.6, 0.08
+local function vivid(r, g, b)
+  local mx = r > g and (r > b and r or b) or (g > b and g or b)
+  local mn = r < g and (r < b and r or b) or (g < b and g or b)
+  if mx <= 0 then return r, g, b end
+  local s = (mx - mn) / mx
+  local nv = mx ^ VIVID_VALUE
+  if s < GREY then
+    local k = nv / mx
+    return r * k, g * k, b * k
+  end
+  local ns = 1 - (1 - s) ^ VIVID_SAT
+  local d = mx - mn
+  return nv * (1 - ns * (mx - r) / d), nv * (1 - ns * (mx - g) / d), nv * (1 - ns * (mx - b) / d)
+end
+Themes.vivid = vivid
+
 local function compileRamp(list)
   local out = {}
   local n = #list
@@ -92,10 +113,12 @@ local function compileRamp(list)
     else
       t, hex = stop[1], stop[2]
     end
+    local r, g, b = vivid(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255,
+      tonumber(hex:sub(5, 6), 16) / 255)
     out[#out + 1] = t
-    out[#out + 1] = tonumber(hex:sub(1, 2), 16) / 255
-    out[#out + 1] = tonumber(hex:sub(3, 4), 16) / 255
-    out[#out + 1] = tonumber(hex:sub(5, 6), 16) / 255
+    out[#out + 1] = r
+    out[#out + 1] = g
+    out[#out + 1] = b
   end
   return out
 end

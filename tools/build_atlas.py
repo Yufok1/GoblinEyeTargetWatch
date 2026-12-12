@@ -45,6 +45,10 @@ merged = ImageChops.lighter(core, merged)   # solid glyph, soft halo around it
 
 rgba = Image.merge("RGBA", [Image.new("L", core.size, 255)] * 3 + [merged])
 rgba.save(f"{OUT}/media/glyphs.tga")   # uncompressed, bottom-left origin
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build_solid_atlas import solid
+solid(rgba).save(f"{OUT}/media/glyphs_solid.tga")   # the same glyphs, dark halo
 
 def lua_str(ch):
     return '"' + "".join("\\%d" % b for b in ch.encode("utf-8")) + '"'
