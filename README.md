@@ -90,6 +90,7 @@ It reacts to Goblin Eye's signals, and they stack:
 - A hit sends chips flying and the figures flinch. Entering combat throws a shock ring and the fire burns faster.
 - An enemy closing in brings its figures forward; one backing off sinks them back.
 - A moving mob leaves footprints, its figures lean with the motion, and a hard stop throws them forward. What it sheds keeps some of its motion and drifts with the camera. Turning the camera doesn't count as movement, and when you stand still with a single enemy in view its bar moving on screen isn't taken for the mob moving unless the game reports it moving.
+- The game won't give a nameplate bar's position on screen (it refuses it in Midnight), so the position is read from Goblin Eye's own frame on the bar, or else the plate. With none readable, the mob's own speed from the game still drives the motion: running and the burst when it stops dead.
 - Parts toward you are drawn bigger, sit lower and are solid, covering what's behind them; parts away from you are smaller, higher and glowing. Figures circling the bar keep clear of the bar and the text, and standing stones circle on the ground below it. Farther enemies (Goblin Eye's range band) are drawn smaller.
 
 Settings: Options, AddOns, Goblin Eye has a **Nameplate effects** section. Everything there applies at once, is saved, and matches the slash commands. 100% is the look as designed.
@@ -101,7 +102,7 @@ Settings: Options, AddOns, Goblin Eye has a **Nameplate effects** section. Every
 | On which plates | enemies / all | Which nameplates get it. |
 | Intensity | Low, Normal, High, Hell | Overall amount (Hell, the default, is everything). |
 | Camera zoom | auto, off, x1.5 to x3 | Bigger when the camera is far out. |
-| Glow | solid behind and glowing in front, all glowing, all solid | Glowing glyphs add light; solid ones cover what's behind. |
+| Glow | auto, all glowing, all solid | Auto: the figures, and everything behind the bar, solid; fire, sparks and rain in front glowing. Solid glyphs carry their full colour with a thin dark outline, so they hold against grass, snow or stone; glowing ones add light. |
 | Size | 25% to 300% | How big it is drawn and how far it reaches out of the bar. |
 | Zoom scaling | 0% to 200% | How much zooming out enlarges it. 0 = the camera makes no difference. |
 | Small bar boost | 0 to 200 | A bar narrower than this on screen is drawn as if this wide (90 by default). 0 = off. |
@@ -128,7 +129,7 @@ Commands:
 - `/gewatch fx themes` lists the 24 looks; `/gewatch fx theme <look>` uses one for every enemy, `auto` (default) picks by mob, `mix` varies it per enemy.
 - `/gewatch fx intensity 1-4` sets how much there is (4, the default, is everything). `/gewatch fx size 25%-300%` sets how big it is and how far it reaches out of the bar. `/gewatch fx who enemies|all` picks which plates get it.
 - `/gewatch fx set <setting> <value>` sets any slider above, for example `set density 150%` or `set figures 0`; `/gewatch fx params` lists them all with their ranges and current values. `/gewatch fx glow auto|on|off` sets the glow.
-- `/gewatch fx zoom auto|off|1-3`: with `auto` (the default) everything is drawn bigger the further out the camera is (about 1.8 times at a 2.4 zoom setting), so the figures still read when you play zoomed out. A number sets the factor yourself; `off` sizes it to the bar alone. Either way a bar that's small on screen is drawn as if it were a readable size.
+- `/gewatch fx zoom auto|off|1-3`: with `auto` (the default) everything is drawn a little bigger the further out the camera is (about 1.36 times at the farthest zoom, never more than 1.5 times at 100% Zoom scaling), read every frame so it keeps in step with the plate while you zoom. A number sets the factor yourself; `off` sizes it to the bar alone. Either way a bar that's small on screen is drawn as if it were a readable size.
 - `/gewatch fx stats` shows the frame cost. `/gewatch fx probe` checks the game features it relies on on your current target; paste its output when reporting a problem.
 - `/gewatch fx reset` restores the defaults, sliders included.
 - `/gewatch fx probes` checks everything about your client that the effects rely on, at once, and opens a box with the results to copy (Ctrl+C, Escape to close). The results are also saved in `GoblinEyeTargetWatchDB.emanate.probes`. `/gewatch fx probes watch` records 20 seconds of you and your target moving, for the steps below; run `/gewatch fx probes` afterwards to see it with the rest.
@@ -141,4 +142,4 @@ Probe steps (target an enemy first, ideally one standing alone):
 4. `/gewatch fx probes` and copy the box.
 5. Repeat 1 to 4 once inside a battleground, with an enemy player targeted.
 
-The effect frames are Goblin Eye's own, anchored to the health bar in the background; Blizzard's nameplates are never modified. Creature types and families are read by their English names, so on other clients mobs fall back to the neutral look until those names are added. Settings are saved per character in `GoblinEyeTargetWatchDB.emanate`. The glyph atlas is made from Noto Sans Mono CJK (SIL Open Font License; notice in `Emanate/licenses`). The figures are original. Tests: `lua5.1 tests/test_core.lua`, `lua5.1 tests/smoke_wow.lua GoblinEyeTargetWatch`, `lua5.1 tests/check_toc.lua`.
+The effect frames are Goblin Eye's own, anchored to the health bar in the background; Blizzard's nameplates are never modified. Creature types and families are read by their English names, so on other clients mobs fall back to the neutral look until those names are added. Settings are saved per character in `GoblinEyeTargetWatchDB.emanate`. The glyph atlases (`glyphs.tga`, and `glyphs_solid.tga` derived from it by `tools/build_solid_atlas.py`) are made from Noto Sans Mono CJK (SIL Open Font License; notice in `Emanate/licenses`). The figures are original. Tests: `lua5.1 tests/test_core.lua`, `lua5.1 tests/smoke_wow.lua GoblinEyeTargetWatch`, `lua5.1 tests/check_toc.lua`.
