@@ -76,7 +76,7 @@ See [Blizzard's UI Add-On Development Policy](https://us.forums.blizzard.com/en/
 
 ## Nameplate effects (Emanate)
 
-Goblin Eye can make things climb out of enemy health bars, drawn in letters, digits, punctuation and katakana: the damned clawing out of a burning pit on a demon, skulls dropping their jaws on the undead, snarling wolf heads and claw rakes on a wolf, spiders running along the bar on a spider, cogs and pistons on a machine, blades and banners on a humanoid. The look follows the mob: player class first, then beast family, then creature type. Everything is born on the health bar, sized to it, and drawn behind the name and the health numbers, which always stay readable. It is cosmetic only and shows nothing Goblin Eye doesn't already know.
+Goblin Eye can make things climb out of enemy health bars, drawn in letters, digits, punctuation and katakana: the damned clawing out of a burning pit on a demon, skulls dropping their jaws on the undead, snarling wolf heads and claw rakes on a wolf, spiders running along the bar on a spider, cogs and pistons on a machine, blades and banners on a humanoid. The look follows the mob: player class first (for enemy players, the class Goblin Eye knows, from the plate, from before the fight or from the battleground scoreboard; if it can't be read yet the plate gets a neutral look and switches once it can), then beast family, then creature type. Everything is born on the health bar, sized to it, and drawn behind the name and the health numbers, which always stay readable. It is cosmetic only and shows nothing Goblin Eye doesn't already know.
 
 It reacts to Goblin Eye's signals, and they stack:
 
@@ -89,7 +89,8 @@ It reacts to Goblin Eye's signals, and they stack:
 - A cast gathers glyphs into the bar while current runs its outline, coloured by kind: plain, crowd control, heal, lethal, or grey when it can't be interrupted. A cast that lands blasts out of the outline; a kicked cast drops dead and the figures recoil.
 - A hit sends chips flying and the figures flinch. Entering combat throws a shock ring and the fire burns faster.
 - An enemy closing in brings its figures forward; one backing off sinks them back.
-- A moving mob leaves footprints, its figures lean with the motion, and a hard stop throws them forward. Turning the camera doesn't count as movement.
+- A moving mob leaves footprints, its figures lean with the motion, and a hard stop throws them forward. What it sheds keeps some of its motion and drifts with the camera. Turning the camera doesn't count as movement, and when you stand still with a single enemy in view its bar moving on screen isn't taken for the mob moving unless the game reports it moving.
+- Parts toward you are drawn bigger, sit lower and are solid, covering what's behind them; parts away from you are smaller, higher and glowing. Figures circling the bar keep clear of the bar and the text, and standing stones circle on the ground below it. Farther enemies (Goblin Eye's range band) are drawn smaller.
 
 Settings: Options, AddOns, Goblin Eye has a **Nameplate effects** section. Everything there applies at once, is saved, and matches the slash commands. 100% is the look as designed.
 
@@ -100,7 +101,7 @@ Settings: Options, AddOns, Goblin Eye has a **Nameplate effects** section. Every
 | On which plates | enemies / all | Which nameplates get it. |
 | Intensity | Low, Normal, High, Hell | Overall amount (Hell, the default, is everything). |
 | Camera zoom | auto, off, x1.5 to x3 | Bigger when the camera is far out. |
-| Glow | each look's own, all glowing, all solid | Glowing glyphs add light; solid ones cover what's behind. |
+| Glow | solid behind and glowing in front, all glowing, all solid | Glowing glyphs add light; solid ones cover what's behind. |
 | Size | 25% to 300% | How big it is drawn and how far it reaches out of the bar. |
 | Zoom scaling | 0% to 200% | How much zooming out enlarges it. 0 = the camera makes no difference. |
 | Small bar boost | 0 to 200 | A bar narrower than this on screen is drawn as if this wide (90 by default). 0 = off. |
@@ -108,6 +109,8 @@ Settings: Options, AddOns, Goblin Eye has a **Nameplate effects** section. Every
 | Figures | 0% to 300% | How many figures climb out; above 100% they may crowd closer. |
 | Animation speed | 25% to 300% | How fast everything moves and fades. |
 | Depth | 0% to 200% | Perspective and parallax. 0 = flat. |
+| Camera tilt | 0% to 200% | How much lower things toward you sit, as seen from a camera above. 0 = straight on. |
+| Distance scaling | 0% to 200% | How much smaller far enemies are drawn (down to 75% at 40 yards by default). 0 = off. |
 | Opacity | 10% to 100% | How solid every glyph is. |
 | Brightness | 50% to 200% | Colour strength. |
 | Colour saturation | 0% to 200% | 0 = grey, 200% = more vivid. |
@@ -128,5 +131,14 @@ Commands:
 - `/gewatch fx zoom auto|off|1-3`: with `auto` (the default) everything is drawn bigger the further out the camera is (about 1.8 times at a 2.4 zoom setting), so the figures still read when you play zoomed out. A number sets the factor yourself; `off` sizes it to the bar alone. Either way a bar that's small on screen is drawn as if it were a readable size.
 - `/gewatch fx stats` shows the frame cost. `/gewatch fx probe` checks the game features it relies on on your current target; paste its output when reporting a problem.
 - `/gewatch fx reset` restores the defaults, sliders included.
+- `/gewatch fx probes` checks everything about your client that the effects rely on, at once, and opens a box with the results to copy (Ctrl+C, Escape to close). The results are also saved in `GoblinEyeTargetWatchDB.emanate.probes`. `/gewatch fx probes watch` records 20 seconds of you and your target moving, for the steps below; run `/gewatch fx probes` afterwards to see it with the rest.
+
+Probe steps (target an enemy first, ideally one standing alone):
+
+1. `/gewatch fx probes watch`, then stand still for 5 seconds, strafe left and stop, strafe right and stop.
+2. Turn with the keyboard, then turn by holding the right mouse button.
+3. Zoom the camera all the way out and back in.
+4. `/gewatch fx probes` and copy the box.
+5. Repeat 1 to 4 once inside a battleground, with an enemy player targeted.
 
 The effect frames are Goblin Eye's own, anchored to the health bar in the background; Blizzard's nameplates are never modified. Creature types and families are read by their English names, so on other clients mobs fall back to the neutral look until those names are added. Settings are saved per character in `GoblinEyeTargetWatchDB.emanate`. The glyph atlas is made from Noto Sans Mono CJK (SIL Open Font License; notice in `Emanate/licenses`). The figures are original. Tests: `lua5.1 tests/test_core.lua`, `lua5.1 tests/smoke_wow.lua GoblinEyeTargetWatch`, `lua5.1 tests/check_toc.lua`.
