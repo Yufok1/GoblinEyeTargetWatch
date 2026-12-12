@@ -1195,7 +1195,6 @@ local lastCastCallAt = {}
 local function updateCast(row, unit, callKey, allowSpeech)
     row.kickReady, row.kickNotIntSecret, row.kickNotIntRaw = false, false, nil
     row.castYouOn, row.castYouSecret, row.castYouRaw = false, false, nil
-    row.castKind, row.castShielded = nil, false
     local duration = UnitCastingDuration(unit)
     local direction = Enum.StatusBarTimerDirection.ElapsedTime
     local label, startMs, notInt, spellId
@@ -1247,7 +1246,6 @@ local function updateCast(row, unit, callKey, allowSpeech)
     end
 
     local castKind = addon.ClassifyCast and addon.ClassifyCast(spellId, label, row.enemyHealer) or nil
-    row.castKind, row.castShielded = castKind, notIntKnown == true
     if notIntKnown == true then
         row.cast:SetStatusBarColor(0.45, 0.48, 0.52)
     elseif castKind == "cc" then
@@ -1592,14 +1590,6 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
         row.roleLabel = tfLabel .. " · " .. grudgeTag
     else
         row.roleLabel = tfLabel or grudgeTag or row.roleLabel
-    end
-    -- Emanate (nameplate rain): pass this row's signals. Does nothing when it's off.
-    if plateToken and addon.Emanate and addon.Emanate.NoteRow then
-        addon.Emanate.NoteRow(plateToken, row.cast:IsShown(), row.castKind, row.castShielded, row.castYouOn,
-            row.targetingYou, row.targetingPet, row.enemyHealer, row.healerOom, row.isNemesis,
-            addon.TeamFocusCount and addon.TeamFocusCount(contact) or 0, row.looseMob, row.isQuest,
-            row.kickReady, contact and contact.mobInCombat, contact and contact.isBoss, row.trendDirection,
-            contactInfo.lower, contactInfo.upper)
     end
     updateDirection(row)
     row:Show()
@@ -3499,10 +3489,8 @@ SlashCmdList.GOBLINEYETARGETWATCH = function(message)
         if panel:IsShown() then refresh() end
     elseif command == "reset" then
         if addon.ResetPosition() then print("Goblin Eye will move the window after combat.") end
-    elseif command == "fx" or command:match("^fx%s") then
-        if addon.Emanate and addon.Emanate.Command then addon.Emanate.Command((command:gsub("^fx%s*", ""))) end
     else
-        print("Goblin Eye Enemy Radar: /gewatch options opens the settings. Commands: /gewatch, /gewatch targets, /gewatch players, /gewatch all, /gewatch radar, /gewatch status, /gewatch distance [yards], /gewatch spares <0-12>, /gewatch kick <spell|auto>, /gewatch tank on|off|auto, /gewatch hold <0-10>, /gewatch alarm on|off, /gewatch speech on|off, /gewatch rares on|off, /gewatch grudges, /gewatch grudges clear, /gewatch reset, /gewatch fx (nameplate effects).")
+        print("Goblin Eye Enemy Radar: /gewatch options opens the settings. Commands: /gewatch, /gewatch targets, /gewatch players, /gewatch all, /gewatch radar, /gewatch status, /gewatch distance [yards], /gewatch spares <0-12>, /gewatch kick <spell|auto>, /gewatch tank on|off|auto, /gewatch hold <0-10>, /gewatch alarm on|off, /gewatch speech on|off, /gewatch rares on|off, /gewatch grudges, /gewatch grudges clear, /gewatch reset.")
     end
 end
 

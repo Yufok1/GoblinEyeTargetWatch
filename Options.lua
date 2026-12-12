@@ -93,7 +93,6 @@ local function build()
         local setting = register(key, VarType.Boolean, label, get or plain(key), apply or save(key))
         local create = Settings.CreateCheckbox or Settings.CreateCheckBox
         create(cat, setting, tooltip)
-        return setting
     end
 
     local function dropdown(key, varType, label, tooltip, choices, get, apply)
@@ -104,7 +103,6 @@ local function build()
             for _, choice in ipairs(choices) do container:Add(choice[1], choice[2]) end
             return container:GetData()
         end, tooltip)
-        return setting
     end
 
     -- A slider where the client has one; otherwise a list of the same steps.
@@ -125,7 +123,6 @@ local function build()
                 return container:GetData()
             end, tooltip)
         end
-        return setting
     end
 
     local function button(label, caption, tooltip, onClick)
@@ -206,75 +203,6 @@ local function build()
     slider("alarmGap", "Alert again for the same player after", "Time a player must be out of view before alerting again.", 30, 600, 30, seconds)
     checkbox("recap", "Death recap card", "Show a card when WoW identifies the killer or reports enemy player involvement. Click it to close.")
     checkbox("pvpAlerts", "Player alerts in battlegrounds and arenas", "Off by default: big fights would alert constantly. Bounty, rare and treasure alerts are unaffected.")
-
-    -- Nameplate effects (Emanate). Each control reads and writes through
-    -- Emanate's own settings, the same ones /gewatch fx uses, so the two
-    -- always agree. Saved in GoblinEyeTargetWatchDB.emanate.
-    local fx = addon.Emanate
-    if fx and fx.Set and fx.Get and fx.SETTINGS then
-        header("Nameplate effects")
-        -- the page's Defaults button sets each control to these
-        addon.defaults.fx_enabled, addon.defaults.fx_theme, addon.defaults.fx_who = true, "auto", "enemies"
-        addon.defaults.fx_intensity, addon.defaults.fx_zoom, addon.defaults.fx_glow = 4, "auto", "auto"
-        local function fxGet(key)
-            return function()
-                local v = fx.Get(key)
-                if v == nil then return addon.defaults["fx_" .. key] end
-                return v
-            end
-        end
-        local function fxSet(key) return function(value) fx.Set(key, value) end end
-        local shownControls = {}
-        local function keep(setting, get) shownControls[#shownControls + 1] = { setting, get } end
-        keep(checkbox("fx_enabled", "Nameplate effects", "Glyph figures, flames and rain coming out of enemy health bars. Off means nothing runs.",
-            fxGet("enabled"), fxSet("enabled")), fxGet("enabled"))
-        local looks = {
-            { "auto", "Auto: by class, beast family, creature type" },
-            { "mix", "Mix: a random look per mob" },
-        }
-        for _, name in ipairs(fx.Looks()) do looks[#looks + 1] = { name, "Always " .. name } end
-        keep(dropdown("fx_theme", VarType.String, "Look", "Which look each mob gets.", looks, fxGet("theme"), fxSet("theme")),
-            fxGet("theme"))
-        keep(dropdown("fx_who", VarType.String, "On which plates", "Enemies only, or every nameplate.", {
-            { "enemies", "Enemies" },
-            { "all", "All nameplates" },
-        }, fxGet("who"), fxSet("who")), fxGet("who"))
-        keep(slider("fx_intensity", "Intensity", "Overall amount, from light to everything (4, the default).", 1, 4, 1,
-            function(v) return ({ "Low", "Normal", "High", "Hell" })[v] or tostring(v) end,
-            fxGet("intensity"), fxSet("intensity")), fxGet("intensity"))
-        local zoomText = function() return tostring(fx.Get("zoom")) end
-        keep(dropdown("fx_zoom", VarType.String, "Camera zoom", "Auto draws everything bigger the further out the camera is. Or set a fixed size.", {
-            { "auto", "Auto (reads the camera)" },
-            { "off", "Off" },
-            { "1.5", "Fixed x1.5" },
-            { "2", "Fixed x2" },
-            { "2.5", "Fixed x2.5" },
-            { "3", "Fixed x3" },
-        }, zoomText, fxSet("zoom")), zoomText)
-        keep(dropdown("fx_glow", VarType.String, "Glow", "Glowing glyphs add light; solid ones cover what's behind them.", {
-            { "auto", "Solid figures, glowing fire" },
-            { "ADD", "Everything glows" },
-            { "BLEND", "Everything solid" },
-        }, fxGet("glow"), fxSet("glow")), fxGet("glow"))
-        -- one slider per setting, shown in its own units (100% = as designed)
-        for _, st in ipairs(fx.SETTINGS) do
-            local key, k = "fx_" .. st.key, st.scale
-            addon.defaults[key] = math.floor(st.default * k + 0.5)
-            local function get() return math.floor((fx.Get(st.key) or st.default) * k + 0.5) end
-            keep(slider(key, st.label, st.tip, math.floor(st.low * k + 0.5), math.floor(st.high * k + 0.5),
-                math.max(1, math.floor(st.step * k + 0.5)),
-                function(v) return fx.SettingText(st, v / k) end,
-                get, function(value) fx.Set(st.key, value / k) end), get)
-        end
-        button("Nameplate effects", "Reset", "Put every nameplate effect setting back to how it was designed.", function()
-            fx.Reset()
-            -- show the new values on the open page
-            for _, c in ipairs(shownControls) do
-                if c[1] and c[1].SetValue then pcall(c[1].SetValue, c[1], c[2]()) end
-            end
-            print("Goblin Eye: nameplate effect settings reset.")
-        end)
-    end
 
     header("Grudges")
     button("Players who killed you", "Show in chat", "List the grudge list in the chat window.", function() print(addon.GrudgeSummary()) end)
