@@ -142,6 +142,19 @@ local n = 0
 for _ in pairs(seen) do n = n + 1 end
 assert(n == 9, "nine different mobs should get nine different looks, got " .. n)
 
+-- critters and pets get no effect (0.65: their look went with the creatures)
+for i, ct in ipairs({ "Critter", "Wild Pet", "Non-combat Pet" }) do
+  local u = "nameplate" .. (20 + i)
+  MOBS[u] = { type = ct }
+  local plate, bar = CreateFrame(), CreateFrame()
+  bar.w, bar.h, bar.es, bar.cx, bar.cy = 100, 9, 1, 300 + i * 50, 700
+  plate.UnitFrame = { healthBar = bar }
+  plates[u], bars[u] = plate, bar
+  fire("NAME_PLATE_UNIT_ADDED", u)
+  assert(unitEm[u] == nil, ct .. " got an effect")
+  MOBS[u] = nil
+end
+
 for _ = 1, 120 do frame(1 / 60) end
 
 -- frames: behind the plate, anchored to the bar, at the bar's scale
@@ -204,10 +217,6 @@ function GetCameraZoom() return "SECRET" end       -- unreadable: the max zoom s
 C_CVar = { GetCVar = function(k) return k == "cameraDistanceMaxZoomFactor" and "1.9" or nil end }
 settle()
 near(sim.eView[e8], (1.9 * 15 / 18) ^ 0.4, "max zoom setting 1.9")
-ns.Command("zoom 2"); settle(); near(sim.eView[e8], 2, "zoom 2")
-ns.Command("zoom off"); settle(); near(sim.eView[e8], 1, "zoom off")
-near(sim.eView[e1v], 90 / (90 * 0.76), "zoom off still keeps small bars readable")
-ns.Command("zoom auto")
 GetCameraZoom, C_CVar = nil, nil
 function GetCVar() error("broken") end
 settle()
@@ -302,10 +311,29 @@ bar3.GetCenter, f3.GetCenter, plate3.GetCenter = nil, nil, nil
 for _ = 1, 10 do frame(1 / 60) end
 assert(sim.eWorld[e3], "position back")
 
--- figures are drawn solid, from the dark-halo atlas, with glow auto
+-- figures are drawn solid, from the dark-halo atlas, with glow auto; fire,
+-- sparks and rain glow (0.65: flames drawn solid looked muddy)
 local solidTex = 0
 for p, n in pairs(texSet) do if p:find("_solid$") then solidTex = solidTex + n end end
 assert(solidTex > 0, "no glyph drawn from the solid atlas")
+assert(blends.ADD > 0, "nothing glows")
+do
+  local K = ns.Core.K
+  local flameSolid, figSolid = 0, 0
+  local textures = select(5, ns.State())
+  for i = 1, sim.cap do
+    if sim.pAlive[i] and sim.pVis[i] and sim.pKind[i] == K.CELL and sim.pInst[i] > 0 and not sim.pSolid[i] then
+      local isFig = sim.iType[sim.pInst[i]] == ns.Core.I.FIG
+      local t = textures[i]
+      if t and t.tex then
+        local solid = t.tex:find("_solid$") ~= nil
+        if isFig and solid then figSolid = figSolid + 1 end
+        if not isFig and solid then flameSolid = flameSolid + 1 end
+      end
+    end
+  end
+  assert(flameSolid == 0, flameSolid .. " flame or tendril glyphs drawn solid in front of the bar")
+end
 
 -- an enemy player whose class can't be read gets a look anyway, and its own
 -- class look once the class can be read (Goblin Eye's class finder inside
@@ -364,26 +392,29 @@ local grew = collectgarbage("count") - before
 collectgarbage("restart")
 assert(grew < 2, string.format("per-frame path allocated %.2f KB over 600 frames", grew))
 
--- the settings: every slider applies live, is saved, and reset brings the look back
+-- the settings: four of them (asked in game, 2026-12-12: the sixteen
+-- sliders were "out of control"): on/off, size, brightness, who. Saved
+-- under a fresh key; the old "emanate" key isn't brought back.
 local Core = ns.Core
-local saved = (ADDON == "Emanate") and EmanateDB or GoblinEyeTargetWatchDB.emanate
-assert(#ns.SETTINGS == 16, "16 sliders")
+local saved = (ADDON == "Emanate") and EmanateDB or GoblinEyeTargetWatchDB.nameplateFx
+if ADDON ~= "Emanate" then assert(GoblinEyeTargetWatchDB.emanate == nil, "the old emanate key came back") end
+assert(type(saved) == "table")
+assert(#ns.SETTINGS == 2, "two sliders: size and brightness")
+local keys = {}
+for k in pairs(saved) do if k ~= "probes" then keys[#keys + 1] = k end end
+table.sort(keys)
+assert(table.concat(keys, ",") == "brightness,enabled,size,who", "saved settings: " .. table.concat(keys, ","))
 for _, st in ipairs(ns.SETTINGS) do
   assert(st.low <= st.default and st.default <= st.high and st.label and st.tip, st.key .. " spec")
   assert(ns.Get(st.key) == st.default, st.key .. " doesn't start at its default")
 end
-ns.Command("set density 150%"); assert(sim.densK == 1.5 and saved.params.density == 1.5, "set density 150%")
-ns.Command("set density 2"); assert(sim.densK == 2, "set density 2")
-ns.Command("set density 9"); assert(sim.densK == 2, "out of range taken")
-ns.Command("set density 400%"); assert(sim.densK == 2, "out of range % taken")
-ns.Command("set OPACITY 50"); assert(sim.alphaK == 0.5 and saved.params.opacity == 0.5, "set opacity 50 (a %)")
-ns.Command("set textdim 30%"); assert(math.abs(sim.clearA - 0.3) < 1e-9, "set textDim")
-ns.Command("set nope 3"); ns.Command("set"); ns.Command("set density"); ns.Command("params")
-ns.Command("size 250"); assert(saved.size == 2.5 and sim.eReach[unitEm.nameplate3] == 2.5, "size 250 (a %)")
-ns.Command("size 2"); assert(saved.size == 2, "size 2")
+assert(sim.mult == Core.INTENSITY[3].mult, "intensity is fixed at 3")
+ns.Command("size 150"); assert(saved.size == 1.5 and sim.eReach[unitEm.nameplate3] == 1.5, "size 150 (a %)")
+ns.Command("size 9"); assert(saved.size == 1.5, "out of range size taken")
+ns.Command("bright 140%"); assert(saved.brightness == 1.4 and sim.brightK == 1.4, "bright 140%")
+ns.Command("brightness 2"); assert(saved.brightness == 2, "brightness 2")
 for _, st in ipairs(ns.SETTINGS) do                      -- every one, through the API, both ends
   assert(ns.Set(st.key, st.high) == st.high and ns.Get(st.key) == st.high, st.key .. " high")
-  if Core.PARAMS[st.key] then assert(sim:getParam(st.key) == st.high, st.key .. " not live") end
 end
 for _ = 1, 120 do frame(1 / 60) end                     -- everything at the top: no bad API values
 for _, st in ipairs(ns.SETTINGS) do
@@ -391,38 +422,34 @@ for _, st in ipairs(ns.SETTINGS) do
   assert(ns.Set(st.key, 0 / 0) == nil and ns.Set(st.key, "x") == nil and ns.Get(st.key) == st.low, st.key .. " junk")
 end
 for _ = 1, 120 do frame(1 / 60) end
--- zoom scaling 0: the camera makes no difference; small bar boost 0: none
-ns.Set("size", 1); ns.Set("zoomStrength", 0); ns.Set("minBar", 0)
-fire("NAME_PLATE_UNIT_ADDED", "nameplate1")             -- the small bar, back in range
-e8, e1v = unitEm.nameplate8, unitEm.nameplate1
-assert(e8 and e1v)
-function GetCameraZoom() return 36 end
-settle()
-near(sim.eView[e8], 1, "zoom scaling 0")
-near(sim.eView[e1v], 1, "small bar boost 0")
-ns.Set("zoomStrength", 2); settle()
-near(sim.eView[e8], math.min(1.5 ^ 2, (2) ^ (0.4 * 2)), "zoom scaling 200%")
-ns.Set("minBar", 200); ns.Set("zoomStrength", 1); settle()
-near(sim.eView[e1v], 200 / (90 * 0.76), "small bar boost 200")
-GetCameraZoom = nil
--- glow: every look solid, then every look glowing, then back to each look's own
-blends.ADD, blends.BLEND = 0, 0
-assert(ns.Set("glow", "nope") == nil)
-ns.Command("glow off"); for _ = 1, 20 do frame(1 / 60) end
-assert(saved.glow == "BLEND" and blends.BLEND > 0, "glow off: solid")
-ns.Command("glow on"); for _ = 1, 20 do frame(1 / 60) end
-assert(saved.glow == "ADD" and blends.ADD > 0, "glow on")
-ns.Command("glow auto"); assert(saved.glow == "auto")
--- the other choices through the API
-assert(ns.Set("intensity", 2) == 2 and sim.mult == Core.INTENSITY[2].mult and ns.Set("intensity", 7) == nil)
-assert(ns.Set("zoom", 2.5) == "2.5" and saved.zoom == "2.5" and ns.Set("zoom", "far") == nil and ns.Set("zoom", 5) == nil)
-assert(ns.Set("theme", "rime") == "rime" and ns.Set("theme", "nope") == nil and ns.Set("theme", "auto") == "auto")
-assert(ns.Set("who", "all") == "all" and ns.Set("who", "x") == nil and ns.Set("who", "enemies") == "enemies")
-assert(#ns.Looks() == 24)
+-- the old commands are gone, and change nothing
+for _, c in ipairs({ "set density 150%", "intensity 4", "theme rime", "glow off", "zoom 2", "params" }) do
+  ns.Command(c)
+end
+assert(sim.densK == 1 and sim.mult == Core.INTENSITY[3].mult, "an old command still changes something")
+-- who: every enemy, or only your target; the effect follows the target
+assert(ns.Set("who", "all") == nil and ns.Set("who", "x") == nil)
+ns.Command("who target"); assert(saved.who == "target")
+for _ = 1, 10 do frame(1 / 60) end
+local live = 0
+for _ in pairs(unitEm) do live = live + 1 end
+assert(live == 1 and unitEm.nameplate1, "who target: only the target (nameplate1) keeps an effect, got " .. live)
+local oldIsUnit = UnitIsUnit
+UnitIsUnit = function(a, b) return (a == "nameplate5" and b == "target") end
+fire("PLAYER_TARGET_CHANGED")
+for _ = 1, 10 do frame(1 / 60) end
+assert(unitEm.nameplate5 and not unitEm.nameplate1, "the effect didn't follow the new target")
+UnitIsUnit = function(a, b) return a == "SECRET" or b == "SECRET" end   -- unreadable: nothing
+fire("PLAYER_TARGET_CHANGED")
+assert(next(unitEm) == nil, "an unreadable target got an effect")
+UnitIsUnit = oldIsUnit
+ns.Command("who enemies"); assert(saved.who == "enemies")
+for _ = 1, 10 do frame(1 / 60) end
+assert(unitEm.nameplate3 and unitEm.nameplate5, "who enemies: every enemy again")
 -- saved values are applied when it starts again (as after a /reload)
-ns.Set("density", 0.5); ns.Set("speed", 2)
-ns.Command("off"); sim:setParam("density", 1); sim:setParam("speed", 1); ns.Command("on")
-assert(sim.densK == 0.5 and sim.speedK == 2, "saved settings not applied on start")
+ns.Set("brightness", 1.6)
+ns.Command("off"); sim:setParam("brightness", 1); ns.Command("on")
+assert(sim.brightK == 1.6, "saved brightness not applied on start")
 -- and with settings away from the defaults the per-frame path still allocates nothing
 for _ = 1, 200 do frame(1 / 60) end
 collectgarbage("collect"); collectgarbage("stop")
@@ -435,13 +462,11 @@ assert(grew2 < 2, string.format("with settings changed, per-frame path allocated
 ns.Command("reset")
 for _, st in ipairs(ns.SETTINGS) do assert(ns.Get(st.key) == st.default, st.key .. " not reset") end
 for key, p in pairs(Core.PARAMS) do assert(sim:getParam(key) == p[1], key .. " not reset in the core") end
-assert(saved.intensity == 4 and saved.zoom == "auto" and saved.glow == "auto" and next(saved.params) == nil)
+assert(saved.who == "enemies" and saved.enabled == true)
 
-for _, c in ipairs({ "", "help", "themes", "theme rime", "theme mix", "theme auto", "theme nope",
-  "intensity 4", "intensity hell", "intensity 9", "size 1.5", "size 9", "size 0.5",
-  "who all", "who enemies", "zoom 2", "zoom 9", "zoom off", "zoom auto", "glow on", "glow x", "glow auto",
-  "set speed 50%", "params", "test", "test sigil", "test story", "test story bone", "test all",
-  "stats", "probe", "probes", "off", "stats", "on", "toggle", "toggle", "reset", "test off", "bogus" }) do
+for _, c in ipairs({ "", "help", "size 1.5", "size 9", "size 0.5", "bright 120", "bright x",
+  "who target", "who enemies", "who all", "test", "test rime", "test story", "test story bone", "test all",
+  "stats", "probes", "off", "stats", "on", "toggle", "toggle", "reset", "test off", "bogus" }) do
   ns.Command(c)
   for _ = 1, 30 do frame(1 / 60) end
 end
@@ -508,6 +533,12 @@ if ADDON ~= "Emanate" then
   end
   assert(sawHeader and reset, "no Nameplate effects section with a Reset button")
   local function S(key) return assert(reg["GOBLIN_EYE_FX_" .. key:upper()], "no control for " .. key) end
+  -- four controls and nothing else (asked in game, 2026-12-12)
+  local fxControls = {}
+  for var in pairs(reg) do if var:find("^GOBLIN_EYE_FX_") then fxControls[#fxControls + 1] = var end end
+  table.sort(fxControls)
+  assert(table.concat(fxControls, ",") == "GOBLIN_EYE_FX_BRIGHTNESS,GOBLIN_EYE_FX_ENABLED,GOBLIN_EYE_FX_SIZE,GOBLIN_EYE_FX_WHO",
+    "options: " .. table.concat(fxControls, ","))
   local sliders = 0
   for _, st in ipairs(ns.SETTINGS) do
     local c = S(st.key)
@@ -519,29 +550,26 @@ if ADDON ~= "Emanate" then
     assert(type(c.opts.fmt(c.opts.hi)) == "string")
     sliders = sliders + 1
   end
-  assert(S("density").opts.fmt(150) == "150%")
-  S("density"):SetValue(150); assert(sim.densK == 1.5 and saved.params.density == 1.5, "density slider not live and saved")
-  ns.Command("set density 80%"); assert(S("density"):GetValue() == 80, "slash and page disagree")
-  assert(#S("theme").choices == 26 and S("theme").choices[3].value == ns.Looks()[1])
-  S("theme"):SetValue("bone"); assert(saved.theme == "bone")
-  S("zoom"):SetValue("2"); assert(saved.zoom == "2" and S("zoom"):GetValue() == "2")
-  S("glow"):SetValue("BLEND"); assert(saved.glow == "BLEND")
-  S("intensity"):SetValue(2); assert(saved.intensity == 2 and sim.mult == Core.INTENSITY[2].mult)
-  S("who"):SetValue("all"); assert(saved.who == "all")
+  assert(S("size").opts.fmt(150) == "150%")
+  S("brightness"):SetValue(150); assert(sim.brightK == 1.5 and saved.brightness == 1.5, "brightness slider not live and saved")
+  ns.Command("size 80%"); assert(S("size"):GetValue() == 80, "slash and page disagree")
+  assert(S("enabled").kind == "checkbox" and S("who").kind == "dropdown" and #S("who").choices == 2)
+  S("who"):SetValue("target"); assert(saved.who == "target")
   S("enabled"):SetValue(false); assert(saved.enabled == false)
   S("enabled"):SetValue(true); assert(saved.enabled == true)
   reset()
   for _, st in ipairs(ns.SETTINGS) do
     assert(S(st.key):GetValue() == S(st.key).default, st.key .. " not back to default after Reset")
   end
-  assert(saved.theme == "auto" and saved.zoom == "auto" and saved.glow == "auto" and saved.intensity == 4 and saved.who == "enemies")
+  assert(saved.who == "enemies" and saved.size == 1 and saved.brightness == 1)
   -- the page's own Defaults button: every control set to its default
-  S("density"):SetValue(250)
+  S("size"):SetValue(200)
   for _, st in pairs(reg) do if st.var:find("^GOBLIN_EYE_FX_") then st:SetValue(st.default) end end
   for key, p in pairs(Core.PARAMS) do assert(sim:getParam(key) == p[1], key .. " not default after Defaults") end
+  assert(saved.size == 1)
   for _ = 1, 60 do frame(1 / 60) end
   print = printed
-  pageNote = string.format("; options page: %d sliders + 6 choices", sliders)
+  pageNote = string.format("; options page: on/off, %d sliders, who", sliders)
 end
 
 print(string.format("smoke %s ok: 9 mobs got 9 looks; %d SetPoint, %d SetTexCoord, %d SetSize, %d SetParent calls; steady-state growth %.2f KB",

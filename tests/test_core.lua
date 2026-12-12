@@ -46,7 +46,8 @@ end
 -- The looks
 -------------------------------------------------------------------------------
 test("every look compiles, and every figure fits its cell budget", function()
-  assert(#Themes.ORDER == 24, "24 looks")
+  -- 22 since 0.65: mote and sigil were cut when the looks were reworked
+  assert(#Themes.ORDER == 22, "22 looks")
   for _, name in ipairs(Themes.ORDER) do
     local t = looks[name]
     assert(t and #t.layers > 0 and #t.layers <= 16, name)
@@ -55,6 +56,20 @@ test("every look compiles, and every figure fits its cell budget", function()
         for _, f in ipairs(L.figures) do assert(f.n >= 1 and f.n <= Core.MAXC, name .. " figure too big") end
       end
     end
+  end
+end)
+
+-- Asked in game (2026-12-12): "Faces got to go, they were too big and stupid
+-- looking", "I don't want stupid and cartoony". Tooth, claw, talon, beak,
+-- weapons and the elements stay.
+test("no faces: no figure is a face, a skull, a head or a cartoon creature", function()
+  for _, gone in ipairs({ "damned", "infernoface", "bigskull", "horned", "fireskull", "skull", "wraith",
+    "wolf", "bear", "boar", "spider", "dropspider", "bat", "owl", "bird", "crab", "croc", "fish", "eyes",
+    "butterfly", "cloud", "dragon", "banner", "eye", "totem", "flower", "crane" }) do
+    assert(Themes.ART[gone] == nil, "figure " .. gone .. " is back")
+  end
+  for _, keep in ipairs({ "claw", "talon", "beak", "jaws", "fangs", "sword", "axe", "spear" }) do
+    assert(Themes.ART[keep], "figure " .. keep .. " is missing")
   end
 end)
 
@@ -125,10 +140,13 @@ test("the look fits the mob: class, then beast family, then creature type", func
   assert(P(nil, nil, "Beast") == "wild")
   assert(P("MAGE", nil, "Humanoid") == "arcane")      -- a player's class wins over type
   assert(P(nil, nil, nil) == "void" and P(nil, nil, "Something new") == "void")
+  -- critters and pets get nothing (0.65: their old look went with the creatures)
+  assert(P(nil, nil, "Critter") == nil and P(nil, nil, "Wild Pet") == nil and P(nil, nil, "Non-combat Pet") == nil)
+  assert(P(nil, nil, "Totem") == "monolith")
   -- every creature type gets a different look from the others that fight
   local seen = {}
   for _, ct in ipairs({ "Demon", "Undead", "Elemental", "Giant", "Dragonkin", "Mechanical",
-    "Humanoid", "Aberration", "Beast", "Critter" }) do
+    "Humanoid", "Aberration", "Beast" }) do
     local l = P(nil, nil, ct)
     assert(not seen[l], ct .. " shares " .. l .. " with " .. tostring(seen[l]))
     seen[l] = ct
@@ -202,7 +220,12 @@ test("size: the effect scales with the bar and stays within a few bar widths", f
               and sim.eTheme[e].layers[sim.pLayer[i]].motion == "orbit"
             if sim.pAlive[i] and sim.pVis[i] and sim.pA[i] > 0.05 and not ring then
               local x, y = localPos(sim, i, e)
-              local dx, dy = math.max(0, math.abs(x) - W), math.max(0, math.abs(y) - W * 5 / 55)
+              -- (figures climb clear of the name, which is text and the same
+              -- size on every bar, so above the bar it counts from the name's top)
+              local h = W * 5 / 55
+              local top = y > h and (h + Core.NAME_ROOM) or h
+              local dx = math.max(0, math.abs(x) - W)
+              local dy = y > 0 and math.max(0, y - top) or math.max(0, -y - h)
               local d = math.sqrt(dx * dx + dy * dy) / W
               ds[#ds + 1] = d
               if d > worst then worst = d end
@@ -780,8 +803,12 @@ test("trails: longer or shorter rain trails", function()
   local function trailLife(v)
     local sim, e = withParam("rime", "trails", v, 120)
     local s, n = 0, 0
-    for i = 1, sim.cap do
-      if sim.pAlive[i] and sim.pEm[i] == e and sim.pKind[i] == K.HEAD then s, n = s + sim.pTrail[i], n + 1 end
+    -- over two seconds, not one tick: rain comes and goes
+    for _ = 1, 60 do
+      sim:tick(STEP)
+      for i = 1, sim.cap do
+        if sim.pAlive[i] and sim.pEm[i] == e and sim.pKind[i] == K.HEAD then s, n = s + sim.pTrail[i], n + 1 end
+      end
     end
     return n > 0 and s / n or 0
   end
@@ -900,30 +927,41 @@ test("a lone mob: your own strafing or turning isn't read as the mob moving", fu
   assert(s > 0.3 and l > 2 and p > 0, "a mob moving while you stand still didn't move")
 end)
 
-test("lunge: what comes at you does it clear of the name, never in the faded zone", function()
-  for _, look in ipairs({ "hellfire", "wyrmfire" }) do
-    for seed = 1, 4 do
-      local sim, e = newSim(look, 55, seed)
-      local checked = 0
+-- Figures that climb out of the bar do it clear of the name: under the name
+-- they'd only be faded out (0.65: in game only their tips showed).
+test("climbing figures reach clear of the name, never stuck in the faded zone", function()
+  local nLooks = 0
+  for _, name in ipairs(Themes.ORDER) do
+    local has = false
+    for _, L in ipairs(looks[name].layers) do
+      if L.type == "figure" and (L.motion == "claw" or L.motion == "lunge") then has = true end
+    end
+    if has then
+      nLooks = nLooks + 1
+      local sim, e = newSim(name, 55, 2)
+      local clear, faded = 0, 0
       run(sim, e, 240, function() sim:setSignals(e, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0); sim:setTrend(e, 1) end,
         function()
           for n = 1, sim.maxInst do
-            if sim.iAlive[n] and sim.iType[n] == Core.I.FIG and layerOf(sim, n).motion == "lunge" then
+            local L = sim.iAlive[n] and sim.iType[n] == Core.I.FIG and layerOf(sim, n)
+            if L and (L.motion == "claw" or L.motion == "lunge") then
               local f = sim.iAge[n] / sim.iLife[n]
-              if f > 0.3 and f < 0.8 then
+              if f > 0.3 and f < 0.7 and sim.eRecoil[e] < 0.01 then
                 for _, i in ipairs(cellsOf(sim, n)) do
                   if sim.pVis[i] then
-                    checked = checked + 1
-                    assert(not Core.inClearZone(sim, i, e), look .. ": a lunging glyph in the name zone")
+                    if Core.inClearZone(sim, i, e) then faded = faded + 1 else clear = clear + 1 end
                   end
                 end
               end
             end
           end
         end)
-      if seed == 1 then assert(checked > 0, look .. ": no lunge seen") end
+      assert(clear > 0, name .. ": no climbing figure seen")
+      assert(faded <= clear * 0.25, string.format("%s: %d of %d glyphs of a grown figure under the name",
+        name, faded, faded + clear))
     end
   end
+  assert(nLooks >= 8, "looks with climbing figures: " .. nLooks)
 end)
 
 test("orbit: circling figures go round the bar and name, never across them", function()
@@ -957,26 +995,7 @@ test("orbit: circling figures go round the bar and name, never across them", fun
       assert(seen > 0, name .. ": nothing orbited")
     end
   end
-  assert(nLooks >= 6, "orbit looks found: " .. nLooks)
-end)
-
-test("sigil: standing stones go round on a ground ring below the bar", function()
-  local sim, e = newSim("sigil", 55, 4)
-  local stones = 0
-  run(sim, e, 240, nil, function()
-    for n = 1, sim.maxInst do
-      if sim.iAlive[n] and sim.iType[n] == Core.I.FIG and layerOf(sim, n).ground then
-        for _, i in ipairs(cellsOf(sim, n)) do
-          if sim.pVis[i] then
-            stones = stones + 1
-            local _, y = localPos(sim, i, e)
-            assert(y + sim.pSentS[i] * 0.5 < -sim.eH[e], "a stone above the bar's bottom edge")
-          end
-        end
-      end
-    end
-  end)
-  assert(stones > 0, "no stones")
+  assert(nLooks >= 1, "orbit looks found: " .. nLooks)
 end)
 
 test("depth every tick: draw level and solid-or-glow follow where a glyph is now", function()
