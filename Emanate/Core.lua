@@ -786,9 +786,10 @@ function Sim:setAnchor(e, cx, cy, kw, w, h, ok)
 end
 
 -- How far the effect reaches out of the bar (distance and the size setting).
+Core.REACH_MIN, Core.REACH_MAX = 0.25, 3
 function Sim:setReach(e, m)
   if self.eState[e] == E_FREE then return end
-  if m < 0.3 then m = 0.3 elseif m > 1.5 then m = 1.5 end
+  if not m or m ~= m or m < Core.REACH_MIN then m = Core.REACH_MIN elseif m > Core.REACH_MAX then m = Core.REACH_MAX end
   self.eReach[e] = m
   self.eG[e] = self.eW[e] / REF_W * m * self.eView[e]
 end
