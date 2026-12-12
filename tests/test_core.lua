@@ -608,5 +608,239 @@ test("intensity 4 is the default and the most", function()
   assert(sim.mult < Core.INTENSITY[4].mult)
 end)
 
+-------------------------------------------------------------------------------
+-- Settings: every knob does what its name says, and the defaults are the look
+-------------------------------------------------------------------------------
+local floor = math.floor
+local function withParam(look, key, v, ticks, each, seed)
+  local sim, e = newSim(look, 55, seed)
+  if key then assert(sim:setParam(key, v), key) end
+  run(sim, e, ticks or 90, each and function(t) each(sim, e, t) end)
+  return sim, e
+end
+local function count(sim, e, pred)
+  local n = 0
+  for i = 1, sim.cap do
+    if sim.pAlive[i] and sim.pEm[i] == e and (not pred or pred(i)) then n = n + 1 end
+  end
+  return n
+end
+local function figures(sim, e)
+  local n = 0
+  for k = 1, #sim.iAlive do
+    if sim.iAlive[k] and sim.iEm[k] == e and sim.iType[k] == Core.I.FIG then n = n + 1 end
+  end
+  return n
+end
+local function meanAlpha(sim, e)
+  local a, n = 0, 0
+  for i = 1, sim.cap do
+    if sim.pAlive[i] and sim.pEm[i] == e and sim.pA[i] > 0 then a, n = a + sim.pA[i], n + 1 end
+  end
+  return n > 0 and a / n or 0
+end
+local function allSignals(sim, e) sim:setSignals(e, 1, 1, 1, 1, 0, 1, 3, 1, 1, 0, 1, 1, 1) end
+
+test("settings: every knob has a default inside its range, and values are clamped", function()
+  local sim = Core.new(100, 1, 1)
+  local n = 0
+  for key, p in pairs(Core.PARAMS) do
+    n = n + 1
+    assert(p[2] <= p[1] and p[1] <= p[3], key .. " default outside its range")
+    assert(sim:getParam(key) == p[1], key .. " doesn't start at its default")
+    assert(sim:setParam(key, 1e9) == p[3] and sim:getParam(key) == p[3], key .. " not capped")
+    assert(sim:setParam(key, -1e9) == p[2] and sim:getParam(key) == p[2], key .. " not floored")
+    assert(sim:setParam(key, 0 / 0) == nil and sim:getParam(key) == p[2], key .. " took NaN")
+    assert(sim:setParam(key, "2") == nil, key .. " took a string")
+  end
+  assert(n == 11, "11 knobs")
+  assert(sim:setParam("nope", 1) == nil and sim:getParam("nope") == nil)
+  assert(Core.PARAMS.textDim[1] == Core.CLEAR_ALPHA)
+end)
+
+test("settings at their defaults draw exactly what no settings draw", function()
+  local function trace(set)
+    local sim, e = newSim("hellfire", 55, 31)
+    if set then for key, p in pairs(Core.PARAMS) do sim:setParam(key, p[1]) end end
+    local h = 0
+    run(sim, e, 150, function(t)
+      allSignals(sim, e)
+      sim:setAnchor(e, CX + (t < 80 and t * 6 or 480), CY, 1, 55, 5, true)
+      if t == 40 then sim:event(e, EV.HIT) end
+    end, function()
+      for i = 1, sim.cap do
+        if sim.pAlive[i] then h = (h * 31 + floor(sim.pSentX[i] * 16) + floor(sim.pA[i] * 255) + floor(sim.pR[i] * 255)) % 2147483629 end
+      end
+    end)
+    return h
+  end
+  assert(trace(false) == trace(true))
+end)
+
+test("density: more of everything, less of everything", function()
+  local lo = count(withParam("hellfire", "density", 0.25, 120))
+  local mid = count(withParam("hellfire", nil, nil, 120))
+  local hi = count(withParam("hellfire", "density", 3, 120))
+  assert(lo < mid * 0.6, "0.25 should be well under: " .. lo .. " vs " .. mid)
+  assert(hi > mid * 1.3, "3 should be well over: " .. hi .. " vs " .. mid)
+end)
+
+test("figures: 0 means none climb out, 3 means more do", function()
+  for _, look in ipairs({ "hellfire", "fang", "rime", "warband" }) do
+    local seen0, seen1, seen3 = 0, 0, 0
+    withParam(look, "figures", 0, 150, function(sim, e) seen0 = seen0 + figures(sim, e) end)
+    withParam(look, nil, nil, 150, function(sim, e) seen1 = seen1 + figures(sim, e) end)
+    withParam(look, "figures", 3, 150, function(sim, e) seen3 = seen3 + figures(sim, e) end)
+    assert(seen0 == 0, look .. ": figures with figures at 0")
+    assert(seen1 > 0 and seen3 > seen1, look .. ": " .. seen1 .. " then " .. seen3)
+  end
+end)
+
+test("speed: things grow up faster or slower, the bar's own lean doesn't change", function()
+  local function age(v)
+    local sim, e = newSim("hellfire", 55)
+    sim:setParam("speed", v)
+    local t0 = sim.eTime[e]
+    run(sim, e, 60)
+    return sim.eTime[e] - t0
+  end
+  assert(math.abs(age(0.25) - 0.5) < 1e-6 and math.abs(age(1) - 2) < 1e-6 and math.abs(age(3) - 6) < 1e-6)
+  -- moving the bar: the lag spring sees the same real speed whatever the setting
+  local function lean(v)
+    local sim, e = withParam("hellfire", "speed", v, 20, function(sim, e, t)
+      sim:setAnchor(e, CX + t * 10, CY, 1, 55, 5, true)
+    end)
+    return sim.eSpeed[e]
+  end
+  assert(math.abs(lean(0.25) - lean(3)) < 1e-6)
+end)
+
+test("depth: 0 is flat (no perspective, nothing dimmed for being behind), 2 is deeper", function()
+  local sim = Core.new(100, 1, 1)
+  sim:setParam("depth", 0)
+  local x, y, s = Core.project(sim, 10, 5, -1.5)
+  assert(x == 10 and y == 5 and s == 1)
+  assert(Core.depthAlpha(sim, -1.8) == 1)
+  local r, g, b = Core.coolDepth(sim, 1, 0.5, 0, -1.8)
+  assert(r == 1 and g == 0.5 and b == 0)
+  sim:setParam("depth", 1)
+  local _, _, s1 = Core.project(sim, 10, 5, 1.5)
+  local a1 = Core.depthAlpha(sim, -1)
+  sim:setParam("depth", 2)
+  local _, _, s2 = Core.project(sim, 10, 5, 1.5)
+  assert(s2 > s1 and s1 > 1, "in front is bigger, deeper is more so")
+  assert(Core.depthAlpha(sim, -1) < a1 and Core.depthAlpha(sim, -1.8) >= 0.15)
+  local _, _, sFar = Core.project(sim, 10, 5, 1.6)
+  assert(sFar <= 4 + 1e-9, "perspective never blows up")
+end)
+
+test("opacity lowers every glyph's alpha", function()
+  local full = meanAlpha(withParam("hellfire", nil, nil, 90))
+  local half = meanAlpha(withParam("hellfire", "opacity", 0.5, 90))
+  assert(half < full * 0.65 and half > full * 0.35, half .. " vs " .. full)
+end)
+
+test("saturation 0 is grey, 2 is more vivid; brightness scales colour", function()
+  local function spread(sim, e)
+    local s, n = 0, 0
+    for i = 1, sim.cap do
+      if sim.pAlive[i] and sim.pEm[i] == e and sim.pR[i] >= 0 then
+        local r, g, b = sim.pR[i], sim.pG[i], sim.pB[i]
+        s, n = s + math.max(r, g, b) - math.min(r, g, b), n + 1
+      end
+    end
+    return s / n
+  end
+  local grey = spread(withParam("hellfire", "saturation", 0, 90))
+  local mid = spread(withParam("hellfire", nil, nil, 90))
+  local vivid = spread(withParam("hellfire", "saturation", 2, 90))
+  assert(grey < 0.03, "grey at 0: " .. grey)
+  assert(vivid > mid, vivid .. " vs " .. mid)
+  local dim = meanColor(withParam("felfire", "brightness", 0.5, 90))
+  local norm = meanColor(withParam("felfire", nil, nil, 90))
+  assert(dim < norm * 0.7, dim .. " vs " .. norm)
+  local sim, e = withParam("felfire", "brightness", 2, 90)
+  for i = 1, sim.cap do
+    if sim.pAlive[i] then assert(sim.pR[i] <= 1 and sim.pG[i] <= 1 and sim.pB[i] <= 1) end
+  end
+end)
+
+test("trails: longer or shorter rain trails", function()
+  local function trailLife(v)
+    local sim, e = withParam("rime", "trails", v, 120)
+    local s, n = 0, 0
+    for i = 1, sim.cap do
+      if sim.pAlive[i] and sim.pEm[i] == e and sim.pKind[i] == K.HEAD then s, n = s + sim.pTrail[i], n + 1 end
+    end
+    return n > 0 and s / n or 0
+  end
+  local a, b, c = trailLife(0.25), trailLife(1), trailLife(3)
+  assert(b > 0 and a < b and c > b, a .. " " .. b .. " " .. c)
+end)
+
+test("movement 0: no lean, no footprints, no impact when the mob stops", function()
+  local function go(v)
+    local maxLean, prints, squash = 0, 0, 0
+    local sim, e = withParam("fang", "movement", v, 120, function(sim, e, t)
+      local x = CX + (t < 60 and t * 14 or 840)
+      sim:setAnchor(e, x, CY, 1, 55, 5, true)
+      maxLean = math.max(maxLean, math.abs(sim.eLX[e]))
+      squash = math.max(squash, sim.eSquash[e])
+    end)
+    return maxLean, squash, sim.eStride[e]
+  end
+  local l0, s0, st0 = go(0)
+  local l1, s1 = go(1)
+  local l3 = go(3)
+  assert(l0 == 0 and s0 == 0 and st0 == 0, "still moved: " .. l0 .. " " .. s0 .. " " .. st0)
+  assert(l1 > 0 and s1 > 0, "default leans and lands")
+  assert(l3 > l1, "3 leans further")
+end)
+
+test("signals 0: the mob stops reacting (no tint, no hit chips, no cast pull)", function()
+  local sim, e = withParam("hellfire", "signals", 0, 90, function(sim, e, t)
+    allSignals(sim, e)
+    sim:setCast(e, 1)
+    if t == 30 then sim:event(e, EV.HIT) end
+  end)
+  assert(sim.eTintA[e] == 0, "tinted")
+  local calm = count(withParam("hellfire", nil, nil, 90))
+  assert(count(sim, e) <= calm * 1.15, "reacting anyway: " .. count(sim, e) .. " vs " .. calm)
+  local busy = count(withParam("hellfire", nil, nil, 90, function(sim, e, t)
+    allSignals(sim, e)
+    sim:setCast(e, 1)
+  end))
+  local loud = count(withParam("hellfire", "signals", 3, 90, function(sim, e, t)
+    allSignals(sim, e)
+    sim:setCast(e, 1)
+  end))
+  assert(loud > busy, loud .. " vs " .. busy)
+end)
+
+test("textDim: glyphs over the name and numbers are kept to that alpha", function()
+  for _, v in ipairs({ 0, 0.3 }) do
+    local sim, e = withParam("hellfire", "textDim", v, 120, function(sim, e) allSignals(sim, e) end)
+    for i = 1, sim.cap do
+      if sim.pAlive[i] and sim.pEm[i] == e and sim.pA[i] > 0 and Core.inClearZone(sim, i, e) then
+        assert(sim.pA[i] <= v + 0.013, "bright over the text: " .. sim.pA[i] .. " at " .. v)
+      end
+    end
+  end
+end)
+
+test("settings changed while running take effect at once", function()
+  local sim, e = newSim("hellfire", 55, 5)
+  run(sim, e, 60)
+  sim:setParam("opacity", 0.2)
+  run(sim, e, 2)
+  for i = 1, sim.cap do
+    if sim.pAlive[i] and sim.pEm[i] == e then assert(sim.pA[i] <= 0.2 + 0.013) end
+  end
+  sim:setParam("density", 3)
+  assert(sim.eQuota[e] == math.min(sim.limit, floor(Core.INTENSITY[4].quota * 3)))
+  sim:setIntensity(1)
+  assert(sim.eQuota[e] == floor(Core.INTENSITY[1].quota * 3), "intensity keeps the density setting")
+end)
+
 print(string.format("\n%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end
