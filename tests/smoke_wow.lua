@@ -31,7 +31,8 @@ function Region:SetAlpha(a) if not (a >= 0 and a <= 1.001) then error("alpha " .
 function Region:SetDrawLayer(l, s) check(l == "ARTWORK" and s >= -8 and s <= 7, "draw layer") end
 local blends = { ADD = 0, BLEND = 0 }
 function Region:SetBlendMode(m) check(m == "ADD" or m == "BLEND", "blend"); blends[m] = blends[m] + 1 end
-function Region:SetTexture(p) check(type(p) == "string", "texture path"); self.tex = p end
+local texSet = {}
+function Region:SetTexture(p) check(type(p) == "string", "texture path"); self.tex = p; texSet[p] = (texSet[p] or 0) + 1 end
 function Region:GetTexture() return self.tex end
 function Region:SetParent(p) calls.SetParent = calls.SetParent + 1; check(type(p) == "table", "SetParent"); self.parent = p end
 function Region:SetFrameStrata(s) self.strata = s end
@@ -176,14 +177,33 @@ near(sim.eView[e8], 1, "no camera reading, a big bar")
 near(sim.eView[e1v], 90 / (90 * 0.76), "a small bar is drawn as if 90 wide")
 function GetCameraZoom() return 36 end
 settle()
-local at36 = (36 / 18) ^ 0.85
+-- modest: (yards / 18) ^ 0.4, at most x1.5 (asked in game: zooming out made
+-- it far too big); x1.36 at 39 yards, the farthest zoom in a 16001 probe
+local at36 = (36 / 18) ^ 0.4
 near(sim.eView[e8], at36, "camera 36 yards out")
 near(sim.eView[e1v], at36, "camera 36 yards out, small bar")
 assert(sim.eG[e8] > at36 * 0.99 * sim.eW[e8] / ns.Core.REF_W, "the view reaches the core's sizes")
+function GetCameraZoom() return 39 end
+settle()
+near(sim.eView[e8], (39 / 18) ^ 0.4, "camera 39 yards out")
+function GetCameraZoom() return 200 end
+settle()
+near(sim.eView[e8], 1.5, "never more than x1.5 at 100%")
+-- zooming out: the size follows the camera every frame, in step with the
+-- plate, and never goes past where it ends up
+local zoomPeak, zoomEnd = 0, (39 / 18) ^ 0.4
+for k = 0, 60 do
+  local z = 15 + 24 * k / 60
+  GetCameraZoom = function() return z end
+  frame(1 / 60)
+  if sim.eView[e8] > zoomPeak then zoomPeak = sim.eView[e8] end
+  assert(math.abs(sim.eView[e8] - math.max(1, (z / 18) ^ 0.4)) < 0.001, "size lags or leads the camera")
+end
+assert(zoomPeak <= zoomEnd + 0.001, "zooming out overshot")
 function GetCameraZoom() return "SECRET" end       -- unreadable: the max zoom setting stands in
 C_CVar = { GetCVar = function(k) return k == "cameraDistanceMaxZoomFactor" and "1.9" or nil end }
 settle()
-near(sim.eView[e8], (1.9 * 15 / 18) ^ 0.85, "max zoom setting 1.9")
+near(sim.eView[e8], (1.9 * 15 / 18) ^ 0.4, "max zoom setting 1.9")
 ns.Command("zoom 2"); settle(); near(sim.eView[e8], 2, "zoom 2")
 ns.Command("zoom off"); settle(); near(sim.eView[e8], 1, "zoom off")
 near(sim.eView[e1v], 90 / (90 * 0.76), "zoom off still keeps small bars readable")
@@ -258,6 +278,34 @@ assert(sim.eMobSpeed[e3] == 7 and sim.eMobSpeed[unitEm.nameplate2] == -1, "mob s
 GetPlayerFacing, IsPlayerMoving = nil, nil
 frame(1 / 60)
 assert(sim.selfStill == false, "nothing readable: not still")
+
+-- the bar's position unreadable (as on 16001: GetCenter on a nameplate bar
+-- errors): our own frame, anchored on the bar, stands in; then the plate;
+-- with none, motion runs on the mob's own speed and a hard stop still bursts
+local bar3, plate3, f3 = bars.nameplate3, plates.nameplate3, emFrames[e3]
+bar3.GetCenter = function() error("secret position") end
+frame(1 / 60)
+assert(sim.eWorld[e3], "own frame should stand in for the bar")
+f3.GetCenter = function() error("secret position") end
+plate3.cx, plate3.cy = 640, 410
+frame(1 / 60)
+assert(sim.eWorld[e3] and math.abs(sim.eCX[e3] - 640) < 1, "the plate should stand in last")
+plate3.GetCenter = function() error("secret position") end
+speeds.nameplate3 = 7
+for _ = 1, 40 do frame(1 / 60) end
+assert(not sim.eWorld[e3] and sim.eSpeed[e3] > 100, "running read from the mob's speed")
+speeds.nameplate3 = 0
+local burst = false
+for _ = 1, 30 do frame(1 / 60); if sim.eSquash[e3] > 0.3 then burst = true end end
+assert(burst, "a hard stop with no position should still burst")
+bar3.GetCenter, f3.GetCenter, plate3.GetCenter = nil, nil, nil
+for _ = 1, 10 do frame(1 / 60) end
+assert(sim.eWorld[e3], "position back")
+
+-- figures are drawn solid, from the dark-halo atlas, with glow auto
+local solidTex = 0
+for p, n in pairs(texSet) do if p:find("_solid$") then solidTex = solidTex + n end end
+assert(solidTex > 0, "no glyph drawn from the solid atlas")
 
 -- an enemy player whose class can't be read gets a look anyway, and its own
 -- class look once the class can be read (Goblin Eye's class finder inside
@@ -353,7 +401,7 @@ settle()
 near(sim.eView[e8], 1, "zoom scaling 0")
 near(sim.eView[e1v], 1, "small bar boost 0")
 ns.Set("zoomStrength", 2); settle()
-near(sim.eView[e8], math.min(Core.VIEW_MAX, (2) ^ (0.85 * 2)), "zoom scaling 200%")
+near(sim.eView[e8], math.min(1.5 ^ 2, (2) ^ (0.4 * 2)), "zoom scaling 200%")
 ns.Set("minBar", 200); ns.Set("zoomStrength", 1); settle()
 near(sim.eView[e1v], 200 / (90 * 0.76), "small bar boost 200")
 GetCameraZoom = nil
@@ -407,7 +455,7 @@ ns.Command("probes watch")
 for _ = 1, 1300 do frame(1 / 60) end
 ns.Command("probes")
 assert(type(saved.probes) == "table" and #saved.probes.lines >= 25, "probes not saved")
-assert(#saved.probes.watch >= 38 and #saved.probes.watch <= 42, "watch: about two lines a second for 20 s, got " .. #saved.probes.watch)
+assert(#saved.probes.watch >= 78 and #saved.probes.watch <= 84, "watch: four lines a second for 20 s, got " .. #saved.probes.watch)
 local shown
 for _, f in ipairs(frames) do if f.text and f.text:find("Goblin Eye fx probes", 1, true) then shown = f.text end end
 assert(shown and shown:find("blend ALPHAKEY", 1, true) and shown:find("move events seen", 1, true), "copy box missing results")
