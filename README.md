@@ -76,13 +76,28 @@ See [Blizzard's UI Add-On Development Policy](https://us.forums.blizzard.com/en/
 
 ## Nameplate effects (Emanate)
 
-Goblin Eye can pour Matrix-style rain out of enemy nameplates: letters, digits, punctuation, binary and katakana forming flames, rings, storms, spinning 3D shapes and words. It is cosmetic only and shows nothing the plate doesn't already show. It reacts to what Goblin Eye already knows about each enemy: a cast makes its effect surge, an enemy targeting you burns brighter, a nemesis gets the Hellmouth, an enemy healer gets Radiant, and a mob that dies releases a final burst.
+Goblin Eye can make things climb out of enemy health bars, drawn in letters, digits, punctuation and katakana: the damned clawing out of a burning pit on a demon, skulls dropping their jaws on the undead, snarling wolf heads and claw rakes on a wolf, spiders running along the bar on a spider, cogs and pistons on a machine, blades and banners on a humanoid. The look follows the mob: player class first, then beast family, then creature type. Everything is born on the health bar, sized to it, and drawn behind the name and the health numbers, which always stay readable. It is cosmetic only and shows nothing Goblin Eye doesn't already know.
+
+It reacts to Goblin Eye's signals, and they stack:
+
+- Your target gets a four-corner reticle that snaps in. When your kick is ready, the reticle flashes.
+- An enemy targeting you fires rain at you and its effect flushes red. One on your pet, or loose, throws amber rain off to one side.
+- A healer gets green crosses rising; out of mana, they turn grey and thin out.
+- Allies focusing the same enemy each add a stream converging on its bar.
+- Quest mobs glint gold; rares and bosses glint silver. A mob tapped by someone else drains of colour.
+- A nemesis gets an uneven heartbeat throwing crimson rings.
+- A cast gathers glyphs into the bar while current runs its outline, coloured by kind: plain, crowd control, heal, lethal, or grey when it can't be interrupted. A cast that lands blasts out of the outline; a kicked cast drops dead and the figures recoil.
+- A hit sends chips flying and the figures flinch. Entering combat throws a shock ring and the fire burns faster.
+- An enemy closing in brings its figures forward; one backing off sinks them back.
+- A moving mob leaves footprints, its figures lean with the motion, and a hard stop throws them forward. Turning the camera doesn't count as movement.
+
+Commands:
 
 - `/gewatch fx off` turns it off. With it off it does no per-frame work, and Goblin Eye behaves exactly as before. `/gewatch fx on` turns it back on.
-- `/gewatch fx test all` shows each theme in the middle of the screen, no enemy needed. `/gewatch fx test off` ends it.
-- `/gewatch fx themes` lists the 12 themes; `/gewatch fx theme <name>` picks one, `auto` (default) picks by creature type and role, `mix` varies it per enemy.
-- `/gewatch fx intensity 1-4` sets how much rain there is (low, normal, high, hell). `/gewatch fx size 0.5-2.5` scales it.
-- `/gewatch fx stats` shows the frame cost. `/gewatch fx probe` checks the game features it relies on; paste its output when reporting a problem.
-- `/gewatch fx` lists the rest (`lod`, `who`, `attach`, `layer`, `blend`, `reset`).
+- `/gewatch fx test story` shows a stand-in health bar in the middle of the screen running through every signal in a 10-second loop: moving, targeted, targeting you, a lethal cast that lands, hits, kick ready, a crowd-control cast that gets kicked. `/gewatch fx test story <look>` does it with one look, `/gewatch fx test all` cycles the looks, `/gewatch fx test off` ends it.
+- `/gewatch fx themes` lists the 24 looks; `/gewatch fx theme <look>` uses one for every enemy, `auto` (default) picks by mob, `mix` varies it per enemy.
+- `/gewatch fx intensity 1-4` sets how much there is (4, the default, is everything). `/gewatch fx size 0.5-1.5` sets how far it reaches out of the bar. `/gewatch fx who enemies|all` picks which plates get it.
+- `/gewatch fx stats` shows the frame cost. `/gewatch fx probe` checks the game features it relies on on your current target; paste its output when reporting a problem.
+- `/gewatch fx reset` restores the defaults.
 
-The effect frames are Goblin Eye's own, anchored to the plate; Blizzard's nameplates are never modified. Settings are saved per character in `GoblinEyeTargetWatchDB.emanate`. The glyph atlas is made from Noto Sans Mono CJK (SIL Open Font License; notice in `Emanate/licenses`). Tests: `lua5.1 tests/test_core.lua`, `lua5.1 tests/smoke_wow.lua GoblinEyeTargetWatch`, `lua5.1 tests/check_toc.lua`.
+The effect frames are Goblin Eye's own, anchored to the health bar in the background; Blizzard's nameplates are never modified. Creature types and families are read by their English names, so on other clients mobs fall back to the neutral look until those names are added. Settings are saved per character in `GoblinEyeTargetWatchDB.emanate`. The glyph atlas is made from Noto Sans Mono CJK (SIL Open Font License; notice in `Emanate/licenses`). The figures are original. Tests: `lua5.1 tests/test_core.lua`, `lua5.1 tests/smoke_wow.lua GoblinEyeTargetWatch`, `lua5.1 tests/check_toc.lua`.
