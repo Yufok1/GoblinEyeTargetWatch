@@ -81,8 +81,11 @@ Core.SOLID_Z = SOLID_Z
 
 -- The clear zone: the bar and the name above it.
 local CLEAR_ALPHA = 0.16
+-- a call-out's figures may take this many cells past their plate's share
+local REACT_OVER = 384
 local NAME_ROOM = 16
 Core.CLEAR_ALPHA, Core.NAME_ROOM = CLEAR_ALPHA, NAME_ROOM
+local spawn = {}                  -- spawners by layer type, filled in further down
 
 ---------------------------------------------------------------------------
 -- Random numbers: Park-Miller, exact in doubles.
@@ -154,7 +157,7 @@ local EMITTER_FIELDS = {
   "sOom", "tOom", "sNemesis", "tNemesis", "sTeam", "tTeam", "sLoose", "tLoose",
   "sQuest", "tQuest", "sTapped", "tTapped", "sKick", "tKick", "sCombat", "tCombat",
   "sCast", "tCast", "sTrend", "tTrend", "sRare", "tRare",
-  "eCastKind", "eCastRamp", "eCastSet", "eLooseSide", "eBeat", "eAcquire", "eRecoil",
+  "eCastKind", "eCastRamp", "eCastSet", "eLooseSide", "eBeat", "eSnap", "eDread", "eAcquire", "eRecoil",
   "eTintR", "eTintG", "eTintB", "eTintA", "eMobSpeed", "eRange", "eWait",
 }
 
@@ -465,9 +468,9 @@ end
 ---------------------------------------------------------------------------
 -- Particle allocation.
 ---------------------------------------------------------------------------
-local function alloc(sim, e, kind, layer)
+local function alloc(sim, e, kind, layer, over)
   if sim.freeTop == 0 or sim.used >= sim.limit then return nil end
-  if sim.eUsed[e] >= sim.eQuota[e] then return nil end
+  if sim.eUsed[e] >= sim.eQuota[e] + (over or 0) then return nil end
   local i = sim.free[sim.freeTop]
   sim.freeTop = sim.freeTop - 1
   sim.used = sim.used + 1
@@ -747,13 +750,14 @@ end
 
 -- Give an instance c cells. All or nothing: a figure is never drawn with
 -- parts missing.
-local function icells(sim, n, e, layer, c)
-  if c > MAXC or sim.freeTop < c or sim.used + c > sim.limit or sim.eUsed[e] + c > sim.eQuota[e] then
+-- over: how far past its plate's share it may go (a call-out may, briefly)
+local function icells(sim, n, e, layer, c, over)
+  if c > MAXC or sim.freeTop < c or sim.used + c > sim.limit or sim.eUsed[e] + c > sim.eQuota[e] + (over or 0) then
     return false
   end
   local base = (n - 1) * MAXC
   for k = 1, c do
-    local i = alloc(sim, e, K_CELL, layer)
+    local i = alloc(sim, e, K_CELL, layer, over)
     sim.pInst[i] = n
     -- a cell gets its colour when it is first drawn; until then it's black
     sim.pR[i], sim.pG[i], sim.pB[i] = 0, 0, 0
@@ -818,7 +822,7 @@ end
 local function idissolve(sim, n, how)
   local e = sim.iEm[n]
   local theme = sim.eTheme[e]
-  local L = theme.layers[sim.iLayer[n]]
+  local L = theme.byLayer[sim.iLayer[n]]
   local base = (n - 1) * MAXC
   local cx, cy = sim.iX[n], sim.iY[n]
   for k = 1, sim.iN[n] do
@@ -980,11 +984,37 @@ end
 function Sim:setYou(x, y) self.youX, self.youY = x, y end
 
 -- GoblinEye's per-row signals, as plain numbers 0..1 (team: ally count).
+-- A call-out: plays the theme's reaction of that name on the plate (see
+-- Themes.REACTIONS). n figures, or the reaction's own count.
+function Sim:react(e, name, n)
+  if self.eState[e] ~= E_LIVE or self.sigK <= 0 or self.figK <= 0 then return false end
+  local rs = self.eTheme[e].reactions
+  local r = rs and rs[name]
+  if not r then return false end
+  local made = false
+  for _ = 1, n or r.count or 1 do
+    if not spawn.figure(self, e, r.L, r.li) then break end
+    made = true
+  end
+  return made
+end
+
 function Sim:setSignals(e, target, onYou, onPet, healer, oom, nemesis, team, loose, quest,
                         tapped, kick, combat, rare)
   if self.eState[e] ~= E_LIVE then return end
   if target > 0.5 and self.tTarget[e] < 0.5 then self:event(e, EV_ACQUIRED) end
   if combat > 0.5 and self.tCombat[e] < 0.5 then self:event(e, EV_COMBAT) end
+  -- the calls that start now: it turns on you, it can be kicked, a nemesis
+  if onYou > 0.5 and self.tOnYou[e] < 0.5 then
+    self:react(e, "aggro")
+    self.eShake[e] = 1
+    self.eSnap[e] = 1.4 + rnd(self) * 0.6
+  end
+  if kick > 0.5 and self.tKick[e] < 0.5 and self.tCast[e] > 0.5 then self:react(e, "kick") end
+  if nemesis > 0.5 and self.tNemesis[e] < 0.5 then
+    self:react(e, "nemesis")
+    self.eDread[e] = 4 + rnd(self) * 2
+  end
   self.tTarget[e], self.tOnYou[e], self.tOnPet[e] = target, onYou, onPet
   self.tHealer[e], self.tOom[e], self.tNemesis[e] = healer, oom, nemesis
   self.tTeam[e], self.tLoose[e], self.tQuest[e] = team, loose, quest
@@ -1092,6 +1122,8 @@ function Sim:event(e, ev)
     self:_releaseCharge(e, 1)
     if self.sOnYou[e] > 0.4 then
       for _ = 1, 6 do if not self:_tether(e, L - 1, fx.tetherRamp, th.rainSet, 1, 0) then break end end
+      -- the cast was at you: it flies out of the bar at you
+      self:react(e, "castYou")
     end
     self.eEnergy[e] = 2
     self.tCast[e], self.eCastKind[e] = 0, 0
@@ -1099,6 +1131,16 @@ function Sim:event(e, ev)
     -- Interrupted: the charge dies and drops off the bar, grey, and the
     -- figures recoil back into the bar.
     self:_releaseCharge(e, -1)
+    -- the kick blade breaks: it goes, and the cast shatters into splinters
+    local kr = th.reactions and th.reactions.kick
+    if kr then
+      for n = 1, self.maxInst do
+        if self.iAlive[n] and self.iEm[n] == e and self.iLayer[n] == kr.li and self.iAge[n] < self.iLife[n] * 0.9 then
+          self.iAge[n] = self.iLife[n] * 0.9
+        end
+      end
+    end
+    self:react(e, "broken")
     for _ = 1, floor(10 * mult) do
       if not sprayOne(self, e, L, 2, 30, -20, fx.castSet[1], fx.fizzleRamp, 13, 0.9, -200, 0.4, 0, 0) then break end
     end
@@ -1254,7 +1296,7 @@ end
 ---------------------------------------------------------------------------
 -- Spawners, one per layer type. L is a compiled layer (Themes.lua).
 ---------------------------------------------------------------------------
-local spawn = {}
+-- (spawn itself is declared at the top: Sim:react uses it too)
 Core.spawn = spawn
 
 -- Pick a depth for a new thing: anywhere between the layer's z0 and z1,
@@ -1334,14 +1376,15 @@ spawn.figure = function(sim, e, L, li, slot)
     -- the figures setting above 1 lets them crowd closer, so more fit on a bar
     local crowd = sim.figK > 1 and sim.figK or 1
     local x, room = pickX(sim, e, spread, figW * 0.9 / crowd)
-    if room < figW * 0.6 / crowd then sim.noRoom = true return false end
+    -- a call-out doesn't wait its turn: it comes out where there's most room
+    if room < figW * 0.6 / crowd and not L.react then sim.noRoom = true return false end
     roomX = x
   end
   local n = ialloc(sim, e, I_FIG, li)
   if not n then return false end
   -- as many particles as its cells or its strokes, whichever it has more of
   local need = fig.ns and fig.ns > fig.n and fig.ns or fig.n
-  if not icells(sim, n, e, li, need) then ifree(sim, n) return false end
+  if not icells(sim, n, e, li, need, L.react and REACT_OVER or 0) then ifree(sim, n) return false end
   if kinds then
     -- the made figure takes a pool slot; that slot's old table is the next
     -- one to be made into
@@ -1388,6 +1431,14 @@ spawn.figure = function(sim, e, L, li, slot)
     else
       sim.iX[n] = (rnd(sim) * 2 - 1) * w * L.spread
       sim.iY[n] = h + NAME_ROOM + rnd(sim) * L.reach * g
+    end
+    -- pieces flung apart: each flies out from the middle, to each side in turn
+    if L.fling then
+      sim.flingSide = -(sim.flingSide or 1)
+      local x = sim.iX[n]
+      if x < 0 then x = -x end
+      sim.iX[n] = x * sim.flingSide
+      sim.iVX[n] = L.fling * g * sim.flingSide * (0.7 + rnd(sim) * 0.6)
     end
   elseif motion == "hang" then
     local spread = (w - figW * 0.3) * L.spread
@@ -1575,11 +1626,14 @@ function Sim:setStrokes(on)
 end
 
 function Sim:_updateFigure(n, e, dt)
-  local L = self.eTheme[e].layers[self.iLayer[n]]
+  local L = self.eTheme[e].byLayer[self.iLayer[n]]
   local fig = self.iFig[n]
   local age = self.iAge[n] + dt
-  self.iAge[n] = age
   local life = self.iLife[n]
+  -- a call-out that lasts as long as its call (the kick blade: while it
+  -- can still be kicked) holds at its height until the call ends
+  if L.hold and age > life * 0.4 and self.tKick[e] > 0.5 and self.tCast[e] > 0.5 then age = life * 0.4 end
+  self.iAge[n] = age
   local f = age / life
   local w, h, g = self.eW[e], self.eH[e], self.eG[e]
   local scale = self.iScale[n]
@@ -1719,6 +1773,10 @@ function Sim:_updateFigure(n, e, dt)
     if L.loop then frame = figFrame(self, n, L, age)
     else frame = floor(f * fig.nf * 0.999) + 1 end
     by = by + L.vy * g * f * life
+    if self.iVX[n] ~= 0 then
+      bx = bx + self.iVX[n] * dt
+      self.iX[n] = bx
+    end
     fade = smooth(f / 0.12) * (1 - smooth((f - 0.75) / 0.25))
     if f >= 1 then idissolve(self, n, L.dissolve == "rain" and 1 or (L.dissolve == "embers" and 2 or 0)) return end
   elseif motion == "hang" then
@@ -1864,10 +1922,13 @@ function Sim:_updateFigure(n, e, dt)
 end
 
 function Sim:_updateFlame(n, e, dt)
-  local L = self.eTheme[e].layers[self.iLayer[n]]
+  local L = self.eTheme[e].byLayer[self.iLayer[n]]
   local age = self.iAge[n] + dt
-  self.iAge[n] = age
   local life = self.iLife[n]
+  -- a call-out that lasts as long as its call (the kick blade: while it
+  -- can still be kicked) holds at its height until the call ends
+  if L.hold and age > life * 0.4 and self.tKick[e] > 0.5 and self.tCast[e] > 0.5 then age = life * 0.4 end
+  self.iAge[n] = age
   local f = age / life
   if f >= 1 then
     -- the tip breaks off as embers, the rest goes out
@@ -1947,10 +2008,13 @@ function Sim:_updateFlame(n, e, dt)
 end
 
 function Sim:_updateTendril(n, e, dt)
-  local L = self.eTheme[e].layers[self.iLayer[n]]
+  local L = self.eTheme[e].byLayer[self.iLayer[n]]
   local age = self.iAge[n] + dt
-  self.iAge[n] = age
   local life = self.iLife[n]
+  -- a call-out that lasts as long as its call (the kick blade: while it
+  -- can still be kicked) holds at its height until the call ends
+  if L.hold and age > life * 0.4 and self.tKick[e] > 0.5 and self.tCast[e] > 0.5 then age = life * 0.4 end
+  self.iAge[n] = age
   local f = age / life
   if f >= 1 then idissolve(self, n, L.dissolve == "rain" and 1 or 0) return end
   local grow = smooth(f / 0.3) * (1 - smooth((f - 0.75) / 0.25))
@@ -2402,6 +2466,24 @@ function Sim:_signals(e, dt, base)
     for _ = 1, n do
       if not self:_tether(e, SL_TETHER, fx.tetherRamp, th.rainSet, onYou, 0) then break end
     end
+  end
+  -- Still on you: a snap at you every second or two, at an uneven beat.
+  if onYou > 0.5 then
+    local t = self.eSnap[e] - dt
+    if t <= 0 then
+      self:react(e, "onYou")
+      t = 1.8 + rnd(self) * 1.2
+    end
+    self.eSnap[e] = t
+  end
+  -- A nemesis: its horns rise again every few seconds while it lives.
+  if self.tNemesis[e] > 0.5 then
+    local t = self.eDread[e] - dt
+    if t <= 0 then
+      self:react(e, "nemesis")
+      t = 4 + rnd(self) * 2
+    end
+    self.eDread[e] = t
   end
   -- At your pet, or a loose mob on someone else: amber rain off to one side.
   local aside = self.sOnPet[e] * 0.8 + self.sLoose[e]

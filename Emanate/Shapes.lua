@@ -455,6 +455,72 @@ make.jaws = function(p)
   end
 end
 
+-- A maw: a beast's mouth seen from the front, the jaws gaping and then
+-- slamming shut. Two jaw lines meeting at the hinges, the upper one hung
+-- with uneven fangs and two long canines, the lower set between them, so
+-- the teeth lock together as it shuts.
+make.maw = function(p)
+  local H = S[2] * 0.95
+  local W = S[3] * 1.4 + H * 0.3
+  local T = S[10] * 0.42
+  local base = H * 0.3
+  local gap = H * (0.66 * (1 - p) + 0.04)
+  local top = base + gap
+  local lift = H * 0.26                      -- how far the jaws bow at the middle
+  -- the jaws: thin gum lines, the upper arching up, the lower dipping down
+  stroke(-W, top, 0, top + lift * 2, W, top, T, T, P_D, P_D, 1, false)
+  stroke(-W * 0.88, base, 0, base - lift * 2, W * 0.88, base, T * 0.8, T * 0.8, P_D, P_D, 1, false)
+  for i = -1, 1, 2 do
+    -- past the teeth they run back toward the hinge, and don't meet
+    stroke(i * W, top, i * W * 1.14, top + H * 0.02, i * W * 1.24, top - gap * 0.3, T, 0.03, P_D, P_T, 0.6, true)
+    stroke(i * W * 0.88, base, i * W * 1.0, base + H * 0.03, i * W * 1.06, base + gap * 0.3, T * 0.8, 0.03, P_D, P_T, 0.6, true)
+  end
+  local n = S[1] + 3                         -- upper teeth, 5 .. 7
+  for k = 1, n do
+    local t = 0.08 + 0.84 * (k - 1) / (n - 1)
+    local side = (t - 0.5) * 2
+    local u = qp(-W, 0, W, t)
+    local v = qp(top, top + lift * 2, top, t)
+    local canine = (k == 2 or k == n - 1)
+    local big = canine and 1.75 or (0.75 + S[4 + (k % 8)] * 0.45)
+    local len = H * 0.32 * big
+    -- hangs down, hooked a little back toward the hinge
+    stroke(u, v, u + side * len * 0.14, v - len * 0.5, u - side * len * 0.06, v - len,
+      (canine and 0.55 or 0.4) * (0.8 + S[10] * 0.3), 0.03, P_A, P_T, 0.45, true)
+    if k < n then
+      -- a lower tooth set between each pair, pointing up
+      local t2 = t + 0.42 / (n - 1)
+      local side2 = (t2 - 0.5) * 2
+      local u2 = qp(-W * 0.88, 0, W * 0.88, t2)
+      local v2 = qp(base, base - lift * 2, base, t2)
+      local low = (k == 1 or k == n - 1) and 1.45 or (0.6 + S[4 + ((k + 3) % 8)] * 0.4)
+      local l2 = H * 0.26 * low
+      stroke(u2, v2, u2 - side2 * l2 * 0.12, v2 + l2 * 0.5, u2 + side2 * l2 * 0.05, v2 + l2,
+        0.36 * (0.8 + S[10] * 0.3), 0.03, P_A, P_T, 0.45, true)
+    end
+  end
+end
+
+-- Splinters: a thing breaking. Jagged slivers bursting out from a point,
+-- each turned its own way, flying further apart frame by frame.
+make.splinter = function(p)
+  local R = S[2] * 0.55
+  local cy = R * 1.1
+  local n = S[1] + 4                         -- 6 .. 8 slivers
+  for k = 1, n do
+    local a = S[9] * 6.28 + (k + S[4 + (k % 8)] * 0.6) / n * 2 * pi
+    local d = R * (0.15 + p * 0.85) * (0.7 + S[4 + ((k + 2) % 8)] * 0.6)
+    local u, v = cos(a) * d, cy + sin(a) * d
+    local len = R * (0.5 + S[4 + ((k + 5) % 8)] * 0.5)
+    local tw = a + (S[4 + (k % 8)] - 0.5) * 1.2 + p * (k % 2 == 0 and 0.6 or -0.6)
+    local du, dv = cos(tw) * len * 0.5, sin(tw) * len * 0.5
+    -- a sliver: thick in its middle, sharp at both ends, a little bent
+    stroke(u - du, v - dv, u + dv * 0.15, v - du * 0.15, u + du, v + dv,
+      0.04, 0.04, P_A, P_T, 0.5, true, 0.13 + S[10] * 0.08)
+  end
+  if p < 0.3 then blob(0, cy, 0.7, 0, 1, 0, P_H, false) end
+end
+
 -- Fangs: two long curved serpent fangs, dripping.
 make.fangs = function(p)
   local H, sp = S[2], S[3] * 0.9

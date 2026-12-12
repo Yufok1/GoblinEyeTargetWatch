@@ -705,7 +705,7 @@ local function startTest(themeName, story)
   placeTest()
   f:Show()
   testPlate:Show()
-  say("test: " .. theme.name .. (story and " (story: walks, stops, gets targeted, casts at you, is hit, is kicked)" or ""))
+  say("test: " .. theme.name .. (story and " (story: a nemesis walks, stops, turns on you, casts at you, is hit, can be kicked, is kicked)" or ""))
 end
 
 local function stopTest()
@@ -732,8 +732,9 @@ local function story(dt)
   elseif t > 9.4 then testX = testX * (1 - 4 * dt) end
   placeTest()
   local onYou = (t > 4.4 and t < 9) and 1 or 0
-  sim:setSignals(e, t > 3.8 and 1 or 0, onYou, 0, 0, 0, 0, 0, 0, 0, 0,
-    (t > 6.6 and t < 7.6) and 1 or 0, t > 4.4 and 1 or 0, 0)
+  -- a nemesis for its first seconds; kickable while the second cast runs
+  sim:setSignals(e, t > 3.8 and 1 or 0, onYou, 0, 0, 0, (t > 0.5 and t < 3.5) and 1 or 0, 0, 0, 0, 0,
+    (t > 7.8 and t < 8.4) and 1 or 0, t > 4.4 and 1 or 0, 0)
   if near(t, 4.6) then sim:setCast(e, Core.CAST.LETHAL) end
   if near(t, 6.0) then sim:setCast(e, 0); sim:event(e, Core.EV.CAST_DONE) end
   if near(t, 6.4) or near(t, 6.9) or near(t, 7.3) then sim:event(e, Core.EV.HIT) end

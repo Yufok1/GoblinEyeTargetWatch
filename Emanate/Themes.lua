@@ -794,6 +794,40 @@ P.steel = {
   x = { ramp = { "ff6a4a", "c01a1a", "600808" }, t = 0.1 },
 }
 
+-- Call-out palettes, the same on every look so a call reads the same on
+-- any mob: rage (a mob on you), blade (the kick and the break), dread (a
+-- nemesis).
+P.rage = {
+  a = { ramp = { "ffffff", "ffc8b8", "ff4a30", "b0100a", "3a0202" }, t = 0.1, grad = 0.5, shim = 0.12 },
+  d = { ramp = { "ff6a4a", "a0100a", "3a0202" }, t = 0.2 },
+  e = { ramp = { "ffffff", "ffe0d0", "ff6a4a" }, t = 0.05, shim = 0.2 },
+  m = { ramp = { "fff0e0", "ff7a4a", "d0200a" }, t = 0.2 },
+  t = { ramp = { "ffffff", "fff0ea", "ffa890" }, t = 0.0 },
+  f = { ramp = { "ffd8c8", "ff5a3a", "c0100a", "4a0202" }, t = 0.3, shim = 0.25 },
+  h = { ramp = { "ffffff", "fff4f0" }, t = 0.0 },
+  x = { ramp = { "ff3a2a", "8a0606" }, t = 0.2 },
+}
+P.blade = {
+  a = { ramp = { "ffffff", "e8f4ff", "a8c8e8", "4a6a90" }, t = 0.1, grad = 0.35 },
+  d = { ramp = { "8aa0c0", "4a5a78", "1a2030" }, t = 0.2 },
+  e = { ramp = { "ffffff", "d8f0ff" }, t = 0.05 },
+  m = { ramp = { "ffffff", "b8e0ff", "5aa0e0" }, t = 0.2 },
+  t = { ramp = { "ffffff", "ffffff", "d8ecff" }, t = 0.0 },
+  f = { ramp = { "ffffff", "c8e8ff", "6aa8e8", "1a3a6a" }, t = 0.2, shim = 0.2 },
+  h = { ramp = { "ffffff", "ffffff" }, t = 0.0 },
+  x = { ramp = { "ffffff", "8ac8ff" }, t = 0.1 },
+}
+P.dread = {
+  a = { ramp = { "ffd8e0", "d0405a", "8a0a2a", "3a0412", "120006" }, t = 0.15, grad = 0.6, shim = 0.1 },
+  d = { ramp = { "8a0a2a", "3a0412", "120006" }, t = 0.2 },
+  e = { ramp = { "ffffff", "ff8aa0", "d0103a" }, t = 0.05, shim = 0.2 },
+  m = { ramp = { "ffc0d0", "d0204a", "600418" }, t = 0.2 },
+  t = { ramp = { "ffffff", "ffd8e0", "ff6a8a" }, t = 0.0 },
+  f = { ramp = { "ffb0c0", "d0103a", "6a0418", "200008" }, t = 0.3, shim = 0.2 },
+  h = { ramp = { "ffffff", "ffe8ee" }, t = 0.0 },
+  x = { ramp = { "ff2a5a", "8a0020" }, t = 0.2 },
+}
+
 ---------------------------------------------------------------------------
 -- Layer defaults.
 ---------------------------------------------------------------------------
@@ -1342,6 +1376,44 @@ function Themes.pick(classFile, family, creatureType)
   return "void"
 end
 
+-- Call-outs: what Goblin Eye calls about a mob, played on that mob's plate.
+-- Each is a figure layer of its own (slots 17 to 23, past any look's 16),
+-- spawned when the call happens, not by a rate. They don't wait for a clear
+-- place on the bar: a call is now.
+--   aggro    it turns on you: jaws come out of the bar straight at you, red hot
+--   onYou    while it stays on you: a snap at you every so often
+--   castYou  its cast lands on you: a spear or a bolt flies out at you
+--   kick     its cast can be kicked: a blade stands over the bar
+--   broken   its cast is interrupted: the cast shatters off the bar's ends
+--   nemesis  it has killed you before: dark horns rise out of the bar
+local REACTIONS = {
+  -- it turns on you: a maw gapes out of the plate and comes at you, slamming shut
+  aggro = { li = 17, count = 1, spec = { type = "figure", shapes = { "maw" }, palette = "rage",
+    motion = "lunge", size = 8, life = 0.9, toward = 2.2, reach = 4, spread = 0.2, z0 = 0.1, z1 = 0.4,
+    dissolve = "embers" } },
+  -- and while it stays on you, it keeps snapping and raking
+  onYou = { li = 18, count = 1, spec = { type = "figure", shapes = { "maw", "claw" }, palette = "rage",
+    motion = "lunge", size = 5.5, life = 0.7, toward = 1.6, reach = 3, spread = 0.6, z0 = 0, z1 = 0.4,
+    dissolve = "embers" } },
+  -- a cast lands on you: a spear or a bolt flies out at you
+  castYou = { li = 19, count = 1, spec = { type = "figure", shapes = { "spear", "bolt" }, palette = "rage",
+    motion = "lunge", size = 6.5, life = 0.55, toward = 2.4, reach = 4, spread = 0.25, z0 = 0.2, z1 = 0.5,
+    anim = 4, dissolve = "embers" } },
+  -- it can be kicked now: a blade stands over the plate while the cast runs
+  kick = { li = 20, count = 1, spec = { type = "figure", shapes = { "dagger" }, palette = "blade",
+    motion = "flash", endShare = 0, spread = 0, reach = 3, size = 12, life = 1.1, vy = 0, hold = true, z0 = 0, z1 = 0.4,
+    dissolve = "embers" } },
+  -- the cast was broken: it shatters
+  broken = { li = 21, count = 2, spec = { type = "figure", shapes = { "splinter" }, palette = "blade",
+    motion = "flash", endShare = 0, spread = 0.25, reach = 5, size = 7, life = 0.7, vy = 10, fling = 90, z0 = 0, z1 = 0.6,
+    dissolve = "embers" } },
+  -- a nemesis: dark horns rise out of it
+  nemesis = { li = 22, count = 1, spec = { type = "figure", shapes = { "horns" }, palette = "dread",
+    motion = "claw", size = 7.5, life = 2.2, reach = 0, anim = 1.5, pingpong = true, spread = 0.3,
+    z0 = -0.2, z1 = 0.3, dissolve = "embers" } },
+}
+Themes.REACTIONS = REACTIONS
+
 function Themes.compile(name)
   local look = LOOKS[name]
   assert(look, "no look " .. tostring(name))
@@ -1361,6 +1433,16 @@ function Themes.compile(name)
   t.strideLen = look.strideLen or 20
   t.wakeCount = look.wakeCount or 1
   t.wakeMirror = look.wakeMirror or false
+  -- every layer by its slot: the look's own, then the call-outs past them
+  t.byLayer = {}
+  for i, L in ipairs(t.layers) do t.byLayer[i] = L end
+  t.reactions = {}
+  for key, r in pairs(REACTIONS) do
+    local L = compileLayer(r.spec, look, palette)
+    L.react = true
+    t.reactions[key] = { L = L, li = r.li, count = r.count }
+    t.byLayer[r.li] = L
+  end
   return t
 end
 

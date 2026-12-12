@@ -173,7 +173,7 @@ test("everything comes out of the bar: figures root on it, wings sit on its ends
     run(sim, e, 150, function()
       for n = 1, sim.maxInst do
         if sim.iAlive[n] and sim.iAge[n] <= STEP + 1e-6 then
-          local L = looks[name].layers[sim.iLayer[n]]
+          local L = looks[name].byLayer[sim.iLayer[n]]
           local figW = (L.type == "figure") and sim.iFig[n].w * sim.iScale[n] * 0.56 or 0
           local limit = W * 1.02
           if L.motion == "crawl" or L.motion == "flash" or L.motion == "attach" then
@@ -217,7 +217,7 @@ test("size: the effect scales with the bar and stays within a few bar widths", f
             -- name, which is text and the same size on every bar; the orbit
             -- test holds them to that)
             local ring = sim.pKind[i] == K.CELL and sim.pInst[i] > 0
-              and sim.eTheme[e].layers[sim.pLayer[i]].motion == "orbit"
+              and sim.eTheme[e].byLayer[sim.pLayer[i]].motion == "orbit"
             if sim.pAlive[i] and sim.pVis[i] and sim.pA[i] > 0.05 and not ring then
               local x, y = localPos(sim, i, e)
               -- (figures climb clear of the name, which is text and the same
@@ -280,7 +280,7 @@ test("far zoom: the view factor draws everything bigger, still out of the bar", 
         end
         for n = 1, sim2.maxInst do
           if sim2.iAlive[n] and sim2.iAge[n] <= STEP + 1e-6 then
-            local L = looks[name].layers[sim2.iLayer[n]]
+            local L = looks[name].byLayer[sim2.iLayer[n]]
             local figW = (L.type == "figure") and sim2.iFig[n].w * sim2.iScale[n] * 0.56 or 0
             local limit = 55 * 1.02
             if L.motion == "crawl" or L.motion == "flash" or L.motion == "attach" then
@@ -883,7 +883,7 @@ end)
 -------------------------------------------------------------------------------
 -- v0.63: elegant composition, honest motion, real depth
 -------------------------------------------------------------------------------
-local function layerOf(sim, n) return sim.eTheme[sim.iEm[n]].layers[sim.iLayer[n]] end
+local function layerOf(sim, n) return sim.eTheme[sim.iEm[n]].byLayer[sim.iLayer[n]] end
 local function cellsOf(sim, n)
   local out = {}
   local base = (n - 1) * Core.MAXC
@@ -1106,6 +1106,132 @@ test("tilt: things toward you sit lower on screen, the more so the more tilt", f
   assert(y(0) - y(1) > d1 * 1.5, "tilt 2 is not steeper")
   sim:setParam("tilt", 0)
   assert(math.abs(y(1) - y(0)) < 3, "tilt 0 still shifts")
+end)
+
+-------------------------------------------------------------------------------
+-- Call-outs: each of Goblin Eye's calls on a plate has its own figure
+-------------------------------------------------------------------------------
+-- live instances of one call-out's figure on a plate
+local function reacting(sim, e, name)
+  local li = sim.eTheme[e].reactions[name].li
+  local n = 0
+  for k = 1, sim.maxInst do
+    if sim.iAlive[k] and sim.iEm[k] == e and sim.iLayer[k] == li then n = n + 1 end
+  end
+  return n
+end
+
+test("call-outs: every look has every call's figure, in slots past its own layers", function()
+  for _, name in ipairs(Themes.ORDER) do
+    local t = looks[name]
+    for key, r in pairs(Themes.REACTIONS) do
+      local c = t.reactions[key]
+      assert(c and c.L.react and c.li == r.li, name .. " " .. key)
+      assert(r.li > #t.layers and r.li <= Core.MAX_LAYERS, key .. " slot clashes")
+      assert(t.byLayer[r.li] == c.L, name .. " " .. key .. " not by its slot")
+    end
+    for i, L in ipairs(t.layers) do assert(t.byLayer[i] == L, name .. " layer " .. i) end
+  end
+end)
+
+test("aggro: it turns on you and a maw comes at you, then keeps snapping while it's on you", function()
+  local sim, e = newSim("fang", 55)
+  run(sim, e, 30, function() sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0) end)
+  assert(reacting(sim, e, "aggro") == 0, "a maw before it turned on you")
+  sim:setSignals(e, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0)
+  assert(reacting(sim, e, "aggro") == 1, "no maw when it turned on you")
+  local fig = sim.iFig[(function()
+    for k = 1, sim.maxInst do
+      if sim.iAlive[k] and sim.iLayer[k] == sim.eTheme[e].reactions.aggro.li then return k end
+    end
+  end)()]
+  assert(fig and fig.n > 20, "the maw is empty")
+  local snaps = 0
+  run(sim, e, 240, function() sim:setSignals(e, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0) end, function()
+    snaps = math.max(snaps, reacting(sim, e, "onYou"))
+  end)
+  assert(snaps >= 1, "it stopped snapping while still on you")
+  -- off you: the snapping stops
+  run(sim, e, 60, function() sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0) end)
+  run(sim, e, 120, function() sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0) end, function()
+    assert(reacting(sim, e, "onYou") == 0, "still snapping once off you")
+  end)
+end)
+
+test("a cast that lands on you flies at you; one at someone else doesn't", function()
+  local sim, e = newSim("arcane", 55)
+  sim:setCast(e, CAST.LETHAL); run(sim, e, 20)
+  sim:event(e, EV.CAST_DONE)
+  assert(reacting(sim, e, "castYou") == 0, "flew at you though it wasn't on you")
+  run(sim, e, 60, function() sim:setSignals(e, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0) end)
+  sim:setCast(e, CAST.LETHAL); run(sim, e, 20, function() sim:setSignals(e, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0) end)
+  sim:event(e, EV.CAST_DONE)
+  assert(reacting(sim, e, "castYou") == 1, "a cast on you didn't fly at you")
+end)
+
+test("kick: a blade stands over it while the cast can be kicked; kicked, it breaks into splinters", function()
+  local sim, e = newSim("hellfire", 55)
+  local function sig(k) sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, k, 1, 0) end
+  -- kick ready with no cast going: nothing to kick
+  run(sim, e, 10, function() sig(1) end)
+  assert(reacting(sim, e, "kick") == 0, "a blade with no cast")
+  run(sim, e, 10, function() sig(0) end)
+  sim:setCast(e, CAST.CC); run(sim, e, 10, function() sig(0) end)
+  sig(1)
+  assert(reacting(sim, e, "kick") == 1, "no blade when it can be kicked")
+  -- it holds for as long as the cast can be kicked, past its own life
+  run(sim, e, 90, function() sig(1) end)
+  assert(reacting(sim, e, "kick") == 1, "the blade went while still kickable")
+  sim:event(e, EV.CAST_BROKEN)
+  assert(reacting(sim, e, "broken") >= 1, "kicked, but nothing broke")
+  run(sim, e, 30, function() sig(0) end)
+  assert(reacting(sim, e, "kick") == 0, "the blade outlived the kick")
+end)
+
+test("nemesis: dark horns rise out of it, and again every few seconds", function()
+  local sim, e = newSim("warband", 55)
+  local function sig(n) sim:setSignals(e, 1, 0, 0, 0, 0, n, 0, 0, 0, 0, 0, 1, 0) end
+  sig(1)
+  assert(reacting(sim, e, "nemesis") == 1, "no horns")
+  local seen, gone = 0, false
+  run(sim, e, 300, function() sig(1) end, function()
+    local n = reacting(sim, e, "nemesis")
+    if n == 0 then gone = true elseif gone then seen = seen + 1; gone = false end
+  end)
+  assert(seen >= 1, "the horns didn't rise again")
+end)
+
+test("call-outs go past the plate's share of glyphs, so a busy plate still shows them", function()
+  local sim, e = newSim("hellfire", 55)
+  sim:setIntensity(1)
+  run(sim, e, 120, function() sim:setSignals(e, 1, 0, 1, 1, 0, 0, 3, 1, 1, 0, 0, 1, 1) end)
+  sim:setSignals(e, 1, 1, 1, 1, 0, 0, 3, 1, 1, 0, 0, 1, 1)
+  assert(reacting(sim, e, "aggro") == 1, "a full plate swallowed the call")
+end)
+
+test("calls off: signals 0 shows none of them", function()
+  local sim, e = newSim("fang", 55)
+  sim:setParam("signals", 0)
+  sim:setSignals(e, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0)
+  assert(reacting(sim, e, "aggro") == 0 and reacting(sim, e, "nemesis") == 0)
+end)
+
+test("call-outs allocate nothing once warm", function()
+  local sim, e = newSim("hellfire", 55)
+  local function tick(t)
+    local ph = t % 240
+    local on = ph > 20 and ph < 150 and 1 or 0
+    sim:setSignals(e, 1, on, 0, 0, 0, (t % 400) < 200 and 1 or 0, 0, 0, 0, 0, (ph > 60 and ph < 100) and 1 or 0, 1, 0)
+    if ph == 50 then sim:setCast(e, CAST.LETHAL) end
+    if ph == 110 then sim:event(e, t % 480 < 240 and EV.CAST_BROKEN or EV.CAST_DONE) end
+  end
+  run(sim, e, 960, tick)
+  collectgarbage("stop")
+  local before = collectgarbage("count")
+  run(sim, e, 960, tick)
+  local grew = collectgarbage("count") - before
+  collectgarbage("restart")
+  assert(grew < 1, string.format("allocated %.2f KB over 960 ticks", grew))
 end)
 
 print(string.format("\n%d passed, %d failed", passed, failed))
