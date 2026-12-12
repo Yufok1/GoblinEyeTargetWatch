@@ -65,10 +65,17 @@ Core.EV = { HIT = 1, CAST_DONE = 2, CAST_BROKEN = 3, COMBAT = 4, ACQUIRED = 5, B
 local REF_W = 55
 Core.REF_W = REF_W
 
--- Perspective: scale = 1 / (1 - z * PERSP). Behind things also sit a little
--- higher, as seen from a camera looking slightly down.
-local PERSP, LIFT = 0.3, 7
+-- Perspective: scale = 1 / (1 - z * PERSP). The camera looks down a little
+-- (pitch), so things toward you sit lower and things behind sit higher, at
+-- every height: y moves by -z * LIFT, and only VP of the scale spreads y
+-- (x spreads by the full scale). LIFT is the figures' pitch gain; rings set
+-- their own tilt from their art (see orbit).
+local PERSP, LIFT, VP = 0.3, 9, 0.25
 local Z_MIN, Z_MAX = -1.8, 1.6
+-- Behind this depth a glyph is drawn solid (blended) instead of glowing
+-- (added), so what's behind reads darker and what's in front covers it.
+local SOLID_Z = -0.15
+Core.SOLID_Z = SOLID_Z
 
 -- The clear zone: the bar and the name above it.
 local CLEAR_ALPHA = 0.16
@@ -124,7 +131,7 @@ local PARTICLE_FIELDS = {
   "pDrag", "pSize", "pSize0", "pDepth", "pAge", "pLife", "pGlyph", "pFlip", "pR", "pG",
   "pB", "pA", "pABase", "pFlick", "pPh", "pU", "pW", "pSet", "pRamp", "pSpeed", "pAcc",
   "pSteps", "pStep", "pVis", "pCurl", "pWorld", "pTint", "pLevel", "pTrail", "pPitch",
-  "pSentX", "pSentY", "pSentS", "pRawR", "pRawG", "pRawB", "pRawA",
+  "pSentX", "pSentY", "pSentS", "pRawR", "pRawG", "pRawB", "pRawA", "pSolid",
   "dNew", "dPos", "dGlyph", "dColor", "dAlpha", "dVis", "dMark",
 }
 
@@ -145,7 +152,7 @@ local EMITTER_FIELDS = {
   "sQuest", "tQuest", "sTapped", "tTapped", "sKick", "tKick", "sCombat", "tCombat",
   "sCast", "tCast", "sTrend", "tTrend", "sRare", "tRare",
   "eCastKind", "eCastRamp", "eCastSet", "eLooseSide", "eBeat", "eAcquire", "eRecoil",
-  "eTintR", "eTintG", "eTintB", "eTintA",
+  "eTintR", "eTintG", "eTintB", "eTintA", "eMobSpeed", "eRange", "eWait",
 }
 
 local SLOTS = 8
@@ -160,7 +167,7 @@ function Core.new(cap, maxEmitters, seed, maxInstances)
   for _, f in ipairs(PARTICLE_FIELDS) do sim[f] = {} end
   for i = 1, cap do
     for _, f in ipairs(PARTICLE_FIELDS) do sim[f][i] = 0 end
-    sim.pAlive[i], sim.pFlip[i], sim.pVis[i], sim.pWorld[i] = false, false, true, false
+    sim.pAlive[i], sim.pFlip[i], sim.pVis[i], sim.pWorld[i], sim.pSolid[i] = false, false, true, false, false
     sim.dNew[i], sim.dPos[i], sim.dGlyph[i], sim.dColor[i], sim.dAlpha[i], sim.dMark[i] =
       false, false, false, false, false, false
   end
@@ -200,10 +207,15 @@ function Core.new(cap, maxEmitters, seed, maxInstances)
   sim.mult = 1
   sim.baseQuota, sim.quota = 1000, 1000
   for _, p in pairs(Core.PARAMS) do sim[p[4]] = p[1] end
-  sim.persp, sim.lift = PERSP, LIFT
+  sim.persp, sim.lift = PERSP * sim.depthK, LIFT * sim.depthK * sim.tiltK
   sim.time = 0
   sim.youX, sim.youY = 0, -400
-  sim.camVX, sim.camVY = 0, 0
+  sim.camVX, sim.camVY, sim.camN = 0, 0, 0
+  -- Whether you (the player) are standing still. With fewer than 3 plates
+  -- the camera's motion can't be told from a mob's, so when you might be
+  -- moving or turning, a plate's motion on screen is trusted only if the
+  -- mob's own speed says it moves. The addon sets this from the game.
+  sim.selfStill = true
   sim.fx = false
   return sim
 end
@@ -342,6 +354,7 @@ Core.PARAMS = {
   depth = { 1, 0, 2, "depthK" }, opacity = { 1, 0.1, 1, "alphaK" }, brightness = { 1, 0.5, 2, "brightK" },
   saturation = { 1, 0, 2, "satK" }, trails = { 1, 0.25, 3, "trailK" }, movement = { 1, 0, 3, "moveK" },
   signals = { 1, 0, 3, "sigK" }, textDim = { CLEAR_ALPHA, 0, 0.4, "clearA" },
+  tilt = { 1, 0, 2, "tiltK" }, distance = { 1, 0, 2, "rangeK" },
 }
 
 local function effectiveQuota(sim)
@@ -365,8 +378,8 @@ function Sim:setParam(key, v)
     for i = 1, self.cap do
       if self.pAlive[i] and self.pR[i] >= 0 then setColor(self, i, self.pRawR[i], self.pRawG[i], self.pRawB[i]) end
     end
-  elseif key == "depth" then
-    self.persp, self.lift = PERSP * v, LIFT * v
+  elseif key == "depth" or key == "tilt" then
+    self.persp, self.lift = PERSP * self.depthK, LIFT * self.depthK * self.tiltK
   elseif key == "density" then
     self.quota = effectiveQuota(self)
     for e = 1, self.maxEm do
@@ -425,7 +438,7 @@ local function alloc(sim, e, kind, layer)
   sim.pZ[i], sim.pDepth[i], sim.pFlick[i], sim.pPh[i], sim.pU[i], sim.pW[i] = 0, 0, 0, 0, 0, 0
   sim.pSet[i], sim.pRamp[i], sim.pSpeed[i], sim.pAcc[i], sim.pSteps[i], sim.pStep[i] = 0, 0, 0, 0, 0, 0
   sim.pCurl[i], sim.pTrail[i], sim.pPitch[i], sim.pLevel[i] = 0, 0, 0, 0
-  sim.pFlip[i], sim.pWorld[i], sim.pTint[i] = false, false, 1
+  sim.pFlip[i], sim.pWorld[i], sim.pTint[i], sim.pSolid[i] = false, false, 1, false
   sim.pR[i], sim.pG[i], sim.pB[i], sim.pA[i], sim.pABase[i] = -1, -1, -1, 0, 1
   sim.pSentX[i], sim.pSentY[i], sim.pSentS[i] = 0, 0, 0
   sim.pVis[i] = true
@@ -466,6 +479,7 @@ end
 
 -- Move a just-born local particle onto the world field (when the bar can be
 -- read). Its position, velocity and size are converted.
+local INHERIT = 0.6
 local function toWorld(sim, i, e)
   if not sim.eWorld[e] then return end
   local k = sim.eKW[e]
@@ -474,7 +488,11 @@ local function toWorld(sim, i, e)
   local y = sim.eCY[e] + sim.pSentY[i] * k
   sim.pX[i], sim.pY[i] = x, y
   sim.pSentX[i], sim.pSentY[i] = x, y
-  sim.pVX[i], sim.pVY[i], sim.pAY[i] = sim.pVX[i] * k, sim.pVY[i] * k, sim.pAY[i] * k
+  -- it keeps going the way the mob was going when it came off
+  local inh = INHERIT * sim.moveK
+  sim.pVX[i] = sim.pVX[i] * k + sim.eVX[e] * inh
+  sim.pVY[i] = sim.pVY[i] * k + sim.eVY[e] * inh
+  sim.pAY[i] = sim.pAY[i] * k
   local s = sim.pSentS[i] * k
   sim.pSize[i], sim.pSize0[i], sim.pSentS[i] = s, s, s
   setAlpha(sim, i, sim.pABase[i])
@@ -526,7 +544,7 @@ local function project(sim, x, y, z)
   local d = z * sim.persp
   if d > 0.75 then d = 0.75 end
   local s = 1 / (1 - d)
-  return x * s, y * s - z * sim.lift, s
+  return x * s, y + y * (s - 1) * VP - z * sim.lift, s
 end
 Core.project = project
 
@@ -557,6 +575,19 @@ local function levelFor(z)
   if l < -8 then l = -8 elseif l > 7 then l = 7 end
   return l
 end
+Core.levelFor = levelFor
+
+-- Where a glyph is in depth now: its draw level and whether it's drawn solid
+-- (behind) or glowing (in front) follow it as it moves.
+local function setDepth(sim, i, z)
+  sim.pZ[i] = z
+  local lv = levelFor(z)
+  local solid = z < SOLID_Z and sim.depthK > 0
+  if lv ~= sim.pLevel[i] or solid ~= sim.pSolid[i] then
+    sim.pLevel[i], sim.pSolid[i] = lv, solid
+    mark(sim, i)
+  end
+end
 
 -- Show an attached glyph: lean with the bar's lag (taller things lean more,
 -- things in front swing more: parallax), squash after an impact, shake when
@@ -579,7 +610,38 @@ local function attachedShow(sim, i, e, x, y, z, size)
     py = py + (rnd(sim) - 0.5) * 5 * sh
   end
   showAt(sim, i, px, py, size * s)
+  setDepth(sim, i, z)
   return s
+end
+
+-- Show one cell of a figure. A figure is drawn whole at its depth: its
+-- anchor (ax, ay) is already on screen, and the cell's offset from it
+-- (ox, oy) grows with the figure's scale s, so near figures are bigger in
+-- both directions, not stretched. Lean, squash and shake as above.
+local function figureShow(sim, i, e, ax, ay, s, ox, oy, z, size)
+  local h = sim.eH[e]
+  local x, y = ax + ox * s, ay + oy * s
+  local lean = (y - h) / (sim.eW[e] * 0.9)
+  if lean < 0 then lean = 0 elseif lean > 1.5 then lean = 1.5 end
+  local par = 1 + z * 0.5 * sim.depthK
+  local sq = sim.eSquash[e]
+  local px = x * (1 + sq * 0.22) + sim.eLX[e] * (0.25 + lean) * par
+  local py = h + (y - h) * (1 - sq * 0.3) + sim.eLY[e] * (0.25 + lean) * par
+  local sh = sim.eShake[e]
+  if sh > 0.03 then
+    px = px + (rnd(sim) - 0.5) * 7 * sh
+    py = py + (rnd(sim) - 0.5) * 5 * sh
+  end
+  showAt(sim, i, px, py, size * s)
+  setDepth(sim, i, z)
+end
+
+-- The scale of something at depth z (as project gives it).
+local function depthScale(sim, z)
+  if z < Z_MIN then z = Z_MIN elseif z > Z_MAX then z = Z_MAX end
+  local d = z * sim.persp
+  if d > 0.75 then d = 0.75 end
+  return 1 / (1 - d)
 end
 
 ---------------------------------------------------------------------------
@@ -730,7 +792,7 @@ function Sim:addEmitter(theme, tier, boost)
       self.eDrift[e] = 0.8 + rnd(self) * 0.4
       self.eNod[e] = rnd(self) - 0.5
       self.eW[e], self.eH[e], self.eKW[e], self.eReach[e], self.eG[e] = REF_W, 5, 1, 1, 1
-      self.eView[e] = 1
+      self.eView[e], self.eRange[e], self.eMobSpeed[e] = 1, 1, -1
       self.eWorld[e] = false
       self.eCastRamp[e], self.eCastSet[e] = false, false
       self.eLooseSide[e] = rnd(self) < 0.5 and -1 or 1
@@ -782,7 +844,7 @@ function Sim:setAnchor(e, cx, cy, kw, w, h, ok)
   else
     self.eWorld[e] = false
   end
-  self.eG[e] = self.eW[e] / REF_W * self.eReach[e] * self.eView[e]
+  self.eG[e] = self.eW[e] / REF_W * self.eReach[e] * self.eView[e] * self.eRange[e]
 end
 
 -- How far the effect reaches out of the bar (distance and the size setting).
@@ -791,7 +853,7 @@ function Sim:setReach(e, m)
   if self.eState[e] == E_FREE then return end
   if not m or m ~= m or m < Core.REACH_MIN then m = Core.REACH_MIN elseif m > Core.REACH_MAX then m = Core.REACH_MAX end
   self.eReach[e] = m
-  self.eG[e] = self.eW[e] / REF_W * m * self.eView[e]
+  self.eG[e] = self.eW[e] / REF_W * m * self.eView[e] * self.eRange[e]
 end
 
 -- How much bigger to draw for the view: the camera zoomed far out, or a bar
@@ -803,7 +865,42 @@ function Sim:setView(e, v)
   if self.eState[e] == E_FREE then return end
   if not v or v ~= v or v < 1 then v = 1 elseif v > 4 then v = 4 end
   self.eView[e] = v
-  self.eG[e] = self.eW[e] / REF_W * self.eReach[e] * v
+  self.eG[e] = self.eW[e] / REF_W * self.eReach[e] * v * self.eRange[e]
+end
+
+-- How far the mob is: 1 near, less for far mobs (from Core.rangeFactor), so
+-- a crowd at a distance stays quiet and the mobs near you have the room.
+function Sim:setRange(e, f)
+  if self.eState[e] == E_FREE then return end
+  if not f or f ~= f or f < 0.4 then f = (f and f == f) and 0.4 or 1 elseif f > 1.2 then f = 1.2 end
+  self.eRange[e] = f
+  self.eG[e] = self.eW[e] / REF_W * self.eReach[e] * self.eView[e] * f
+end
+
+-- A range band (lower and upper yards, either may be nil) to a size factor:
+-- full size up to 10 yards, then down to 1 - 0.25 * k at 40 yards and past.
+function Core.rangeFactor(lower, upper, k)
+  local d
+  if lower and upper then d = (lower + upper) * 0.5
+  elseif upper then d = upper
+  elseif lower then d = lower * 1.15
+  else return 1 end
+  if type(d) ~= "number" or d ~= d then return 1 end
+  local t = (d - 10) / 30
+  if t <= 0 then return 1 elseif t > 1 then t = 1 end
+  local f = 1 - t * 0.25 * (k or 1)
+  if f < 0.4 then f = 0.4 end
+  return f
+end
+
+-- You: standing still or not (see Core.new).
+function Sim:setSelfStill(still) self.selfStill = still and true or false end
+
+-- The mob's own speed (yards a second) when the game gives it; -1 unknown.
+function Sim:setMobSpeed(e, v)
+  if self.eState[e] == E_FREE then return end
+  if type(v) ~= "number" or v ~= v or v < 0 then v = -1 end
+  self.eMobSpeed[e] = v
 end
 
 function Sim:setYou(x, y) self.youX, self.youY = x, y end
@@ -1136,14 +1233,29 @@ end
 --  hang   drops down out of the bottom edge and swings
 --  attach fixed to the bar (wings on its ends, fangs on its edges), alive
 spawn.figure = function(sim, e, L, li, slot)
+  sim.noRoom = false
   local figs = L.figures
   local fig = figs[floor(rnd(sim) * #figs) + 1]
-  local n = ialloc(sim, e, I_FIG, li)
-  if not n then return false end
-  if not icells(sim, n, e, li, fig.n) then ifree(sim, n) return false end
   local g = sim.eG[e]
   local w, h = sim.eW[e], sim.eH[e]
   local scale = L.size * g * (L.sizeVar > 0 and (1 - L.sizeVar + rnd(sim) * 2 * L.sizeVar) or 1)
+  local motion = L.motion
+  local figW = fig.w * scale * 0.56
+  -- figures that climb out of the bar need a clear place on it: look first,
+  -- so a figure with no room waits its turn (see tick) instead of being made
+  -- and thrown away
+  local roomX
+  if motion == "claw" or motion == "rise" or motion == "lunge" then
+    local spread = (w - figW * 0.3) * L.spread
+    -- the figures setting above 1 lets them crowd closer, so more fit on a bar
+    local crowd = sim.figK > 1 and sim.figK or 1
+    local x, room = pickX(sim, e, spread, figW * 0.9 / crowd)
+    if room < figW * 0.6 / crowd then sim.noRoom = true return false end
+    roomX = x
+  end
+  local n = ialloc(sim, e, I_FIG, li)
+  if not n then return false end
+  if not icells(sim, n, e, li, fig.n) then ifree(sim, n) return false end
   sim.iFig[n] = fig
   sim.iScale[n] = scale
   sim.iPh[n] = rnd(sim) * 100
@@ -1151,15 +1263,9 @@ spawn.figure = function(sim, e, L, li, slot)
   sim.iLife[n] = L.life * (0.75 + rnd(sim) * 0.5)
   sim.iMirror[n] = L.mirror and rnd(sim) < 0.5
   sim.iZ[n] = pickZ(sim, e, L)
-  local motion = L.motion
-  local figW = fig.w * scale * 0.56
-  if motion == "claw" or motion == "rise" or motion == "lunge" then
-    local spread = (w - figW * 0.3) * L.spread
-    -- the figures setting above 1 lets them crowd closer, so more fit on a bar
+  if roomX then
+    local x = roomX
     local crowd = sim.figK > 1 and sim.figK or 1
-    local x, room = pickX(sim, e, spread, figW * 0.9 / crowd)
-    -- no room on the bar: it waits, rather than climb through another figure
-    if room < figW * 0.6 / crowd then idissolve(sim, n, 0) return false end
     holdX(sim, e, x, sim.iLife[n] * 0.6 / crowd)
     sim.iX[n] = x
     sim.iY[n] = h - fig.h * scale * 0.9            -- bottom row, starts inside the bar
@@ -1211,7 +1317,7 @@ spawn.figure = function(sim, e, L, li, slot)
   for k = 1, fig.n do
     local i = sim.iCell[base + k]
     sim.pTint[i] = tint
-    sim.pRamp[i] = L.ramp
+    sim.pRamp[i] = L.ramp or 0
     sim.pLevel[i] = levelFor(sim.iZ[n])
     sim.pSentS[i], sim.pSize0[i] = scale, scale
     sim.pVis[i] = false
@@ -1383,6 +1489,10 @@ function Sim:_updateFigure(n, e, dt)
   local frame
   local recoil = self.eRecoil[e]
   local figH = fig.h * scale * 0.9
+  -- orbit and lunge place the figure on screen themselves (ax, ay at scale
+  -- s); the rest are placed in the bar's space and projected
+  local ax, ay, s
+  local centred = false
   if motion == "claw" then
     -- up out of the bar (25%), reach and grasp (50%), back down (25%)
     local up = smooth(f / 0.25) - smooth((f - 0.75) / 0.25)
@@ -1425,9 +1535,40 @@ function Sim:_updateFigure(n, e, dt)
     local a = self.iA[n] + self.iC[n] * dt * (1 + self.eEnergy[e] * 0.4 + self.sCast[e])
     self.iA[n] = a
     local R = self.iB[n] * (1 - self.sTarget[e] * 0.12 - self.sCast[e] * 0.3)
-    bx = cos(a) * (w + R)
-    z = self.iZ[n] * 0 + sin(a) * L.depth
-    by = self.iY[n] + sin(age * 1.7 + self.iPh2[n]) * L.bob * g
+    -- The ring is laid out from the figure's own size, so it goes round the
+    -- bar and the name without crossing them: a rounded square (|x/A|^4 +
+    -- |y/B|^4 = 1) wide enough to clear the bar's ends, tall enough that
+    -- where it passes over the bar it is above the name, and where it passes
+    -- in front it is below the bar. A ground ring stays below the bar.
+    local s0 = depthScale(self, L.depth)
+    local pitchX, pitchY = scale * 0.56, scale * 0.9
+    local fw = ((fig.w - 1) * 0.5 * pitchX + scale * 0.5) * s0
+    local fh = ((fig.h - 1) * 0.5 * pitchY + scale * 0.5) * s0
+    local bob = L.bob * g
+    local m = scale * s0 * 0.3 + 2 + bob
+    local ca, sa = cos(a), sin(a)
+    z = sa * L.depth
+    s = depthScale(self, z)
+    local qx = ca < 0 and -sqrt(-ca) or sqrt(ca)
+    local qy = sa < 0 and -sqrt(-sa) or sqrt(sa)
+    local A
+    if L.ground then
+      A = w + R
+      local B = A * 0.2
+      local yc = -h - 3 - m - fh - B
+      ay = yc - B * qy
+    else
+      local wx = w + 3 + fw + m
+      A = w + R
+      if A < wx * 1.2 then A = wx * 1.2 end
+      local r = wx / A
+      local k = (1 - r * r * r * r) ^ 0.25
+      if sa > 0 then ay = -(h + 3 + fh + m) / k * qy
+      else ay = -(h + NAME_ROOM + fh + m) / k * qy end
+    end
+    ax = A * qx
+    ay = ay + sin(age * 1.7 + self.iPh2[n]) * bob
+    centred = true
     frame = figFrame(self, n, L, age)
     -- facing: it faces the way it travels
     local dir = -sin(a) * self.iC[n]
@@ -1439,9 +1580,16 @@ function Sim:_updateFigure(n, e, dt)
     fade = smooth(age / 0.4) * (1 - smooth((f - 0.85) / 0.15))
     if f >= 1 then idissolve(self, n, 1) return end
   elseif motion == "lunge" then
+    -- climbs out until it's clear above the name, and only then comes at
+    -- you, so what's nearest (the teeth) is never in the faded zone
     local up = smooth(f / 0.2)
-    by = h - figH + (figH + self.iA[n] * 0.4) * up
-    z = self.iZ[n] + smooth((f - 0.15) / 0.85) * L.toward
+    z = self.iZ[n] + smooth((f - 0.2) / 0.8) * L.toward
+    if z < Z_MIN then z = Z_MIN elseif z > Z_MAX then z = Z_MAX end
+    s = depthScale(self, z)
+    local start = h - figH
+    local clear = h + NAME_ROOM + scale * s * 0.3 + 3 + self.iA[n] * 0.4
+    ay = start + (clear - start) * up
+    ax = bx * s
     clipLow = h
     local p = (f - 0.2) / 0.8
     if p < 0 then frame = 1 else
@@ -1478,11 +1626,14 @@ function Sim:_updateFigure(n, e, dt)
   end
   if z < Z_MIN then z = Z_MIN elseif z > Z_MAX then z = Z_MAX end
   self.iFrame[n] = frame
+  local onScreen = ax ~= nil
+  if not onScreen then ax, ay, s = project(self, bx, by, z) end
   -- draw the cells
   local cells = fig.frames[frame]
   local mirror = self.iMirror[n]
   local pitchX, pitchY = scale * 0.56, scale * 0.9
   local cols, rows = fig.w, fig.h
+  local oy0 = centred and (rows - 1) * 0.5 * pitchY or 0
   local base = (n - 1) * MAXC
   local da = depthAlpha(self, z) * L.alpha * fade
   local energy = self.eEnergy[e] + self.sCombat[e] * 0.3
@@ -1495,12 +1646,13 @@ function Sim:_updateFigure(n, e, dt)
       local col, row = fig.col[k], fig.row[k]
       local ox = (col - (cols + 1) / 2) * pitchX
       if mirror then ox = -ox end
-      local x = bx + ox
-      local y = by + (rows - row) * pitchY
+      local oy = (rows - row) * pitchY - oy0
+      -- cells still inside the bar (climbing out, hanging down) are hidden
+      local y = onScreen and (ay + oy * s) or (by + oy)
       if gl == 0 or y < clipLow or y > clipHigh then
         setVis(self, i, false)
       else
-        attachedShow(self, i, e, x, y, z, scale)
+        figureShow(self, i, e, ax, ay, s, ox, oy, z, scale)
         setVis(self, i, true)
         if flick > 0 and fig.flick[k] and rnd(self) < flick then
           gl = pick(self, fig.flickSet)
@@ -1822,6 +1974,7 @@ function Sim:_camera(dt)
       camY[n] = (self.eCY[e] - self.ePrevY[e]) / dt
     end
   end
+  self.camN = n
   if n >= 3 then
     self.camVX, self.camVY = median(camX, n), median(camY, n)
   else
@@ -1835,6 +1988,12 @@ function Sim:_motion(e, dt)
   if self.eWorld[e] and self.eSeen[e] > 0 then
     vx = (cx - self.ePrevX[e]) / dt - self.camVX
     vy = (cy - self.ePrevY[e]) / dt - self.camVY
+    -- Is that motion the mob's? A mob that reads as standing still isn't
+    -- moving. With fewer than 3 plates the camera can't be subtracted, so
+    -- unless the mob reads as moving, trust the screen only while you stand
+    -- still; otherwise it's taken as no motion (fail closed).
+    local ms = self.eMobSpeed[e]
+    if ms == 0 or (ms < 0 and self.camN < 3 and not self.selfStill) then vx, vy = 0, 0 end
   end
   self.ePrevX[e], self.ePrevY[e] = cx, cy
   if self.eWorld[e] then self.eSeen[e] = 1 else self.eSeen[e] = 0 end
@@ -2169,11 +2328,29 @@ function Sim:tick(rdt)
             local rate = L.rate * mult * surge * outward
             if L.type == "figure" then rate = rate * figK end
             local acc = self.eAcc[slot] + rate * dt
-            local guard = 0
-            while acc >= 1 and guard < 6 do
-              acc = acc - 1
-              guard = guard + 1
-              if not spawn[L.type](self, e, L, li) then acc = 0 break end
+            -- Turns on the bar: when a figure found no room, it waits for
+            -- the next clear place and the others don't jump the queue, so
+            -- a rare figure (a lunge) still gets its moment.
+            local wait = self.eWait[e]
+            if wait ~= 0 and wait ~= li and L.type == "figure" and L.climbs then
+              if acc > 1 then acc = 1 end
+            else
+              local guard = 0
+              while acc >= 1 and guard < 6 do
+                acc = acc - 1
+                guard = guard + 1
+                if spawn[L.type](self, e, L, li) then
+                  if wait == li then self.eWait[e], wait = 0, 0 end
+                else
+                  if self.noRoom then
+                    acc = 1
+                    if wait == 0 then self.eWait[e], wait = li, li end
+                  else
+                    acc = 0
+                  end
+                  break
+                end
+              end
             end
             if acc > 3 then acc = 3 end
             self.eAcc[slot] = acc
@@ -2195,11 +2372,21 @@ function Sim:tick(rdt)
     end
   end
 
-  -- Free particles.
+  -- Free particles. What was left in the world rides with it when the
+  -- camera turns (all plates sliding together).
   local pAlive, pKind, pEm, pAge = self.pAlive, self.pKind, self.pEm, self.pAge
+  local cdx, cdy = self.camVX * rdt, self.camVY * rdt
+  local pan = cdx * cdx + cdy * cdy > 0.0001
+  local pWorld = self.pWorld
   for i = 1, self.cap do
     if pAlive[i] then
       local k = pKind[i]
+      if pan and pWorld[i] and (k == K_TRAIL or k == K_MOVER or k == K_HEAD) then
+        self.pX[i], self.pY[i] = self.pX[i] + cdx, self.pY[i] + cdy
+        self.pSentX[i], self.pSentY[i] = self.pSentX[i] + cdx, self.pSentY[i] + cdy
+        self.dPos[i] = true
+        mark(self, i)
+      end
       if k ~= K_CELL then
         local e = pEm[i]
         local age = pAge[i] + dt

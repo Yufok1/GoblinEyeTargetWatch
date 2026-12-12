@@ -1126,6 +1126,8 @@ local function compileLayer(spec, look, palette)
     end
     L.figures = figs
     L.persistent = L.motion == "attach"
+    -- climbs out of the bar, so needs a clear place on it
+    L.climbs = L.motion == "claw" or L.motion == "rise" or L.motion == "lunge"
     if L.persistent then L.n = #L.anchors end
   elseif L.type == "flame" then
     L.ramp = compileRamp(spec.ramp or look.fire)
@@ -1486,8 +1488,11 @@ LOOKS.sigil = {
   layers = {
     { type = "figure", figures = { "totem" }, motion = "claw", rate = 0.5, size = 11, life = 3.4, reach = 14,
       anim = 1.2, z0 = -1.0, z1 = 0.4 },
-    { type = "figure", figures = { "star", "menhir" }, motion = "orbit", rate = 1.0, size = 10, life = 3.5,
+    { type = "figure", figures = { "star" }, motion = "orbit", rate = 0.6, size = 10, life = 3.5,
       radius = 24, height = 12, spin = 1.0, anim = 2 },
+    -- standing stones go round on the ground, below the bar
+    { type = "figure", figures = { "menhir" }, motion = "orbit", ground = true, rate = 0.5, size = 7, life = 4.5,
+      radius = 22, depth = 0.8, spin = 0.6, anim = 2 },
     { type = "rain", rate = 5, rate2 = 14, steps = 8, edge = 1, up = 1.2, spread = 0.8, size = 11,
       head = "fffbe8", z0 = -0.6, z1 = 0.6, trail = 1.0 },
   },
@@ -1634,7 +1639,8 @@ function Themes.compile(name)
   local look = LOOKS[name]
   assert(look, "no look " .. tostring(name))
   local palette = compilePalette(P[look.palette])
-  local t = { name = name, layers = {}, blend = look.blend or "ADD" }
+  -- blend: nil (solid behind the bar, glowing in front) unless a look sets one
+  local t = { name = name, layers = {}, blend = look.blend }
   for i, spec in ipairs(look.layers) do t.layers[i] = compileLayer(spec, look, palette) end
   assert(#t.layers <= 16, "a look has at most 16 layers")
   t.rainSet = compileSet(look.rainSet or "matrix")
