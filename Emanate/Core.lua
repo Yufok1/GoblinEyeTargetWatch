@@ -55,13 +55,14 @@ local TIER_LIGHT, TIER_FULL = 1, 2
 Core.TIER_LIGHT, Core.TIER_FULL = TIER_LIGHT, TIER_FULL
 
 -- Many plates at once (0.72, asked in game: every enemy on, "not busy not
--- cluttered not chaotic, not distracting from the fight", and no lag). Your
--- target and the mobs on you wear the full look, at most FULL_MAX of them;
--- every other mob wears its look's quiet form, which is cheap and calm; a
--- pack of the same kind standing together shares one quiet form and the rest
--- carry a faint mark. With FEW plates or fewer, everything is full, as
--- before. The call-outs (reactions and signals) stay full on every plate.
-local FEW, FULL_MAX = 3, 3
+-- cluttered not chaotic, not distracting from the fight", and no lag). Since
+-- 0.72.1 ("it still looks busy with only two mobs") only your target wears
+-- the full look; every other mob, the ones on you too, wears its look's quiet
+-- form, which is cheap and calm, and a pack of the same kind standing
+-- together shares one quiet form while the rest carry a faint mark. The
+-- call-outs still play on every plate, one at a time (see RANK below), edged
+-- red when they're aimed at you.
+local FEW, FULL_MAX = 0, 1        -- no plate is full for being one of few; only your target
 local QUIET_QUOTA = 260
 -- a quiet glyph is only moved when it has moved this far (pixels)
 local EPS_FULL, EPS_QUIET = 0.4, 1.2
@@ -71,6 +72,22 @@ local TIER_EVERY = 0.25
 -- the call-out's shape, the call-out plays in the look's own colours, and the
 -- look comes back after.
 local REACT_FIRST, REACT_LAST = 25, 48
+-- One call-out at a time on a plate (0.72.1), and the system still does its
+-- job: nothing is dropped or held back. A more urgent call cuts in at once;
+-- the others wait their turn and play right after, the urgent ones cutting
+-- the one before them short so they follow straight on.
+local QUEUE = 6
+local CUT_NOW, CUT_SOON = 0.12, 0.35   -- seconds left to a call-out that's cut short
+local SHOWN = 0.4                      -- a call-out always gets this long on the plate
+local RANK = {
+  aggro = 5, castYou = 5, rend = 5, onYou = 5,
+  broken = 4.5,                        -- kicked: the splinters take over from the blade
+  onPet = 4, onHealer = 4, kick = 4,
+  loose = 3, totem = 3, vortex = 3, bind = 3, bloom = 3, drained = 3, team = 3,
+  add = 3, arrive = 3, fallen = 3, nemesis = 3,
+  healer = 2, combat = 2, rare = 2, quest = 2, tapped = 2,
+}
+Core.RANK = RANK
 local HAND_LIFE = 0.32             -- seconds the pieces take to fly in
 Core.REACT_FIRST, Core.REACT_LAST = REACT_FIRST, REACT_LAST
 Core.FEW, Core.FULL_MAX, Core.QUIET_QUOTA = FEW, FULL_MAX, QUIET_QUOTA
@@ -168,7 +185,7 @@ local PARTICLE_FIELDS = {
 local INSTANCE_FIELDS = {
   "iAlive", "iEm", "iLayer", "iType", "iFig", "iN", "iX", "iY", "iZ", "iVX", "iVY", "iVZ",
   "iAge", "iLife", "iPh", "iPh2", "iMirror", "iScale", "iState", "iA", "iB", "iC", "iD",
-  "iNX", "iNY", "iFrame", "iSlot", "iFade",
+  "iNX", "iNY", "iFrame", "iSlot", "iFade", "iCut",
 }
 
 local EMITTER_FIELDS = {
@@ -183,7 +200,7 @@ local EMITTER_FIELDS = {
   "sCast", "tCast", "sTrend", "tTrend", "sRare", "tRare", "tTotem", "tOnHealer",
   "eCastKind", "eCastRamp", "eCastSet", "eLooseSide", "eBeat", "eSnap", "eDread", "eMend", "eMark", "eAcquire", "eRecoil",
   "eTintR", "eTintG", "eTintB", "eTintA", "eMobSpeed", "eRange", "eWait",
-  "eFollow", "eEps", "eReact", "eHand",
+  "eFollow", "eEps", "eReact", "eHand", "eRank", "eCall", "eCallAt",
 }
 
 local SLOTS = 8
@@ -260,6 +277,9 @@ function Core.new(cap, maxEmitters, seed, maxInstances)
   sim.fightSince = 0
   sim.tierT = 0
   sim.lastInst = 0
+  -- call-outs waiting their turn on each plate: QUEUE of them, by name
+  sim.qName, sim.qRank, sim.qAt = {}, {}, {}
+  for k = 1, maxEmitters * QUEUE do sim.qName[k], sim.qRank[k], sim.qAt[k] = 0, 0, 0 end
   sim.tierWant = {}
   for e = 1, maxEmitters do sim.tierWant[e] = TIER_FULL end
   sim.youX, sim.youY = 0, -400
@@ -760,7 +780,7 @@ local function ialloc(sim, e, typ, layer)
   sim.iN[n], sim.iX[n], sim.iY[n], sim.iZ[n], sim.iVX[n], sim.iVY[n], sim.iVZ[n] = 0, 0, 0, 0, 0, 0, 0
   sim.iAge[n], sim.iLife[n], sim.iPh[n], sim.iPh2[n], sim.iMirror[n], sim.iScale[n] = 0, 1, 0, 0, false, 1
   sim.iState[n], sim.iA[n], sim.iB[n], sim.iC[n], sim.iD[n], sim.iNX[n], sim.iNY[n] = 0, 0, 0, 0, 0, 0, 0
-  sim.iFrame[n], sim.iSlot[n], sim.iFade[n] = 0, 0, 0
+  sim.iFrame[n], sim.iSlot[n], sim.iFade[n], sim.iCut[n] = 0, 0, 0, 0
   local slot = (e - 1) * Core.MAX_LAYERS + layer
   sim.eInst[slot] = sim.eInst[slot] + 1
   if layer >= REACT_FIRST and layer <= REACT_LAST then sim.eReact[e] = sim.eReact[e] + 1 end
@@ -906,6 +926,7 @@ function Sim:addEmitter(theme, tier, boost)
       self.eQuota[e] = quotaFor(self, e)
       self.eEps[e] = self.eTier[e] == TIER_LIGHT and EPS_QUIET or EPS_FULL
       self.eFollow[e] = 0
+      for k = (e - 1) * QUEUE + 1, e * QUEUE do self.qName[k], self.qRank[k] = 0, 0 end
       self.eTime[e] = rnd(self) * 10
       self.eBoost[e] = boost or 1
       self.eDrift[e] = 0.8 + rnd(self) * 0.4
@@ -961,25 +982,13 @@ end
 -- Who gets the full look, and which quiet mobs stand together with their own
 -- kind. Run a few times a second; allocates nothing.
 function Sim:_tiers()
-  local live = 0
-  for e = 1, self.maxEm do
-    if self.eState[e] == E_LIVE then live = live + 1 end
-  end
+  -- Only your target wears the full look (0.72.1: "it still looks busy with
+  -- only two mobs"). The rest, the ones on you too, wear the quiet one; the
+  -- call-outs still play on them, edged red when they're aimed at you.
   local want = self.tierWant
-  local full = 0
   for e = 1, self.maxEm do
     want[e] = TIER_LIGHT
-    if self.eState[e] == E_LIVE and (live <= FEW or self.tTarget[e] > 0.5) then
-      want[e] = TIER_FULL
-      full = full + 1
-    end
-  end
-  for e = 1, self.maxEm do
-    if full >= FULL_MAX then break end
-    if self.eState[e] == E_LIVE and want[e] == TIER_LIGHT and self.tOnYou[e] > 0.5 then
-      want[e] = TIER_FULL
-      full = full + 1
-    end
+    if self.eState[e] == E_LIVE and self.tTarget[e] > 0.5 then want[e] = TIER_FULL end
   end
   for e = 1, self.maxEm do
     if self.eState[e] == E_LIVE then self:setTier(e, want[e]) end
@@ -1096,18 +1105,105 @@ function Sim:setYou(x, y) self.youX, self.youY = x, y end
 -- GoblinEye's per-row signals, as plain numbers 0..1 (team: ally count).
 -- A call-out: plays the theme's reaction of that name on the plate (see
 -- Themes.REACTIONS). n figures, or the reaction's own count.
+-- Every call-out on this plate ends within `left` seconds.
+function Sim:_cut(e, left)
+  for n = 1, self.maxInst do
+    local li = self.iLayer[n]
+    if self.iAlive[n] and self.iEm[n] == e and li >= REACT_FIRST and li <= REACT_LAST then
+      self.iCut[n] = 1
+      if self.iLife[n] - self.iAge[n] > left then self.iAge[n] = self.iLife[n] - left end
+    end
+  end
+end
+
+local function enqueue(sim, e, name, rank)
+  local base = (e - 1) * QUEUE
+  local free, low = 0, 0
+  for k = base + 1, base + QUEUE do
+    if sim.qName[k] == name and name ~= "team" then return end
+    if sim.qName[k] == 0 then
+      if free == 0 then free = k end
+    elseif low == 0 or sim.qRank[k] < sim.qRank[low] then
+      low = k
+    end
+  end
+  -- full: the least urgent one waiting makes room (with six places, only in
+  -- a storm of calls on one plate)
+  if free == 0 then
+    if sim.qRank[low] >= rank then return end
+    free = low
+  end
+  sim.qName[free], sim.qRank[free], sim.qAt[free] = name, rank, sim.time
+end
+
 function Sim:react(e, name, n)
   if self.eState[e] ~= E_LIVE or self.sigK <= 0 or self.figK <= 0 then return false end
   local rs = self.eTheme[e].reactions
   local r = rs and rs[name]
   if not r then return false end
+  local rank = RANK[name] or 3
+  if self.eReact[e] > 0 then
+    local cur, played = self.eRank[e], self.time - self.eCallAt[e]
+    if rank > cur or (rank == cur and rank >= 4 and played >= SHOWN) then
+      -- more urgent, or a fresh warning over one already seen: it cuts in
+      -- now. A warning cut before it was seen comes back right after, and
+      -- so does a kick blade that can still be kicked.
+      if cur >= 4 then
+        if played < SHOWN then enqueue(self, e, self.eCall[e], cur) end
+        for m = 1, self.maxInst do
+          if self.iAlive[m] and self.iEm[m] == e and self.iLayer[m] == rs.kick.li and self.iCut[m] == 0 then
+            enqueue(self, e, "kick", RANK.kick)
+          end
+        end
+      end
+      self:_cut(e, CUT_NOW)
+    else
+      enqueue(self, e, name, rank)
+      -- it plays right after: the one on the plate makes way once it has
+      -- been seen, unless it's a warning and this is only news
+      if rank >= 4 or cur < 4 then
+        local left = SHOWN - played
+        self:_cut(e, left > CUT_SOON and left or CUT_SOON)
+      end
+      return true
+    end
+  end
   local made = false
   for _ = 1, n or r.count or 1 do
     if not spawn.figure(self, e, r.L, r.li) then break end
     if not made then self:_handOff(e, self.lastInst) end
     made = true
   end
+  if made then self.eRank[e], self.eCall[e], self.eCallAt[e] = rank, name, self.time end
   return made
+end
+
+-- The next call-out waiting on this plate, once the last one is done: the
+-- most urgent first, the oldest first among equals.
+function Sim:_nextCall(e)
+  local base = (e - 1) * QUEUE
+  while true do
+    local best = 0
+    for k = base + 1, base + QUEUE do
+      if self.qName[k] ~= 0 and (best == 0 or self.qRank[k] > self.qRank[best]
+          or (self.qRank[k] == self.qRank[best] and self.qAt[k] < self.qAt[best])) then
+        best = k
+      end
+    end
+    if best == 0 then return end
+    local name, rank, at = self.qName[best], self.qRank[best], self.qAt[best]
+    self.qName[best], self.qRank[best] = 0, 0
+    -- a kick blade with nothing left to kick has nothing to say, and a call
+    -- held up for seconds (calls turned off) is old news
+    if not (name == "kick" and (self.tKick[e] < 0.5 or self.tCast[e] < 0.5)) and self.time - at < 4 then
+      if self:react(e, name) then return end
+      if self.sigK > 0 and self.figK > 0 then
+        -- no room for it this frame: it keeps its place and tries again
+        self.qName[best], self.qRank[best] = name, rank
+        return
+      end
+    end
+  end
 end
 
 -- One glyph of the look flies to (tx, ty) in the bar's space, fading as it
@@ -1849,7 +1945,9 @@ function Sim:_updateFigure(n, e, dt)
   local life = self.iLife[n]
   -- a call-out that lasts as long as its call (the kick blade: while it
   -- can still be kicked) holds at its height until the call ends
-  if L.hold and age > life * 0.4 and self.tKick[e] > 0.5 and self.tCast[e] > 0.5 then age = life * 0.4 end
+  if L.hold and age > life * 0.4 and self.tKick[e] > 0.5 and self.tCast[e] > 0.5 and self.iCut[n] == 0 then
+    age = life * 0.4
+  end
   self.iAge[n] = age
   local f = age / life
   local w, h, g = self.eW[e], self.eH[e], self.eG[e]
@@ -2144,7 +2242,9 @@ function Sim:_updateFlame(n, e, dt)
   local life = self.iLife[n]
   -- a call-out that lasts as long as its call (the kick blade: while it
   -- can still be kicked) holds at its height until the call ends
-  if L.hold and age > life * 0.4 and self.tKick[e] > 0.5 and self.tCast[e] > 0.5 then age = life * 0.4 end
+  if L.hold and age > life * 0.4 and self.tKick[e] > 0.5 and self.tCast[e] > 0.5 and self.iCut[n] == 0 then
+    age = life * 0.4
+  end
   self.iAge[n] = age
   local f = age / life
   if f >= 1 then
@@ -2230,7 +2330,9 @@ function Sim:_updateTendril(n, e, dt)
   local life = self.iLife[n]
   -- a call-out that lasts as long as its call (the kick blade: while it
   -- can still be kicked) holds at its height until the call ends
-  if L.hold and age > life * 0.4 and self.tKick[e] > 0.5 and self.tCast[e] > 0.5 then age = life * 0.4 end
+  if L.hold and age > life * 0.4 and self.tKick[e] > 0.5 and self.tCast[e] > 0.5 and self.iCut[n] == 0 then
+    age = life * 0.4
+  end
   self.iAge[n] = age
   local f = age / life
   if f >= 1 then idissolve(self, n, L.dissolve == "rain" and 1 or 0) return end
@@ -2779,6 +2881,12 @@ end
 -- One flowing layer of an emitter: things come out at this rate.
 function Sim:_layer(e, L, li, slot, rate, dt)
   local acc = self.eAcc[slot] + rate * dt
+  -- at most this many of a layer's pieces alive at once
+  local most = L.most
+  if most and self.eInst[slot] >= most then
+    self.eAcc[slot] = acc > 1 and 1 or acc
+    return
+  end
   -- Turns on the bar: when a figure found no room, it waits for the next
   -- clear place and the others don't jump the queue, so a rare figure (a
   -- lunge) still gets its moment.
@@ -2815,7 +2923,9 @@ function Sim:tick(rdt)
   local fx = self.fx
   self:_camera(rdt)
   self.tierT = self.tierT + rdt
-  if self.tierT >= TIER_EVERY then
+  -- fixedTiers: each plate keeps the size it was added with (tests and
+  -- previews of one look on its own)
+  if self.tierT >= TIER_EVERY and not self.fixedTiers then
     self.tierT = 0
     self:_tiers()
   end
@@ -2876,6 +2986,12 @@ function Sim:tick(rdt)
         -- While a cast gathers, fewer new things climb out: it is drawing in.
         local outward = 1 - self.sCast[e] * 0.55
         local q = self.eTier[e] == TIER_LIGHT and theme.quiet
+        if self.eReact[e] == 0 then
+          local qb = (e - 1) * QUEUE
+          for k = qb + 1, qb + QUEUE do
+            if self.qName[k] ~= 0 then self:_nextCall(e); break end
+          end
+        end
         if self.eReact[e] > 0 and self.eHand[e] == 1 then
           -- handed off: the call-out has the plate
         elseif self.eHand[e] == 1 then

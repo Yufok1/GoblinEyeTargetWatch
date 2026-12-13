@@ -1583,6 +1583,38 @@ local function edges()
   return edgesC
 end
 
+-- The full look, thinned (0.72.1: "it still looks busy with only two
+-- mobs"). Half the pieces, with room between them: one flame, one pair of
+-- pieces fixed on the bar, the two main climbing pieces at about half the
+-- rate and one of each alive at a time, and lighter rain and tendrils. Slots stay where they are, so a look's
+-- random stream and the quiet form made from it don't change.
+local function thinFull(t)
+  local flames, figs, fixed = 0, 0, 0
+  for _, L in ipairs(t.layers) do
+    if L.type == "figure" then
+      -- drawn on a slightly smaller grid: a cleaner line, in fewer glyphs
+      L.shapeSize = (L.shapeSize or 7) - 1
+    end
+    if L.type == "figure" and L.persistent then
+      fixed = fixed + 1
+      if fixed > 1 then L.n = 0 end
+    elseif L.type == "figure" then
+      figs = figs + 1
+      L.rate = figs > 2 and 0 or (L.rate or 0) * 0.55
+      -- one of each at a time: a piece has the room round it to be read
+      L.most = 1
+    elseif L.type == "flame" then
+      flames = flames + 1
+      L.rate = flames > 1 and 0 or (L.rate or 0) * 0.6
+    elseif L.type == "tendril" then
+      L.rate = (L.rate or 0) * 0.7
+    elseif L.type == "rain" then
+      L.rate = (L.rate or 0) * 0.6
+      if L.rate2 then L.rate2 = L.rate2 * 0.6 end
+    end
+  end
+end
+
 local function compileQuiet(t)
   local element, sign
   for _, L in ipairs(t.layers) do
@@ -1680,6 +1712,7 @@ function Themes.compile(name)
     t.byLayer[r.li] = L
   end
   t.quiet = compileQuiet(t)
+  thinFull(t)
   return t
 end
 
