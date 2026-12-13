@@ -1533,6 +1533,76 @@ local REACTIONS = {
 }
 Themes.REACTIONS = REACTIONS
 
+-- The quiet form (0.72: "have them all out and not lag me and not look so
+-- busy"). Every mob that isn't your target or on you wears a small version of
+-- its own look: a glint of its element hugging the bar, and now and then its
+-- signature weapon or claw peeking out. Made from the look's own layers, so a
+-- quiet wolf is still unmistakably a wolf. Slots past the call-outs.
+local floor = math.floor
+Themes.QUIET_LI = 49            -- 49 element, 50 signature, 51 the faint mark
+local function quietCopy(L, k)
+  local q = {}
+  for a, b in pairs(L) do q[a] = b end
+  q.rate = (L.rate or 0) * k
+  q.quiet = true
+  return q
+end
+
+local function compileQuiet(t)
+  local element, sign
+  for _, L in ipairs(t.layers) do
+    if not element and L.type == "flame" then
+      element = quietCopy(L, 0.2)
+      element.h0 = L.h0 > 3 and L.h0 - 1 or L.h0
+      element.h1 = L.h1 - 2 > element.h0 and L.h1 - 2 or element.h0
+      element.w1 = L.w1 > 2 and 2 or L.w1
+      element.embers = L.embers * 0.5
+    end
+  end
+  if not element then
+    for _, L in ipairs(t.layers) do
+      if not element and L.type == "tendril" then
+        element = quietCopy(L, 0.35)
+        element.len0 = L.len0 > 4 and L.len0 - 2 or L.len0
+        element.len1 = floor(L.len1 * 0.7) > element.len0 and floor(L.len1 * 0.7) or element.len0
+      end
+    end
+  end
+  if not element then
+    for _, L in ipairs(t.layers) do
+      if not element and L.type == "rain" then
+        element = quietCopy(L, 0.4)
+        element.steps = L.steps > 3 and L.steps - 1 or L.steps
+        element.trail = L.trail * 0.8
+      end
+    end
+  end
+  for _, L in ipairs(t.layers) do
+    if not sign and L.type == "figure" and (L.motion == "claw" or L.motion == "rise") then
+      -- drawn on a smaller grid: a smaller piece, in fewer glyphs
+      sign = quietCopy(L, 0.3)
+      sign.shapeSize = (L.shapeSize or 7) - 2
+      sign.size = L.size * 0.95
+    end
+  end
+  local li = Themes.QUIET_LI
+  local q = { L = {}, li = {} }
+  if element then
+    q.L[#q.L + 1], q.li[#q.li + 1] = element, li
+    t.byLayer[li] = element
+    -- the same element, barely there: the rest of a pack standing together
+    local mark = quietCopy(element, 0.3)
+    q.mark, q.markLi = mark, li + 2
+    t.byLayer[li + 2] = mark
+  end
+  if sign then
+    q.L[#q.L + 1], q.li[#q.li + 1] = sign, li + 1
+    t.byLayer[li + 1] = sign
+  end
+  q.n = #q.L
+  return q
+end
+
 function Themes.compile(name)
   local look = LOOKS[name]
   assert(look, "no look " .. tostring(name))
@@ -1557,11 +1627,17 @@ function Themes.compile(name)
   for i, L in ipairs(t.layers) do t.byLayer[i] = L end
   t.reactions = {}
   for key, r in pairs(REACTIONS) do
-    local L = compileLayer(r.spec, look, palette)
+    -- the call-out is drawn in the look's own colours: the look hands off to
+    -- it (0.72, picked in game), so its pieces become the call-out's shape
+    local spec = {}
+    for k, v in pairs(r.spec) do spec[k] = v end
+    spec.palette = nil
+    local L = compileLayer(spec, look, palette)
     L.react = true
     t.reactions[key] = { L = L, li = r.li, count = r.count }
     t.byLayer[r.li] = L
   end
+  t.quiet = compileQuiet(t)
   return t
 end
 

@@ -1442,5 +1442,237 @@ test("call-outs allocate nothing once warm", function()
   assert(grew < 1, string.format("allocated %.2f KB over 960 ticks", grew))
 end)
 
+-- A pull: n plates in a row across the screen, every one in combat.
+local function newPull(n, looksFor, gap)
+  local sim = Core.new(6000, 40, 4242)
+  sim.fx = Themes.fx()
+  sim:setIntensity(3)
+  local es = {}
+  for k = 1, n do
+    local e = sim:addEmitter(looks[looksFor(k)], Core.TIER_FULL)
+    sim:setAnchor(e, 100 + k * (gap or 160), 300, 1, 55, 5, true)
+    es[k] = e
+  end
+  return sim, es
+end
+local function signals(sim, e, target, onYou)
+  sim:setSignals(e, target, onYou, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0)
+end
+local function tickN(sim, n) for _ = 1, n do sim:tick(STEP); sim:clearChanged() end end
+local function liveOf(sim, e, lo, hi)
+  local n = 0
+  for i = 1, sim.cap do
+    if sim.pAlive[i] and sim.pEm[i] == e and (not lo or (sim.pLayer[i] >= lo and sim.pLayer[i] <= hi)) then n = n + 1 end
+  end
+  return n
+end
+
+test("a busy pull: your target and the ones on you get the full look, the rest the quiet one", function()
+  local kinds = { "fang", "warband", "bone", "venom", "hellfire", "circuit", "rime", "gale", "steel", "void" }
+  local sim, es = newPull(10, function(k) return kinds[k] end)
+  for k, e in ipairs(es) do signals(sim, e, k == 4 and 1 or 0, (k == 2 or k == 7) and 1 or 0) end
+  tickN(sim, 20)
+  for k, e in ipairs(es) do
+    local want = (k == 2 or k == 4 or k == 7) and Core.TIER_FULL or Core.TIER_LIGHT
+    assert(sim.eTier[e] == want, kinds[k] .. " has the wrong look size")
+  end
+  -- the target moves on: the old one goes quiet, the new one full
+  signals(sim, es[4], 0, 0); signals(sim, es[9], 1, 0)
+  tickN(sim, 10)
+  assert(sim.eTier[es[4]] == Core.TIER_LIGHT and sim.eTier[es[9]] == Core.TIER_FULL, "the full look didn't follow the target")
+end)
+
+test("full looks are capped: everything on you at once doesn't make it busy", function()
+  local sim, es = newPull(10, function() return "warband" end)
+  for k, e in ipairs(es) do signals(sim, e, k == 10 and 1 or 0, 1) end
+  tickN(sim, 20)
+  local full = 0
+  for _, e in ipairs(es) do if sim.eTier[e] == Core.TIER_FULL then full = full + 1 end end
+  assert(full == Core.FULL_MAX, "full looks: " .. full)
+  assert(sim.eTier[es[10]] == Core.TIER_FULL, "the target comes first")
+end)
+
+test("a few plates: every one full, as before", function()
+  local sim, es = newPull(Core.FEW, function() return "fang" end)
+  for _, e in ipairs(es) do signals(sim, e, 0, 0) end
+  tickN(sim, 20)
+  for _, e in ipairs(es) do assert(sim.eTier[e] == Core.TIER_FULL, "a lone few should be full") end
+end)
+
+test("the quiet form: the look's own element and signature piece, small and calm", function()
+  for _, name in ipairs(Themes.ORDER) do
+    local q = looks[name].quiet
+    assert(q and q.n >= 1, name .. " has no quiet form")
+    for k = 1, q.n do
+      local L = q.L[k]
+      assert(looks[name].byLayer[q.li[k]] == L, name .. ": quiet layer not in its slot")
+      assert(q.li[k] > Core.REACT_LAST and q.li[k] <= Core.MAX_LAYERS, name .. ": quiet slot clashes")
+      if L.type == "figure" then assert(L.shapeSize < 7 and L.kinds, name .. ": quiet piece should be smaller") end
+    end
+    -- it costs a fraction of the full look
+    local full, quiet = 0, 0
+    for _, tier in ipairs({ Core.TIER_FULL, Core.TIER_LIGHT }) do
+      local sim, es = newPull(5, function() return name end, 300)
+      for k, e in ipairs(es) do signals(sim, e, 0, 0) end
+      local e = es[3]
+      tickN(sim, 10)
+      if tier == Core.TIER_FULL then signals(sim, e, 1, 0) end
+      tickN(sim, 60)
+      local sum = 0
+      for _ = 1, 240 do tickN(sim, 1); sum = sum + liveOf(sim, e) end
+      if tier == Core.TIER_FULL then full = sum else quiet = sum end
+      if tier == Core.TIER_LIGHT then assert(liveOf(sim, e, 49, 51) > 0 or sum > 0, name .. ": quiet shows nothing") end
+    end
+    assert(quiet > 0, name .. ": the quiet form shows nothing")
+    assert(quiet < full * 0.35, string.format("%s: quiet costs %.0f%% of full", name, quiet / full * 100))
+  end
+end)
+
+test("a quiet mob is never bare: its signature piece is always there, one at a time", function()
+  for _, name in ipairs({ "hellfire", "fang", "bone", "circuit", "shade", "wild" }) do
+    local sim, es = newPull(5, function() return name end, 400)
+    for _, e in ipairs(es) do signals(sim, e, 0, 0) end
+    tickN(sim, 60)
+    local e, on, frames, most = es[3], 0, 0, 0
+    assert(sim.eTier[e] == Core.TIER_LIGHT, name .. " didn't go quiet")
+    for _ = 1, 600 do
+      tickN(sim, 1)
+      local n = 0
+      for i = 1, sim.maxInst do
+        if sim.iAlive[i] and sim.iEm[i] == e and sim.iLayer[i] == Themes.QUIET_LI + 1 then n = n + 1 end
+      end
+      frames = frames + 1
+      if n > 0 then on = on + 1 end
+      if n > most then most = n end
+    end
+    assert(on / frames > 0.9, name .. ": the signature piece is there only " .. math.floor(100 * on / frames) .. "% of the time")
+    assert(most <= 2, name .. ": " .. most .. " signature pieces at once is busy")
+  end
+end)
+
+test("a pack of the same kind standing together shares one quiet form; the rest carry a faint mark", function()
+  local sim = Core.new(6000, 40, 99)
+  sim.fx = Themes.fx()
+  sim:setIntensity(3)
+  local es = {}
+  for k = 1, 6 do
+    es[k] = sim:addEmitter(looks.fang, Core.TIER_FULL)
+    -- a knot of wolves, plates overlapping
+    sim:setAnchor(es[k], 500 + (k - 1) % 3 * 70, 300 + math.floor((k - 1) / 3) * 24, 1, 55, 5, true)
+    signals(sim, es[k], 0, 0)
+  end
+  -- and one wolf far off, on its own
+  local lone = sim:addEmitter(looks.fang, Core.TIER_FULL)
+  sim:setAnchor(lone, 1500, 300, 1, 55, 5, true)
+  signals(sim, lone, 0, 0)
+  tickN(sim, 20)
+  local leads = 0
+  for _, e in ipairs(es) do if sim.eFollow[e] == 0 then leads = leads + 1 end end
+  assert(leads <= 2, "the pack should share its form: " .. leads .. " lead")
+  assert(sim.eFollow[lone] == 0, "a wolf on its own should have its own")
+  local sumLead, sumFollow, nf = 0, 0, 0
+  for _ = 1, 300 do
+    tickN(sim, 1)
+    for _, e in ipairs(es) do
+      if sim.eFollow[e] == 0 then sumLead = sumLead + liveOf(sim, e)
+      else
+        sumFollow = sumFollow + liveOf(sim, e); nf = nf + 1
+        assert(liveOf(sim, e, 1, 16) == 0 and liveOf(sim, e, 49, 50) == 0, "a follower draws more than its mark")
+      end
+    end
+  end
+  assert(nf > 0 and sumFollow > 0, "the rest of the pack should carry a faint mark")
+  assert(sumFollow / nf < sumLead / leads / 300 * 0.5, "the mark should be faint")
+  -- a different kind standing in the pack keeps its own
+  local ogre = sim:addEmitter(looks.warband, Core.TIER_FULL)
+  sim:setAnchor(ogre, 570, 300, 1, 55, 5, true)
+  signals(sim, ogre, 0, 0)
+  tickN(sim, 10)
+  assert(sim.eFollow[ogre] == 0, "another kind never follows a wolf")
+end)
+
+test("quiet plates move their glyphs less often", function()
+  local sim, es = newPull(6, function() return "fang" end)
+  for k, e in ipairs(es) do signals(sim, e, k == 1 and 1 or 0, 0) end
+  tickN(sim, 20)
+  assert(sim.eEps[es[1]] < sim.eEps[es[2]], "a quiet plate should redraw on a bigger move")
+end)
+
+test("hand off: a call-out takes the plate, the look's pieces fly into it, then the look comes back", function()
+  for _, name in ipairs({ "hellfire", "fang", "wyrmfire", "circuit" }) do
+    local sim, e = newSim(name, 55)
+    sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0)
+    run(sim, e, 120)
+    assert(liveOf(sim, e, 1, 16) > 0, name .. ": no look before the call")
+    local lookInst = 0
+    for n = 1, sim.maxInst do if sim.iAlive[n] and sim.iEm[n] == e and sim.iLayer[n] <= 16 then lookInst = lookInst + 1 end end
+    assert(lookInst > 0, name .. ": no look pieces to hand off")
+    -- aggro
+    sim:setSignals(e, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0)
+    assert(reacting(sim, e, "aggro") > 0, name .. ": no aggro call")
+    -- the look's pieces are on their way into it, none of them left standing
+    local flying, standing = 0, 0
+    for i = 1, sim.cap do
+      if sim.pAlive[i] and sim.pEm[i] == e and sim.pLayer[i] <= 16 then
+        if sim.pKind[i] == K.MOVER then flying = flying + 1 elseif sim.pKind[i] == K.CELL then standing = standing + 1 end
+      end
+    end
+    assert(flying > 0 and standing == 0, name .. ": the look's pieces should fly into the call")
+    -- while it plays, the look waits; the plate never goes bare
+    local t, back = 0, false
+    while reacting(sim, e, "aggro") > 0 and t < 400 do
+      sim:tick(STEP); sim:clearChanged(); t = t + 1
+      if t > 12 then
+        for n = 1, sim.maxInst do
+          assert(not (sim.iAlive[n] and sim.iEm[n] == e and sim.iLayer[n] <= 16 and sim.iAge[n] < 0.1),
+            name .. ": the look came out during the call")
+        end
+      end
+      local shown = 0
+      for i = 1, sim.cap do if sim.pAlive[i] and sim.pEm[i] == e and sim.pVis[i] and sim.pA[i] > 0.02 then shown = shown + 1 end end
+      assert(shown > 0, name .. ": the plate went bare at tick " .. t)
+    end
+    assert(t < 400, name .. ": the call never ended")
+    for _ = 1, 60 do
+      sim:tick(STEP); sim:clearChanged()
+      if liveOf(sim, e, 1, 16) > 0 then back = true end
+    end
+    assert(back, name .. ": the look didn't come back")
+  end
+end)
+
+test("call-outs are drawn in the look's own colours", function()
+  for _, name in ipairs(Themes.ORDER) do
+    local own
+    for _, L in ipairs(looks[name].layers) do if L.type == "figure" and L.pal and not Themes.LOOKS[name].layers[_].palette then own = L.pal end end
+    if own then
+      for key, r in pairs(looks[name].reactions) do
+        assert(r.L.pal == own, name .. ": " .. key .. " isn't in the look's colours")
+      end
+    end
+  end
+end)
+
+test("a busy pull allocates nothing once warm, with plates going full and quiet", function()
+  local sim, es = newPull(12, function(k) return Themes.ORDER[k] end, 90)
+  local function step(t)
+    local tg = (math.floor(t / 90) % 12) + 1
+    for k, e in ipairs(es) do signals(sim, e, k == tg and 1 or 0, ((k + math.floor(t / 150)) % 4 == 0) and 1 or 0) end
+    if t % 200 == 100 then sim:shout("fallen", "combat") end
+    sim:tick(STEP); sim:clearChanged()
+  end
+  for t = 1, 1200 do step(t) end
+  collectgarbage("collect")
+  -- (a full collect shrinks Lua's stack; the deepest path grows it back once.
+  -- That isn't the effect allocating, so grow it first.)
+  for t = 1201, 1260 do step(t) end
+  collectgarbage("stop")
+  local before = collectgarbage("count")
+  for t = 1261, 2460 do step(t) end
+  local grew = collectgarbage("count") - before
+  collectgarbage("restart")
+  assert(grew < 1, string.format("allocated %.2f KB over 1200 ticks", grew))
+end)
+
 print(string.format("\n%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

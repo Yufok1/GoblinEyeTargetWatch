@@ -54,9 +54,30 @@ local E_FREE, E_LIVE, E_RELEASE = 0, 1, 2
 local TIER_LIGHT, TIER_FULL = 1, 2
 Core.TIER_LIGHT, Core.TIER_FULL = TIER_LIGHT, TIER_FULL
 
+-- Many plates at once (0.72, asked in game: every enemy on, "not busy not
+-- cluttered not chaotic, not distracting from the fight", and no lag). Your
+-- target and the mobs on you wear the full look, at most FULL_MAX of them;
+-- every other mob wears its look's quiet form, which is cheap and calm; a
+-- pack of the same kind standing together shares one quiet form and the rest
+-- carry a faint mark. With FEW plates or fewer, everything is full, as
+-- before. The call-outs (reactions and signals) stay full on every plate.
+local FEW, FULL_MAX = 3, 3
+local QUIET_QUOTA = 260
+-- a quiet glyph is only moved when it has moved this far (pixels)
+local EPS_FULL, EPS_QUIET = 0.4, 1.2
+local TIER_EVERY = 0.25
+-- The call-outs' slots. While one of them plays on a plate, the plate's own
+-- look hands off to it (0.72, picked in game: "Hand off"): its pieces fly into
+-- the call-out's shape, the call-out plays in the look's own colours, and the
+-- look comes back after.
+local REACT_FIRST, REACT_LAST = 25, 47
+local HAND_LIFE = 0.32             -- seconds the pieces take to fly in
+Core.REACT_FIRST, Core.REACT_LAST = REACT_FIRST, REACT_LAST
+Core.FEW, Core.FULL_MAX, Core.QUIET_QUOTA = FEW, FULL_MAX, QUIET_QUOTA
+
 -- Slots: a look's own layers 1-16, the signal effects 17-24 (SL_* below),
--- the call-outs' figures 25 on
-Core.MAX_LAYERS = 48
+-- the call-outs' figures 25-47, the quiet form 49-51
+Core.MAX_LAYERS = 52
 Core.SIGNAL_LAYER_LAST = 24
 
 Core.CAST = { NONE = 0, PLAIN = 1, CC = 2, HEAL = 3, LETHAL = 4, SHIELDED = 5 }
@@ -162,6 +183,7 @@ local EMITTER_FIELDS = {
   "sCast", "tCast", "sTrend", "tTrend", "sRare", "tRare", "tTotem",
   "eCastKind", "eCastRamp", "eCastSet", "eLooseSide", "eBeat", "eSnap", "eDread", "eMend", "eMark", "eAcquire", "eRecoil",
   "eTintR", "eTintG", "eTintB", "eTintA", "eMobSpeed", "eRange", "eWait",
+  "eFollow", "eEps", "eReact", "eHand",
 }
 
 local SLOTS = 8
@@ -236,6 +258,10 @@ function Core.new(cap, maxEmitters, seed, maxInstances)
   sim.persp, sim.lift = PERSP * sim.depthK, LIFT * sim.depthK * sim.tiltK
   sim.time = 0
   sim.fightSince = 0
+  sim.tierT = 0
+  sim.lastInst = 0
+  sim.tierWant = {}
+  for e = 1, maxEmitters do sim.tierWant[e] = TIER_FULL end
   sim.youX, sim.youY = 0, -400
   sim.camVX, sim.camVY, sim.camN = 0, 0, 0
   -- Whether you (the player) are standing still. With fewer than 3 plates
@@ -275,7 +301,8 @@ end
 -- Display position (what the renderer draws).
 local function showAt(sim, i, x, y, size)
   local dx, dy, ds = x - sim.pSentX[i], y - sim.pSentY[i], size - sim.pSentS[i]
-  if dx > 0.4 or dx < -0.4 or dy > 0.4 or dy < -0.4 or ds > 0.4 or ds < -0.4 then
+  local eps = sim.eEps[sim.pEm[i]]
+  if dx > eps or dx < -eps or dy > eps or dy < -eps or ds > eps or ds < -eps then
     sim.pSentX[i], sim.pSentY[i], sim.pSentS[i] = x, y, size
     sim.dPos[i] = true
     mark(sim, i)
@@ -411,6 +438,11 @@ local function effectiveQuota(sim)
   return q
 end
 
+local function quotaFor(sim, e)
+  if sim.eTier[e] == TIER_LIGHT then return QUIET_QUOTA < sim.quota and QUIET_QUOTA or sim.quota end
+  return sim.quota
+end
+
 -- Set one knob; returns the value used (clamped), or nil for an unknown key
 -- or a value that isn't a number.
 function Sim:setParam(key, v)
@@ -431,7 +463,7 @@ function Sim:setParam(key, v)
   elseif key == "density" then
     self.quota = effectiveQuota(self)
     for e = 1, self.maxEm do
-      if self.eState[e] ~= E_FREE then self.eQuota[e] = self.quota end
+      if self.eState[e] ~= E_FREE then self.eQuota[e] = quotaFor(self, e) end
     end
   end
   return v
@@ -457,7 +489,7 @@ function Sim:setIntensity(level)
   self.baseQuota = p.quota
   self.quota = effectiveQuota(self)
   for e = 1, self.maxEm do
-    if self.eState[e] ~= E_FREE then self.eQuota[e] = self.quota end
+    if self.eState[e] ~= E_FREE then self.eQuota[e] = quotaFor(self, e) end
   end
 end
 
@@ -731,6 +763,7 @@ local function ialloc(sim, e, typ, layer)
   sim.iFrame[n], sim.iSlot[n], sim.iFade[n] = 0, 0, 0
   local slot = (e - 1) * Core.MAX_LAYERS + layer
   sim.eInst[slot] = sim.eInst[slot] + 1
+  if layer >= REACT_FIRST and layer <= REACT_LAST then sim.eReact[e] = sim.eReact[e] + 1 end
   return n
 end
 
@@ -739,8 +772,10 @@ local function ifree(sim, n)
   sim.iAlive[n] = false
   sim.instUsed = sim.instUsed - 1
   local e = sim.iEm[n]
-  local slot = (e - 1) * Core.MAX_LAYERS + sim.iLayer[n]
+  local layer = sim.iLayer[n]
+  local slot = (e - 1) * Core.MAX_LAYERS + layer
   sim.eInst[slot] = sim.eInst[slot] - 1
+  if layer >= REACT_FIRST and layer <= REACT_LAST then sim.eReact[e] = sim.eReact[e] - 1 end
   sim.ifreeTop = sim.ifreeTop + 1
   sim.ifree[sim.ifreeTop] = n
   -- a made figure goes back to the pool
@@ -868,7 +903,9 @@ function Sim:addEmitter(theme, tier, boost)
       self.eState[e] = E_LIVE
       self.eTheme[e] = theme
       self.eTier[e] = tier or TIER_FULL
-      self.eQuota[e] = self.quota
+      self.eQuota[e] = quotaFor(self, e)
+      self.eEps[e] = self.eTier[e] == TIER_LIGHT and EPS_QUIET or EPS_FULL
+      self.eFollow[e] = 0
       self.eTime[e] = rnd(self) * 10
       self.eBoost[e] = boost or 1
       self.eDrift[e] = 0.8 + rnd(self) * 0.4
@@ -882,10 +919,17 @@ function Sim:addEmitter(theme, tier, boost)
       self.eStride[e] = 0
       for k = (e - 1) * SLOTS + 1, e * SLOTS do self.slotT[k] = -1 end
       local base = (e - 1) * Core.MAX_LAYERS
+      -- (the quiet form's slots take the phases of the look's first slots,
+      -- so each look's random stream is what it was before they came)
       for l = 1, Core.MAX_LAYERS do
-        self.eAcc[base + l] = rnd(self)
+        if l <= 48 then
+          self.eAcc[base + l] = rnd(self)
+          self.eRot[base + l] = rnd(self) * TWO_PI
+        else
+          self.eAcc[base + l] = self.eAcc[base + l - 48]
+          self.eRot[base + l] = self.eRot[base + l - 48]
+        end
         self.eCount[base + l], self.eInst[base + l] = 0, 0
-        self.eRot[base + l] = rnd(self) * TWO_PI
       end
       return e
     end
@@ -893,8 +937,70 @@ function Sim:addEmitter(theme, tier, boost)
   return nil
 end
 
+-- Full or quiet. Going quiet, the look's standing pieces (wings, gears) fold
+-- away; what is already out finishes its turn.
 function Sim:setTier(e, tier)
-  if self.eState[e] == E_LIVE then self.eTier[e] = tier end
+  if self.eState[e] ~= E_LIVE or self.eTier[e] == tier then return end
+  self.eTier[e] = tier
+  self.eQuota[e] = quotaFor(self, e)
+  self.eEps[e] = tier == TIER_LIGHT and EPS_QUIET or EPS_FULL
+  if tier == TIER_LIGHT then
+    local layers = self.eTheme[e].layers
+    local nl = #layers
+    for n = 1, self.maxInst do
+      if self.iAlive[n] and self.iEm[n] == e then
+        local li = self.iLayer[n]
+        if li <= nl and layers[li].persistent then idissolve(self, n, 2) end
+      end
+    end
+  else
+    self.eFollow[e] = 0
+  end
+end
+
+-- Who gets the full look, and which quiet mobs stand together with their own
+-- kind. Run a few times a second; allocates nothing.
+function Sim:_tiers()
+  local live = 0
+  for e = 1, self.maxEm do
+    if self.eState[e] == E_LIVE then live = live + 1 end
+  end
+  local want = self.tierWant
+  local full = 0
+  for e = 1, self.maxEm do
+    want[e] = TIER_LIGHT
+    if self.eState[e] == E_LIVE and (live <= FEW or self.tTarget[e] > 0.5) then
+      want[e] = TIER_FULL
+      full = full + 1
+    end
+  end
+  for e = 1, self.maxEm do
+    if full >= FULL_MAX then break end
+    if self.eState[e] == E_LIVE and want[e] == TIER_LIGHT and self.tOnYou[e] > 0.5 then
+      want[e] = TIER_FULL
+      full = full + 1
+    end
+  end
+  for e = 1, self.maxEm do
+    if self.eState[e] == E_LIVE then self:setTier(e, want[e]) end
+  end
+  -- packs: a quiet mob near a quiet one of the same look follows it
+  for e = 1, self.maxEm do
+    local lead = 0
+    if self.eState[e] == E_LIVE and self.eTier[e] == TIER_LIGHT and self.eWorld[e] then
+      local th = self.eTheme[e]
+      local we = self.eW[e] * self.eKW[e]
+      for j = 1, e - 1 do
+        if lead == 0 and self.eState[j] == E_LIVE and self.eTier[j] == TIER_LIGHT and self.eFollow[j] == 0
+          and self.eWorld[j] and self.eTheme[j] == th then
+          local reach = we + self.eW[j] * self.eKW[j]
+          local dx, dy = self.eCX[e] - self.eCX[j], self.eCY[e] - self.eCY[j]
+          if dx < reach * 1.25 and dx > -reach * 1.25 and dy < reach * 0.6 and dy > -reach * 0.6 then lead = j end
+        end
+      end
+    end
+    self.eFollow[e] = lead
+  end
 end
 
 function Sim:setBoost(e, boost)
@@ -998,9 +1104,62 @@ function Sim:react(e, name, n)
   local made = false
   for _ = 1, n or r.count or 1 do
     if not spawn.figure(self, e, r.L, r.li) then break end
+    if not made then self:_handOff(e, self.lastInst) end
     made = true
   end
   return made
+end
+
+-- One glyph of the look flies to (tx, ty) in the bar's space, fading as it
+-- arrives, keeping its colour.
+local function gatherTo(sim, i, e, tx, ty, life)
+  unstroke(sim, i)
+  local x, y = sim.pSentX[i], sim.pSentY[i]
+  if sim.pWorld[i] then
+    local k = sim.eKW[e]
+    tx, ty = sim.eCX[e] + tx * k, sim.eCY[e] + ty * k
+  end
+  sim.pKind[i], sim.pInst[i] = K_MOVER, 0
+  sim.pX[i], sim.pY[i] = x, y
+  sim.pVX[i], sim.pVY[i] = (tx - x) / life, (ty - y) / life
+  sim.pAY[i], sim.pDrag[i] = 0, 0
+  sim.pAge[i], sim.pLife[i] = 0, life * (0.85 + rnd(sim) * 0.3)
+  sim.pRamp[i], sim.pSet[i] = 0, 0
+  sim.pDepth[i], sim.pCurl[i], sim.pFlick[i], sim.pU[i] = -0.4, 0, 0, 0
+  sim.pABase[i] = sim.pA[i] > 0.1 and sim.pA[i] or 0.6
+  sim.pSize0[i] = sim.pSentS[i]
+  setVis(sim, i, true)
+end
+
+local function lookLayer(li) return li <= 16 or li > REACT_LAST end
+
+-- The hand-off: everything of the look on this plate flies into call-out n.
+function Sim:_handOff(e, n)
+  if not n or not self.iAlive[n] then return end
+  local L = self.eTheme[e].byLayer[self.iLayer[n]]
+  local fig = self.iFig[n]
+  local s = self.iScale[n]
+  local tx, ty = self.iX[n], self.iY[n]
+  if L.motion == "claw" or L.motion == "lunge" then
+    ty = self.eH[e] + NAME_ROOM + s + (fig and fig.h * s * 0.45 or 0)
+  end
+  local spread = (fig and fig.w * s * 0.3 or 8)
+  for i = 1, self.cap do
+    if self.pAlive[i] and self.pEm[i] == e and lookLayer(self.pLayer[i]) and self.pKind[i] ~= K_BRACKET then
+      if self.pVis[i] and self.pA[i] > 0.03 then
+        gatherTo(self, i, e, tx + (rnd(self) - 0.5) * spread, ty + (rnd(self) - 0.5) * spread * 0.6, HAND_LIFE)
+      else
+        kill(self, i)
+      end
+    end
+  end
+  for m = 1, self.maxInst do
+    if self.iAlive[m] and self.iEm[m] == e and lookLayer(self.iLayer[m]) then
+      self.iN[m] = 0
+      ifree(self, m)
+    end
+  end
+  self.eHand[e] = 1
 end
 
 function Sim:setSignals(e, target, onYou, onPet, healer, oom, nemesis, team, loose, quest,
@@ -1519,6 +1678,7 @@ spawn.figure = function(sim, e, L, li, slot)
     sim.pFlip[i] = sim.iMirror[n]
   end
   sim:_updateFigure(n, e, 0)
+  sim.lastInst = n
   return true
 end
 
@@ -2613,6 +2773,37 @@ function Sim:_signals(e, dt, base)
   end
 end
 
+-- One flowing layer of an emitter: things come out at this rate.
+function Sim:_layer(e, L, li, slot, rate, dt)
+  local acc = self.eAcc[slot] + rate * dt
+  -- Turns on the bar: when a figure found no room, it waits for the next
+  -- clear place and the others don't jump the queue, so a rare figure (a
+  -- lunge) still gets its moment.
+  local wait = self.eWait[e]
+  if wait ~= 0 and wait ~= li and L.type == "figure" and L.climbs then
+    if acc > 1 then acc = 1 end
+  else
+    local guard = 0
+    while acc >= 1 and guard < 6 do
+      acc = acc - 1
+      guard = guard + 1
+      if spawn[L.type](self, e, L, li) then
+        if wait == li then self.eWait[e], wait = 0, 0 end
+      else
+        if self.noRoom then
+          acc = 1
+          if wait == 0 then self.eWait[e], wait = li, li end
+        else
+          acc = 0
+        end
+        break
+      end
+    end
+  end
+  if acc > 3 then acc = 3 end
+  self.eAcc[slot] = acc
+end
+
 function Sim:tick(rdt)
   self.time = self.time + rdt
   local MAXL = Core.MAX_LAYERS
@@ -2620,6 +2811,11 @@ function Sim:tick(rdt)
   local figK = self.figK
   local fx = self.fx
   self:_camera(rdt)
+  self.tierT = self.tierT + rdt
+  if self.tierT >= TIER_EVERY then
+    self.tierT = 0
+    self:_tiers()
+  end
   -- everything animates at the speed setting; the bars' own motion stays real time
   local dt = rdt * self.speedK
 
@@ -2676,47 +2872,52 @@ function Sim:tick(rdt)
         local surge = (1 + energy * 0.8 + self.sCombat[e] * 0.5) * self.eBoost[e]
         -- While a cast gathers, fewer new things climb out: it is drawing in.
         local outward = 1 - self.sCast[e] * 0.55
-        local layers = theme.layers
-        for li = 1, #layers do
-          local L = layers[li]
-          local slot = base + li
-          if L.persistent then
-            local want = (L.type == "figure" and figK <= 0) and 0 or L.n
-            local guard = 0
-            while self.eInst[slot] < want and guard < 4 do
-              guard = guard + 1
-              if not spawn[L.type](self, e, L, li, self.eInst[slot] + 1) then break end
-            end
+        local q = self.eTier[e] == TIER_LIGHT and theme.quiet
+        if self.eReact[e] > 0 and self.eHand[e] == 1 then
+          -- handed off: the call-out has the plate
+        elseif self.eHand[e] == 1 then
+          -- the call-out is done: the look comes straight back
+          self.eHand[e] = 0
+          for li = 1, Core.MAX_LAYERS do
+            if lookLayer(li) and self.eAcc[base + li] < 1 then self.eAcc[base + li] = 1 end
+          end
+        elseif q then
+          -- the quiet form: one glint of the element and one small signature
+          -- piece, or, for the rest of a pack, a faint mark of it
+          local rate = mult * surge * outward
+          if self.eFollow[e] > 0 then
+            if q.mark then self:_layer(e, q.mark, q.markLi, base + q.markLi, q.mark.rate * rate, dt) end
           else
-            local rate = L.rate * mult * surge * outward
-            if L.type == "figure" then rate = rate * figK end
-            local acc = self.eAcc[slot] + rate * dt
-            -- Turns on the bar: when a figure found no room, it waits for
-            -- the next clear place and the others don't jump the queue, so
-            -- a rare figure (a lunge) still gets its moment.
-            local wait = self.eWait[e]
-            if wait ~= 0 and wait ~= li and L.type == "figure" and L.climbs then
-              if acc > 1 then acc = 1 end
-            else
-              local guard = 0
-              while acc >= 1 and guard < 6 do
-                acc = acc - 1
-                guard = guard + 1
-                if spawn[L.type](self, e, L, li) then
-                  if wait == li then self.eWait[e], wait = 0, 0 end
-                else
-                  if self.noRoom then
-                    acc = 1
-                    if wait == 0 then self.eWait[e], wait = li, li end
-                  else
-                    acc = 0
-                  end
-                  break
-                end
+            for k = 1, q.n do
+              local L = q.L[k]
+              local r = L.rate * rate
+              local slot = base + q.li[k]
+              if L.type == "figure" then
+                r = r * figK
+                -- the signature is always there: one small piece at a time,
+                -- the next one starting as the last one goes
+                if figK > 0 and self.eInst[slot] == 0 and self.eAcc[slot] < 1 then self.eAcc[slot] = 1 end
               end
+              self:_layer(e, L, q.li[k], slot, r, dt)
             end
-            if acc > 3 then acc = 3 end
-            self.eAcc[slot] = acc
+          end
+        else
+          local layers = theme.layers
+          for li = 1, #layers do
+            local L = layers[li]
+            local slot = base + li
+            if L.persistent then
+              local want = (L.type == "figure" and figK <= 0) and 0 or L.n
+              local guard = 0
+              while self.eInst[slot] < want and guard < 4 do
+                guard = guard + 1
+                if not spawn[L.type](self, e, L, li, self.eInst[slot] + 1) then break end
+              end
+            else
+              local rate = L.rate * mult * surge * outward
+              if L.type == "figure" then rate = rate * figK end
+              self:_layer(e, L, li, slot, rate, dt)
+            end
           end
         end
         if fx and self.sigK > 0 then self:_signals(e, dt, base) end
