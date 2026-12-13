@@ -1316,6 +1316,366 @@ make.burst = function(p)
   blob(0, cy, S[10] * 1.8 + p * 0.3, 0, 1, 0, P_H, false)
 end
 
+---------------------------------------------------------------------------
+-- Beasts by family (0.74): a shape for each kind of animal, so a boar, a
+-- cat or a vulture is known at a glance by what comes out of its plate.
+---------------------------------------------------------------------------
+
+-- Tusks: a boar's pair, ivory, thick at the jaw and curving up and in to
+-- hard points, ringed where they grow. They thrust up as it gores.
+make.tusk = function(p)
+  local H = S[2] * (0.95 + p * 0.12)
+  local T = S[10] * 1.15
+  local sp = S[3] * 0.95
+  for s2 = -1, 1, 2 do
+    -- two apart, each bowing out and hooking back in at the tip: no jaw
+    -- between them, so they read as ivory and not as one bent bar
+    local b = s2 * sp
+    local ou = b + s2 * H * (0.42 + S[5] * 0.08)
+    local tu, tv = b - s2 * H * (0.16 + p * 0.06), H * (1.0 + S[6] * 0.08)
+    stroke(b, 0, ou, H * 0.4, tu, tv, T, 0.03, P_D, P_T, 0.62, true, 0.12)
+    -- one ring at its root, where it leaves the jaw
+    local u, v = qp(b, ou, tu, 0.12), qp(0, H * 0.4, tv, 0.12)
+    stroke(u - T * 0.85, v - 0.05, u, v + 0.12, u + T * 0.85, v - 0.05, 0.08, 0.08, P_H, P_H, 1, false)
+  end
+end
+
+-- Rake marks: a big cat's swipe. Three or four long thin cuts side by side,
+-- curving the same way, each drawn out from where the claws bit in.
+make.rake = function(p)
+  local k = S[1] >= 3 and 4 or 3
+  local H = S[2] * 1.15
+  local gap = S[3] * 0.55
+  local d = S[9] > 0.5 and 1 or -1
+  local reach = 0.35 + p * 0.65                 -- how far the cut has run
+  for i = 1, k do
+    local f = i - (k + 1) / 2
+    local u0, v0 = f * gap - d * H * 0.28, H * 0.1 + abs(f) * 0.15
+    local u1, v1 = f * gap + d * H * 0.3, H * (1.0 + S[4 + i] * 0.12) - abs(f) * 0.3
+    local cu, cv = (u0 + u1) * 0.5 - d * H * 0.12, (v0 + v1) * 0.5 + H * 0.08
+    local eu, ev = qp(u0, cu, u1, reach), qp(v0, cv, v1, reach)
+    local mu, mv = qp(u0, cu, u1, reach * 0.5), qp(v0, cv, v1, reach * 0.5)
+    -- thin at the start, widest a third along, sharp at the end
+    stroke(u0, v0, mu, mv, eu, ev, 0.05, 0.03, P_A, P_T, 0.5, true, 0.16 + S[10] * 0.1)
+  end
+end
+
+-- A stinger: a scorpid's tail. Five segments curving up and over, each
+-- smaller than the last, and the bulb and its hooked barb at the end. It
+-- curls further over as it strikes.
+make.stinger = function(p)
+  local H = S[2] * 1.15
+  local T = S[10] * 0.95
+  local curl = 0.55 + p * 0.85
+  local u, v, a = 0, 0, pi / 2 + 0.25
+  local n = 5
+  for i = 1, n do
+    local len = H * 0.27 * (1 - (i - 1) * 0.1)
+    local w = T * (1 - (i - 1) * 0.13)
+    local na = a - curl * 0.32 * (i == 1 and 0.4 or 1)
+    local nu, nv = u + cos(na) * len, v + sin(na) * len
+    -- a segment: swollen in its middle, pinched at the joints
+    stroke(u, v, (u + nu) * 0.5, (v + nv) * 0.5, nu, nv, w * 0.7, w * 0.62, P_D, P_A, 0.5, false, w * 0.4)
+    -- a hard ridge along its back
+    stroke(u, v, (u + nu) * 0.5 - sin(na) * w * 0.4, (v + nv) * 0.5 + cos(na) * w * 0.4, nu, nv,
+      0.06, 0.06, P_H, P_H, 1, false)
+    u, v, a = nu, nv, na
+  end
+  -- the bulb, then the barb hooking out and down from it
+  local bu, bv = u + cos(a) * T * 0.7, v + sin(a) * T * 0.7
+  stroke(u, v, bu, bv, bu + cos(a) * T * 0.6, bv + sin(a) * T * 0.6, T * 0.75, T * 0.5, P_A, P_A, 1, false, T * 0.3)
+  local hu, hv = bu + cos(a) * T * 0.9, bv + sin(a) * T * 0.9
+  local ba = a - 1.3 - p * 0.3
+  stroke(hu, hv, hu + cos(a - 0.6) * H * 0.18, hv + sin(a - 0.6) * H * 0.18,
+    hu + cos(ba) * H * 0.3, hv + sin(ba) * H * 0.3, T * 0.4, 0.03, P_A, P_X, 0.3, true)
+end
+
+-- A beak: a bird of prey striking. The upper bill curving down into a hard
+-- hook, the lower one shorter beneath it, opening as it stoops, and a ruff
+-- of feathers where it joins.
+make.beak = function(p)
+  local L = S[2] * 1.05
+  local T = S[10] * 1.25
+  local open = 0.05 + p * 0.22
+  local bu, bv = -L * 0.45, L * 0.45                -- where the bill leaves the head
+  -- the upper bill: back along the top, over and down into the hook
+  local tu, tv = L * 0.55, L * (0.22 - open * 0.2)
+  stroke(bu, bv + T * 0.6, L * 0.15, bv + T * 1.1, tu, tv, T, 0.03, P_A, P_T, 0.7, true, 0.15)
+  stroke(bu, bv + T * 0.2, L * 0.05, bv + T * 0.35, L * 0.35, bv - T * 0.2, 0.08, 0.06, P_H, P_H, 1, false)
+  -- the lower bill, opening under it
+  local lu, lv = L * 0.22, bv - T * 0.6 - open * L * 0.8
+  stroke(bu, bv - T * 0.4, (bu + lu) * 0.5, bv - T * 0.5 - open * L * 0.3, lu, lv, T * 0.55, 0.03, P_D, P_T, 0.6, true)
+  -- the ruff: short feathers swept back from the base
+  for i = 1, 4 do
+    local f = (i - 2.5) / 1.5
+    local fu, fv = bu - T * 0.2, bv + f * T * 1.2
+    stroke(fu, fv, fu - L * 0.18, fv + f * T * 0.6, fu - L * (0.36 + S[4 + i] * 0.12), fv + f * T * 1.1 - T * 0.2,
+      0.16, 0.03, P_D, P_T, 0.4, true)
+  end
+end
+
+-- A sickle claw: a raptor's killing claw. One great recurved claw raised on
+-- its toe above two small ones, swinging down and through as it slashes.
+make.sickle = function(p)
+  local H = S[2] * 1.1
+  local T = S[10] * 1.1
+  local d = S[9] > 0.5 and 1 or -1
+  -- the foot, and the two small forward toes
+  stroke(0, 0, 0, H * 0.12, d * H * 0.05, H * 0.25, T * 1.1, T, P_D, P_D, 1, false)
+  for i = 1, 2 do
+    local tu = d * H * (0.18 + i * 0.1)
+    stroke(d * H * 0.05, H * 0.2, tu, H * 0.22, tu + d * H * 0.1, H * 0.06, T * 0.55, 0.03, P_D, P_T, 0.5, true)
+  end
+  -- the raised toe, then the sickle: a long hooked crescent, arcing over
+  local a = pi / 2 + d * (0.35 - p * 0.9)
+  local ku, kv = d * H * 0.02 + cos(a) * H * 0.32, H * 0.25 + sin(a) * H * 0.32
+  stroke(d * H * 0.05, H * 0.25, (d * H * 0.05 + ku) * 0.5, (H * 0.25 + kv) * 0.5 + 0.1, ku, kv, T * 0.85, T * 0.8, P_D, P_A, 0.5, false)
+  local ca = a - d * 0.9
+  local cu, cv = ku + cos(ca) * H * 0.55, kv + sin(ca) * H * 0.55
+  local ea = ca - d * 1.25
+  local eu, ev = cu + cos(ea) * H * 0.42, cv + sin(ea) * H * 0.42
+  stroke(ku, kv, cu, cv, eu, ev, T * 0.85, 0.03, P_A, P_T, 0.45, true, 0.12)
+  -- the inner edge, bright
+  stroke(ku, kv, cu - cos(ca) * T * 0.3, cv - sin(ca) * T * 0.3, eu, ev, 0.06, 0.03, P_H, P_H, 1, false)
+end
+
+-- A stride: a tallstrider's long legs, stepping. Each leg a long thigh, a
+-- backward knee and a long shin down to a spread three-toed foot; the two
+-- scissor past each other as it walks.
+make.track = function(p)
+  -- a strider's tracks: three-toed prints, left and right, pressed in one
+  -- after another as it walks (one more each frame)
+  local H = S[2] * 0.55
+  local T = S[10] * 0.42
+  local n = 3
+  local gap = S[2] * 0.62
+  for k = 1, n do
+    local show = p * n * 1.2 - (k - 1)
+    if show > 0 then
+      local grow = min(1, show + 0.4)
+      local side = (k % 2 == 0) and 1 or -1
+      local u, v = (k - (n + 1) / 2) * gap, H * 0.35 + side * H * 0.3
+      for t = -1, 1 do
+        local a = t * 0.6 + (S[3 + k] - 0.5) * 0.12
+        local len = H * (t == 0 and 1.0 or 0.78) * grow
+        stroke(u, v, u + sin(a) * len * 0.5, v + cos(a) * len * 0.5, u + sin(a) * len, v + cos(a) * len,
+          T, 0.03, P_A, P_T, 0.5, true)
+      end
+      -- the heel, and the short toe behind it
+      blob(u, v, T * 1.2, 0, 1, 0, P_D, false)
+      stroke(u, v, u, v - H * 0.12, u + side * H * 0.05, v - H * 0.3, T * 0.7, 0.03, P_D, P_T, 0.6, true)
+    end
+  end
+end
+
+-- A glider: a vulture circling high. Long broad wings held flat and a
+-- little bowed, the long primaries spread like fingers at their tips, a
+-- short fanned tail. Seen from below, no head to speak of.
+make.glide = function(p)
+  local W = S[2] * 1.45
+  local T = S[10] * 0.7
+  local cy = S[2] * 0.42
+  local flex = (p - 0.5) * 0.18                  -- the wings flex as it rides the air
+  for s2 = -1, 1, 2 do
+    local mu, mv = s2 * W * 0.48, cy + W * (0.1 + flex)
+    local eu, ev = s2 * W, cy + W * (0.02 + flex * 1.6)
+    -- the leading edge and the trailing edge, meeting at the wrist
+    stroke(0, cy + T * 0.4, mu * 0.5, mv + T * 0.6, mu, mv, T * 1.1, T * 0.8, P_D, P_A, 0.5, false)
+    stroke(mu, mv, (mu + eu) * 0.5, (mv + ev) * 0.5 + T * 0.3, eu - s2 * W * 0.1, ev, T * 0.8, T * 0.5, P_A, P_A, 1, false)
+    tri(0, cy - T * 0.5, mu, mv, s2 * W * 0.4, cy - W * 0.08, P_D)
+    -- the primaries: five long feathers fanned at the tip
+    for k = 1, 5 do
+      local a = (s2 > 0 and 0 or pi) + s2 * (-0.55 + k * 0.17)
+      local ru, rv = eu - s2 * W * (0.1 + k * 0.025), ev - k * T * 0.25
+      local len = W * (0.18 + S[4 + k] * 0.05)
+      stroke(ru, rv, ru + cos(a) * len * 0.5, rv + sin(a) * len * 0.5, ru + cos(a) * len, rv + sin(a) * len,
+        0.14, 0.03, P_A, P_T, 0.5, true)
+    end
+  end
+  -- the body and the short fanned tail
+  stroke(0, cy + T * 1.2, 0, cy, 0, cy - W * 0.12, T * 0.9, T * 0.7, P_D, P_D, 1, false)
+  for k = -1, 1 do
+    stroke(0, cy - W * 0.1, k * W * 0.04, cy - W * 0.16, k * W * 0.08, cy - W * 0.24, 0.14, 0.04, P_D, P_T, 0.6, true)
+  end
+end
+
+-- A ribbon: a wind serpent's body in flight, a long slender wave from a
+-- pointed head to a finned tail, the wave running along it frame by frame,
+-- feathered fins standing off its back.
+make.ribbon = function(p)
+  local L = S[2] * 1.8
+  local A = S[2] * 0.22
+  local T = S[10] * 0.65
+  local n = 8
+  local pu, pv
+  local base = A * 1.3
+  for i = 0, n do
+    local t = i / n
+    local u = -L * 0.5 + t * L
+    local v = base + sin(t * 2 * pi * 1.1 + p * 2 * pi * 0.5 + S[9] * 3) * A * (0.5 + t * 0.6)
+    if pu then
+      local w0 = T * (0.35 + 0.65 * (1 - abs(t - 0.6) / 0.6))
+      stroke(pu, pv, (pu + u) * 0.5, (pv + v) * 0.5, u, v, w0, w0 * 0.92, P_A, P_A, 1, false)
+      if i % 2 == 0 and i < n then
+        -- a fin of three feathers standing off its back
+        local du, dv = u - pu, v - pv
+        local dl = sqrt(du * du + dv * dv)
+        local nu, nv = -dv / dl, du / dl
+        if nv < 0 then nu, nv = -nu, -nv end
+        local fl = A * (0.9 + S[4 + (i % 8)] * 0.4)
+        stroke(u, v, u + nu * fl * 0.5 - du * 0.4, v + nv * fl * 0.5 - dv * 0.4, u + nu * fl - du * 0.9,
+          v + nv * fl - dv * 0.9, 0.16, 0.03, P_D, P_T, 0.4, true)
+      end
+    end
+    pu, pv = u, v
+  end
+  -- the head: a long pointed snout leading
+  stroke(pu, pv, pu + L * 0.08, pv + A * 0.15, pu + L * 0.18, pv, T * 0.7, 0.03, P_A, P_T, 0.5, true)
+  -- the tail: a fork of two thin plumes
+  local tu, tv = -L * 0.5, base + sin(p * 2 * pi * 0.5 + S[9] * 3) * A * 0.5
+  for s2 = -1, 1, 2 do
+    stroke(tu, tv, tu - L * 0.08, tv + s2 * A * 0.3, tu - L * 0.18, tv + s2 * A * 0.7, 0.14, 0.03, P_D, P_T, 0.5, true)
+  end
+end
+
+-- Twin jaws: a core hound's two heads, as fangs hanging from the bar's
+-- underside, two rows set apart and turned a little outward, closing.
+-- Drawn root-up (the bar is at the top) so it can hang under the bar.
+make.drip = function(p)
+  -- molten rock running off the bar's ends: two drips a side, one short
+  -- and one long, each swelling to a hot bead at its foot and letting a
+  -- drop fall (root up, for hang). Round ends and uneven lengths, so they
+  -- read as something running, not as a row of teeth.
+  local H = S[2] * 0.95
+  local T = S[10] * 0.5
+  local top = H * 1.05
+  for s2 = -1, 1, 2 do
+    local cu = s2 * (S[3] * 0.75 + H * 0.28)
+    for k = 1, 2 do
+      local u = cu + s2 * (k - 1.5) * H * 0.42 + (S[5 + k] - 0.5) * H * 0.1
+      local long = (k == 2) == (s2 > 0)
+      local len = H * (long and 0.62 or 0.28) * (0.8 + S[3 + k] * 0.3) * (0.7 + p * 0.3)
+      local wob = (S[8 + k] - 0.5) * T
+      stroke(u, top, u + wob, top - len * 0.5, u - wob * 0.5, top - len, T * 0.9, T * 0.55, P_D, P_A, 0.6, false)
+      blob(u - wob * 0.5, top - len, T * 0.95, 0, 1, 0, P_H, false)
+      local dv = top - len - H * 0.12 - p * H * 0.32 * (0.5 + S[11 + k] * 0.5)
+      blob(u - wob * 0.5, dv, T * 0.55, 0, 1, 0, P_T, true)
+    end
+  end
+end
+
+-- Hackles: a hyena's mane bristling up along its back. A low arch, and a
+-- row of short spikes standing up from it, tallest at the middle, rising
+-- with the frames.
+make.hackle = function(p)
+  local n = S[1] >= 3 and 9 or 7
+  local W = S[2] * 1.2
+  local T = S[10] * 0.5
+  local hump = S[2] * 0.3
+  local rise = 0.5 + p * 0.5
+  stroke(-W, 0.1, 0, hump, W, 0.1, T * 0.7, T * 0.7, P_D, P_D, 1, false)
+  for k = 1, n do
+    local t = (k - 0.5) / n
+    local u, v = qp(-W, 0, W, t), qp(0.1, hump, 0.1, t)
+    local mid = 1 - abs(t - 0.5) * 1.4
+    local len = S[2] * (0.3 + 0.5 * mid) * rise * (0.8 + S[4 + (k % 8)] * 0.4)
+    local a = (t - 0.5) * 0.9 + (S[12] - 0.5) * 0.2
+    local tu, tv = u + sin(a) * len, v + cos(a) * len
+    stroke(u, v, (u + tu) * 0.5 + T * 0.25, (v + tv) * 0.5, tu, tv, T * 0.9, 0.03, P_A, P_T, 0.55, true)
+  end
+end
+
+-- A carapace: a turtle's shell seen from the side. A low dome of plates,
+-- the seams between them, a ridge of knobs along its crown and a saw-edged
+-- rim. It rises out of the bar and settles.
+make.carapace = function(p)
+  local W = S[2] * 0.95 + S[3] * 0.3
+  local H = S[2] * 0.62 * (0.9 + p * 0.1)
+  local T = S[10] * 0.32
+  local v0 = H * 0.12
+  -- the dome
+  stroke(-W, v0, 0, v0 + H * 2.0, W, v0, T, T, P_A, P_A, 1, false)
+  -- the rim, its saw edge pointing down and back
+  stroke(-W * 1.05, v0, 0, v0 - H * 0.08, W * 1.05, v0, T * 0.8, T * 0.8, P_D, P_D, 1, false)
+  for k = 1, 6 do
+    local u = -W + (k - 0.5) / 6 * 2 * W
+    stroke(u - 0.2, v0, u, v0 - 0.15, u + 0.25, v0 - H * 0.18, 0.18, 0.03, P_D, P_T, 0.5, true)
+  end
+  -- the seams: plates of the dome
+  for k = 1, 4 do
+    local t = k / 5
+    local u = qp(-W, 0, W, t)
+    local v = qp(v0, v0 + H * 2.0, v0, t)
+    stroke(u, v, u * 0.85, (v + v0) * 0.55, u * 0.7, v0 + H * 0.12, 0.08, 0.08, P_D, P_D, 1, false)
+  end
+  stroke(-W * 0.72, v0 + H * 0.42, 0, v0 + H * 1.05, W * 0.72, v0 + H * 0.42, 0.08, 0.08, P_D, P_D, 1, false)
+  -- the crown: a row of low knobs, catching the light
+  for k = 1, 3 do
+    local t = 0.3 + k * 0.1
+    local u, v = qp(-W, 0, W, t), qp(v0, v0 + H * 2.0, v0, t)
+    stroke(u - 0.25, v, u, v + 0.2, u + 0.1, v + H * 0.22 + 0.2, 0.2, 0.03, P_H, P_T, 0.6, true)
+  end
+end
+
+-- A quake: a heavy blow landing. Cracks running out from where it struck,
+-- along the ground and forking, and chips of rock thrown up and out.
+make.quake = function(p)
+  local W = S[2] * 1.3
+  local T = S[10] * 0.3
+  local run = 0.4 + p * 0.6
+  for s2 = -1, 1, 2 do
+    local u, v = 0, 0.15
+    local n = 4
+    for k = 1, n do
+      local nu = u + s2 * W / n * run * (0.8 + S[4 + k] * 0.4)
+      local nv = 0.15 + (S[5 + k] - 0.4) * 0.5
+      stroke(u, v, (u + nu) * 0.5, (v + nv) * 0.5 + 0.1, nu, nv, T * (1 - k * 0.15), T * (1 - (k + 1) * 0.15) + 0.03,
+        P_A, P_T, 1, k == n)
+      if k == 2 then
+        -- a fork up the face of the blow
+        stroke(nu, nv, nu + s2 * W * 0.08, nv + S[2] * 0.2, nu + s2 * W * 0.12 * run, nv + S[2] * 0.4 * run,
+          T * 0.6, 0.03, P_A, P_T, 0.6, true)
+      end
+      u, v = nu, nv
+    end
+  end
+  -- chips flung up and out
+  local nc = S[1] + 2
+  for k = 1, nc do
+    local a = pi / 2 + ((k - 0.5) / nc - 0.5) * 2.2
+    local d = S[2] * (0.3 + p * 0.6) * (0.6 + S[4 + (k % 8)] * 0.5)
+    local u, v = cos(a) * d, 0.4 + sin(a) * d
+    local tw = a + S[4 + ((k + 3) % 8)] * 2
+    stroke(u - cos(tw) * 0.3, v - sin(tw) * 0.3, u, v + 0.05, u + cos(tw) * 0.35, v + sin(tw) * 0.35,
+      0.22, 0.08, P_D, P_A, 0.5, false)
+  end
+  -- the impact itself, a hard flash, only as it lands
+  if p < 0.3 then stroke(-W * 0.2, 0.2, 0, 0.5, W * 0.2, 0.2, 0.25, 0.25, P_H, P_H, 1, false) end
+end
+
+-- An idol: a carved totem. A tapering post of stacked carved blocks, notched
+-- and banded, a pair of spread wings at its head, a rune glowing in each
+-- block that brightens as it calls up its power.
+make.idol = function(p)
+  -- a totem: one solid carved stake narrowing to a point, with bands of
+  -- light round it that climb as it stands. No wings, eyes or face: those
+  -- made it a figure; and no open sides: those made it a ladder.
+  local H = S[2] * 1.3
+  local W = S[10] * 1.9 + 0.45
+  -- the shaft, straight-sided (a cone read as a tree), then its point
+  local sw = W * 0.7
+  stroke(0, 0, (S[11] - 0.5) * W * 0.15, H * 0.4, 0, H * 0.78, sw, sw * 0.9, P_D, P_A, 0.8, false)
+  stroke(0, H * 0.74, 0, H * 0.87, 0, H, sw * 0.95, 0.04, P_A, P_T, 0.4, true)
+  local n = 3
+  local lit = 1 + floor(p * n + 0.01)
+  for k = 1, n do
+    local v = H * (0.12 + (k - 1) * 0.24)
+    local w = sw * 1.25
+    local part = k <= lit and P_H or P_X
+    stroke(-w, v - 0.05, 0, v + 0.12, w, v - 0.05, 0.11, 0.11, part, part, 1, false)
+  end
+end
+
 Shapes.KINDS = {}
 for name in pairs(make) do Shapes.KINDS[name] = true end
 

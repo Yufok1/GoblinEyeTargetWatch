@@ -828,6 +828,148 @@ P.dread = {
   x = { ramp = { "ff2a5a", "8a0020" }, t = 0.2 },
 }
 
+-- 0.74: beasts by family, and totems
+P.boar = {
+  a = { ramp = { "f4e2c0", "d8b880", "a07a40", "4a3418" }, t = 0.15, grad = 0.35 },
+  d = { ramp = { "c0582a", "7a2a10", "300e06" }, t = 0.2 },
+  e = { ramp = { "fff4c0", "ffb040", "d0501a" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "ff9a5a", "c8401a", "5a1408" }, t = 0.2 },
+  t = { ramp = { "ffffff", "fff4dc", "e0cc9a" }, t = 0.0 },
+  f = { ramp = { "f8d8a8", "d08a48", "8a4a20", "3a1a08" }, t = 0.2 },
+  h = { ramp = { "ffffff", "fff0c8" }, t = 0.0 },
+  x = { ramp = { "ff6a2a", "a02a0a" }, t = 0.1 },
+}
+P.cat = {
+  a = { ramp = { "e8e0ff", "b0a0f0", "6a50c8", "24185a" }, t = 0.15, grad = 0.3 },
+  d = { ramp = { "6a4ac0", "34207a", "120a30" }, t = 0.2 },
+  e = { ramp = { "ffffff", "b8fff4", "3ae0d0" }, t = 0.05, shim = 0.2 },
+  m = { ramp = { "c8f8ff", "5ad0e8" }, t = 0.2 },
+  t = { ramp = { "ffffff", "d8fff8", "7ae8e0" }, t = 0.0, shim = 0.15 },
+  f = { ramp = { "d8d0ff", "8a70e0", "40289a", "140a40" }, t = 0.25 },
+  h = { ramp = { "ffffff", "c8fff8" }, t = 0.0 },
+  x = { ramp = { "7af0e8", "1a9ab0" }, t = 0.1 },
+}
+P.hyena = {
+  a = { ramp = { "f8e0a0", "e0b058", "a87428", "4a300c" }, t = 0.2, grad = 0.3 },
+  d = { ramp = { "6a4418", "3a240a", "180e04" }, t = 0.25 },
+  e = { ramp = { "fffbd0", "ffd84a", "d09010" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "e8c070", "a87428" }, t = 0.2 },
+  t = { ramp = { "ffffff", "fff8e8", "e8d8b0" }, t = 0.0 },
+  f = { ramp = { "f8e8b8", "d8b070", "8a6430", "3a2810" }, t = 0.2 },
+  h = { ramp = { "ffffff", "fff4d0" }, t = 0.0 },
+  x = { ramp = { "5a3a14", "2a1806" }, t = 0.1 },
+}
+P.crab = {
+  a = { ramp = { "ffd0b0", "ff8050", "d8401e", "6a1408" }, t = 0.15, grad = 0.35 },
+  d = { ramp = { "c03018", "70140a", "2a0604" }, t = 0.2 },
+  e = { ramp = { "ffffff", "d8fff8", "7ae8e0" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "ffb090", "e05a3a" }, t = 0.2 },
+  t = { ramp = { "ffffff", "fff0e0", "ffc8a8" }, t = 0.0 },
+  f = { ramp = { "f0ffff", "a8f0f0", "40b8c8", "0a4050" }, t = 0.2 },
+  h = { ramp = { "ffffff", "fff4e8" }, t = 0.0 },
+  x = { ramp = { "c8fff8", "4ad8d0" }, t = 0.1 },
+}
+P.tallstrider = {
+  a = { ramp = { "f4d8f0", "d0a0d0", "8a5a98", "3a2048" }, t = 0.2, grad = 0.3 },
+  d = { ramp = { "8a5a90", "4a2a58", "1c0e24" }, t = 0.2 },
+  e = { ramp = { "fffbe0", "ffe08a", "e0a040" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "ffd8a0", "e09a50" }, t = 0.2 },
+  t = { ramp = { "fffbe8", "f0d8a0", "c8a060" }, t = 0.0 },
+  f = { ramp = { "fff0d0", "f0c890", "c08a50", "5a3a18" }, t = 0.2 },
+  h = { ramp = { "ffffff", "fff0d8" }, t = 0.0 },
+  x = { ramp = { "ffc870", "d08a20" }, t = 0.1 },
+}
+P.birdofprey = {
+  a = { ramp = { "f0e8dc", "c8b498", "8a6e50", "3a2c1e" }, t = 0.2, grad = 0.35 },
+  d = { ramp = { "7a5c40", "44321e", "1a120a" }, t = 0.2 },
+  e = { ramp = { "fffbe0", "ffd040", "e08a10" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "ffe090", "e0a030" }, t = 0.2 },
+  t = { ramp = { "ffffff", "fff0b0", "ffc030" }, t = 0.0, shim = 0.1 },
+  f = { ramp = { "f4f6ff", "c0c8e0", "7a84a8", "2a3048" }, t = 0.2 },
+  h = { ramp = { "ffffff", "fff4c0" }, t = 0.0 },
+  x = { ramp = { "ffc030", "c07a08" }, t = 0.1 },
+}
+P.raptor = {
+  a = { ramp = { "d8ffb0", "8ae050", "3a9a28", "10400c" }, t = 0.2, grad = 0.3 },
+  d = { ramp = { "2a7a28", "124010", "061a06" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fff0a0", "ffc030" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "ff8a6a", "d82a20" }, t = 0.2 },
+  t = { ramp = { "ffffff", "fff0e8", "f0c8b0" }, t = 0.0 },
+  f = { ramp = { "e8ffd0", "a0e070", "4a9a30", "143a0c" }, t = 0.2 },
+  h = { ramp = { "ffffff", "ffe0d8" }, t = 0.0 },
+  x = { ramp = { "ff4a30", "b01010" }, t = 0.1, shim = 0.15 },
+}
+P.scorpid = {
+  a = { ramp = { "fff0b0", "f0c050", "b07a18", "4a2e06" }, t = 0.15, grad = 0.35 },
+  d = { ramp = { "a86810", "5a3406", "241402" }, t = 0.2 },
+  e = { ramp = { "ffffff", "ffb0a0", "ff3a2a" }, t = 0.05, shim = 0.2 },
+  m = { ramp = { "ff6a4a", "b0180c" }, t = 0.2 },
+  t = { ramp = { "ffffff", "fff4d0", "f0d080" }, t = 0.0 },
+  f = { ramp = { "fff4c8", "e8c070", "a87a30", "4a320c" }, t = 0.2 },
+  h = { ramp = { "ffffff", "fff8d8" }, t = 0.0 },
+  x = { ramp = { "ff5a3a", "c0100a", "500404" }, t = 0.1, shim = 0.2 },
+}
+P.carrion = {
+  a = { ramp = { "d8c8d8", "9a7a98", "5a3a5a", "221424" }, t = 0.2, grad = 0.35 },
+  d = { ramp = { "4a2c4a", "26142a", "0c060e" }, t = 0.2 },
+  e = { ramp = { "fff4e8", "f0c8a0", "c07a50" }, t = 0.05, shim = 0.1 },
+  m = { ramp = { "e05a5a", "8a1a20" }, t = 0.2 },
+  t = { ramp = { "fffcf4", "ece0cc", "b8a888" }, t = 0.0 },
+  f = { ramp = { "e8dce0", "a890a0", "5a4458", "201420" }, t = 0.2 },
+  h = { ramp = { "ffffff", "f4e8f0" }, t = 0.0 },
+  x = { ramp = { "e0303a", "800a14" }, t = 0.1 },
+}
+P.windserpent = {
+  a = { ramp = { "d0fff0", "5ae8c8", "1a9a90", "06403c" }, t = 0.2, grad = 0.35 },
+  d = { ramp = { "1a8a80", "0a4a48", "021a1a" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fff8a0", "ffe02a" }, t = 0.05, shim = 0.3 },
+  m = { ramp = { "fff8b0", "ffd82a" }, t = 0.2 },
+  t = { ramp = { "ffffff", "fffcc0", "ffe84a" }, t = 0.0, shim = 0.2 },
+  f = { ramp = { "e8fff8", "8af0d8", "2ab0a0", "0a4040" }, t = 0.2 },
+  h = { ramp = { "ffffff", "fffbd0" }, t = 0.0 },
+  x = { ramp = { "fff06a", "e0b010" }, t = 0.1, shim = 0.3 },
+}
+P.corehound = {
+  a = { ramp = { "fff4c0", "ffc040", "f06010", "6a1404" }, t = 0.15, grad = 0.4, shim = 0.15 },
+  d = { ramp = { "5a2418", "2e100a", "100404" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fff06a", "ff9a10" }, t = 0.05, shim = 0.25 },
+  m = { ramp = { "fff8c8", "ffb020", "ff5008", "8a1004" }, t = 0.25, shim = 0.25 },
+  t = { ramp = { "ffffff", "fff8c0", "ffd040" }, t = 0.0, shim = 0.2 },
+  f = { ramp = { "fff8d0", "ffc030", "ff6008", "b01804", "3a0602" }, t = 0.35, shim = 0.3 },
+  h = { ramp = { "ffffff", "fffbd0" }, t = 0.0 },
+  x = { ramp = { "ff7a10", "a02004" }, t = 0.1, shim = 0.3 },
+}
+P.turtle = {
+  a = { ramp = { "e0f0b8", "a8c070", "607a38", "223010" }, t = 0.2, grad = 0.35 },
+  d = { ramp = { "5a6a30", "303a16", "121608" }, t = 0.2 },
+  e = { ramp = { "ffffff", "c8fff0", "5ae0c8" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "b8f0e0", "4ac0a8" }, t = 0.2 },
+  t = { ramp = { "fffff0", "e8f0c8", "b8c890" }, t = 0.0 },
+  f = { ramp = { "e8fff8", "8ae8d8", "2aa8a0", "0a3a3a" }, t = 0.2 },
+  h = { ramp = { "ffffff", "e8ffd0" }, t = 0.0 },
+  x = { ramp = { "8af0d8", "2aa890" }, t = 0.1 },
+}
+P.gorilla = {
+  a = { ramp = { "f0ece4", "b4aea4", "625c54", "1e1c18" }, t = 0.2, grad = 0.35 },
+  d = { ramp = { "4e4840", "2a2622", "0e0c0a" }, t = 0.2 },
+  e = { ramp = { "fffbe0", "ffd84a", "e09a10" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "ff8a5a", "c8301a" }, t = 0.2 },
+  t = { ramp = { "ffffff", "f4f0e0", "c8c0a8" }, t = 0.0 },
+  f = { ramp = { "ffe0a8", "e09a48", "8a4a18", "2a1408" }, t = 0.2 },
+  h = { ramp = { "ffffff", "fff0d0" }, t = 0.0 },
+  x = { ramp = { "ff6a3a", "c02a10" }, t = 0.1, shim = 0.15 },
+}
+P.idol = {
+  a = { ramp = { "d8e4de", "8aa098", "46584f", "141c1a" }, t = 0.2, grad = 0.35 },
+  d = { ramp = { "3e4c46", "222c28", "0c1210" }, t = 0.2 },
+  e = { ramp = { "ffffff", "c8fff0", "40f0c0" }, t = 0.05, shim = 0.25 },
+  m = { ramp = { "c8fff0", "40e0b8", "0a7a60" }, t = 0.2, shim = 0.2 },
+  t = { ramp = { "ffffff", "d8fff4", "7af8d8" }, t = 0.0 },
+  f = { ramp = { "e8fff8", "7af8d8", "1ab89a", "0a4a3a" }, t = 0.3, shim = 0.25 },
+  h = { ramp = { "ffffff", "d8fff4" }, t = 0.0, shim = 0.3 },
+  x = { ramp = { "7affd8", "1ab89a" }, t = 0.05, shim = 0.3 },
+}
+
 ---------------------------------------------------------------------------
 P.mend = {
   a = { ramp = { "ffffff", "f4ffd8", "c8f07a", "6ab83a", "1a4a10" }, t = 0.1, grad = 0.45, shim = 0.15 },
@@ -1385,6 +1527,272 @@ LOOKS.steel = {
 }
 
 ---------------------------------------------------------------------------
+-- Beasts by family (0.74): every family a beast can belong to on Forever
+-- gets its own look, so a boar, a cat, a vulture or a crab is known at a
+-- glance. Each keeps the plan above (its element close round the bar, its
+-- weapon out of it) but moves its own way: a boar charges along above the
+-- name, a cat's claws rake, vultures circle, a raptor leaps at you, a core
+-- hound's jaws hang under the bar.
+---------------------------------------------------------------------------
+
+-- Boars: ivory tusks heave up out of the bar and one charges across above
+-- the name; dust kicked out from under it.
+LOOKS.boar = {
+  palette = "boar", fire = { "fff0d0", "e8a060", "a85a28", "4a2008" }, rainSet = "dust",
+  rain = { "f8dcb0", "c8925a", "7a4a24", "2e1a0a" }, embers = "dust", emberRamp = { "f8e0c0", "c08a58", "5a3418" },
+  wakeSet = "∴", wake = { "e8c8a0", "9a6a40", "2a1a0c" }, strideLen = 22, wakeMirror = true,
+  layers = {
+    { type = "figure", shapes = { "tusk" }, motion = "claw", rate = 1.0, size = 5, life = 1.4, reach = 0,
+      z0 = -0.3, z1 = 0.9, anim = 3, pingpong = true, dissolve = "embers" },
+    { type = "figure", shapes = { "tusk" }, motion = "crawl", rate = 0.25, size = 4, speed = 70, hop = 0.6,
+      anim = 6, life = 3, z0 = -0.1, z1 = 0.4, facing = 1, dissolve = "rain" },
+    { type = "rain", rate = 4, rate2 = 20, steps = 4, edge = 2, up = -0.5, spread = 1.1, fan = 0.8, size = 8,
+      set = "dust", head = "fff0d8", z0 = -0.1, z1 = 0.7, trail = 0.6 },
+  },
+}
+
+-- Cats: claw rakes ripping across the bar and off its ends, shadow curling
+-- along its underside, a glint of night in its eyes' colour.
+LOOKS.cat = {
+  palette = "cat", fire = { "f0ecff", "b0a0f0", "6a50c8", "24185a" }, rainSet = "spark",
+  rain = { "ffffff", "c8fff8", "6ad8e0", "1a4a6a" }, embers = "'.,`", emberRamp = { "ffffff", "c8fff8", "5ab8d0" },
+  wakeSet = "'", wake = { "d8d0ff", "7a60d0", "1e1450" }, strideLen = 16,
+  sign = { type = "figure", shapes = { "rake" }, motion = "claw", size = 5, life = 1.8, reach = 0, shapeSize = 5,
+    z0 = -0.3, z1 = 0.6, anim = 3, dissolve = "rain" },
+  layers = {
+    { type = "figure", shapes = { "rake" }, motion = "flash", rate = 2.0, size = 6, life = 0.6, reach = 6,
+      endShare = 0.6, z0 = -0.2, z1 = 1.0, dissolve = "rain" },
+    { type = "figure", shapes = { "rake" }, motion = "claw", rate = 0.8, size = 6, life = 1.6, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 4, dissolve = "rain" },
+    { type = "tendril", rate = 1.2, len0 = 5, len1 = 9, size = 8, curl = 1.6, up = -0.2, edge = 2, wave = 0.06,
+      set = "~-'", pattern = "~-~'", tipSet = "'", ramp = { "c8b8ff", "6a50c8", "24185a" },
+      tipRamp = { "ffffff", "b8fff4" }, life = 2.2, z0 = -0.1, z1 = 0.5 },
+    { type = "rain", rate = 2, rate2 = 10, steps = 2, edge = 0, up = 0.3, spread = 1.0, size = 7, set = "spark",
+      head = "ffffff", ramp = { "ffffff", "b8fff4", "3ae0d0" }, z0 = -0.1, z1 = 0.6, trail = 0.4 },
+  },
+}
+
+-- Hyenas: bone-crushing jaws snapping up out of the bar, dust devils
+-- spinning off its ends, spotted grit falling.
+LOOKS.hyena = {
+  palette = "hyena", fire = { "fff4d0", "e8c070", "a87428", "4a300c" }, rainSet = ".:;'",
+  rain = { "f8e4b0", "c8964a", "6a4418", "2a1806" }, embers = "dust", emberRamp = { "f8e8c0", "c89a58", "5a3a14" },
+  wakeSet = "∴", wake = { "e8c890", "8a6030", "2a1a08" }, strideLen = 18, wakeMirror = true,
+  sign = { type = "figure", shapes = { "hackle" }, motion = "claw", size = 4.5, life = 1.4, reach = 0, shapeSize = 4,
+    z0 = -0.3, z1 = 0.6, anim = 4, pingpong = true, dissolve = "embers" },
+  layers = {
+    { type = "figure", shapes = { "hackle" }, motion = "claw", rate = 1.0, size = 5, life = 1.4, reach = 0,
+      z0 = -0.3, z1 = 0.9, anim = 5, pingpong = true, dissolve = "embers" },
+    { type = "figure", shapes = { "hackle" }, motion = "flash", rate = 0.8, size = 4, life = 0.6, reach = 4,
+      endShare = 1.0, z0 = -0.2, z1 = 0.9, anim = 6, dissolve = "embers" },
+    { type = "tendril", rate = 1.0, len0 = 5, len1 = 9, size = 8, curl = 3.2, up = 1.0, edge = 3, wave = 0.05,
+      set = ".:;'", pattern = ".:;:", tipSet = "'", ramp = { "f0d8a0", "a87830", "4a300c" },
+      tipRamp = { "fff4d8", "e0b868" }, life = 1.8, z0 = -0.1, z1 = 0.6, zcurl = 2 },
+    { type = "rain", rate = 3, rate2 = 14, steps = 4, edge = 2, up = -0.8, spread = 1.0, fan = 0.4, size = 8,
+      set = ".:;'", head = "fff4d8", z0 = -0.1, z1 = 0.5, trail = 0.7 },
+  },
+}
+
+-- Crabs: a pincer on each end of the bar, snapping, bubbles rising off its
+-- top and sea water running off its underside.
+LOOKS.crab = {
+  palette = "crab", fire = { "ffe8e0", "ff9070", "d8401e", "6a1408" }, rainSet = "water",
+  rain = { "ffffff", "a8f0f0", "40b8c8", "0a4050" }, embers = "°.o", emberRamp = { "ffffff", "c8fff8", "4ad8d0" },
+  wakeSet = "~", wake = { "c8f8f8", "40b0c0", "0a3040" }, strideLen = 10,
+  sign = { type = "figure", shapes = { "pincer" }, motion = "claw", size = 4.5, life = 1.4, reach = 0, shapeSize = 4,
+    z0 = -0.3, z1 = 0.6, anim = 4, pingpong = true, dissolve = "rain" },
+  layers = {
+    { type = "figure", shapes = { "pincer" }, motion = "attach", size = 5, anim = 5, pingpong = true,
+      anchors = { { -1, 3, true, 0.1 }, { 1, 3, false, 0.1 } }, lift = 1 },
+    { type = "rain", rate = 4, rate2 = 14, steps = 3, edge = 1, up = 1.1, spread = 0.9, size = 7, set = "°.o",
+      head = "ffffff", ramp = { "ffffff", "c8fff8", "4ad8d0" }, z0 = -0.1, z1 = 0.6, trail = 0.5 },
+    { type = "rain", rate = 5, rate2 = 12, steps = 5, edge = 2, up = -1.4, spread = 0.4, fan = 0.2, size = 8,
+      set = "water", head = "ffffff", z0 = -0.1, z1 = 0.4, trail = 0.9 },
+  },
+}
+
+-- Tallstriders: long legs striding along above the name, a plume tossed up
+-- off the bar's end, feathers drifting down.
+LOOKS.tallstrider = {
+  palette = "tallstrider", fire = { "fff4e8", "f0c8e0", "b080b8", "4a2a58" }, rainSet = "'`,",
+  rain = { "fff8e0", "f0c890", "b07ab0", "3a2048" }, embers = "'`,", emberRamp = { "fff8e8", "f0c890", "a07090" },
+  wakeSet = "v", wake = { "f0d8e8", "a070a8", "2a1830" }, strideLen = 34,
+  sign = 1,
+  layers = {
+    { type = "figure", shapes = { "track" }, motion = "claw", rate = 0.8, size = 5, life = 2.2, reach = 0,
+      z0 = -0.2, z1 = 0.6, anim = 1.4, dissolve = "rain" },
+    { type = "figure", shapes = { "feather" }, motion = "flash", rate = 0.7, size = 4.5, life = 0.9, reach = 3,
+      endShare = 1.0, z0 = -0.3, z1 = 0.6, anim = 4, dissolve = "rain" },
+    { type = "rain", rate = 2, rate2 = 10, steps = 5, edge = 2, up = -0.5, spread = 1.0, fan = 0.5, curl = 0.8,
+      size = 8, set = "'`,", head = "fffbe8", z0 = -0.1, z1 = 0.6, trail = 0.8 },
+  },
+}
+
+-- Owls and hawks: a hooked beak stooping down off the bar's ends, talons
+-- raking up out of it, silver down drifting off it.
+LOOKS.birdofprey = {
+  palette = "birdofprey", fire = { "f8f8ff", "c8ccdc", "8a8ea8", "2a2c40" }, rainSet = "'.,`",
+  rain = { "ffffff", "d8dcec", "8a8ea8", "2a2c40" }, embers = "'.,`", emberRamp = { "ffffff", "fff0b0", "d0a040" },
+  wakeSet = "v", wake = { "e8e0d0", "9a8468", "2a2014" }, strideLen = 26,
+  sign = { type = "figure", shapes = { "beak" }, motion = "claw", size = 4.5, life = 1.6, reach = 0, shapeSize = 5,
+    z0 = -0.3, z1 = 0.6, anim = 3, pingpong = true, dissolve = "rain" },
+  layers = {
+    { type = "figure", shapes = { "talon" }, motion = "claw", rate = 0.8, size = 4.5, life = 1.5, reach = 0,
+      z0 = -0.3, z1 = 0.9, anim = 3, palette = "birdofprey", dissolve = "rain" },
+    { type = "figure", shapes = { "beak" }, motion = "flash", rate = 0.9, size = 5, life = 0.7, reach = 4,
+      endShare = 0.8, vy = -5, z0 = -0.2, z1 = 0.9, facing = -1, dissolve = "rain" },
+    { type = "rain", rate = 3, rate2 = 12, steps = 5, edge = 3, up = -0.3, spread = 0.5, curl = 1.0, size = 8,
+      set = "'.,`", head = "ffffff", z0 = -0.1, z1 = 0.7, trail = 0.7 },
+  },
+}
+
+-- Raptors: the sickle claw leaps out of the bar and comes at you, sickle
+-- slashes flash off its ends, blood-red streaks.
+LOOKS.raptor = {
+  palette = "raptor", fire = { "f0ffe0", "a0e070", "3a9a28", "10400c" }, rainSet = "!|/\\",
+  rain = { "ffffff", "ffb0a0", "e0302a", "5a0808" }, embers = "embers", emberRamp = { "ffffff", "ff8a6a", "b01010" },
+  wakeSet = "∴", wake = { "c8f0a0", "4a8a28", "10300a" }, strideLen = 20, wakeMirror = true,
+  sign = { type = "figure", shapes = { "sickle" }, motion = "claw", size = 4.5, life = 1.5, reach = 0, shapeSize = 5,
+    z0 = -0.3, z1 = 0.6, anim = 3, pingpong = true, dissolve = "embers" },
+  layers = {
+    { type = "figure", shapes = { "sickle" }, motion = "lunge", rate = 1.2, size = 5, life = 1.1, toward = 1.6,
+      reach = 3, spread = 0.7, z0 = -0.1, z1 = 0.3, dissolve = "embers" },
+    { type = "figure", shapes = { "sickle" }, motion = "flash", rate = 1.4, size = 4.5, life = 0.55, reach = 4,
+      endShare = 1.0, z0 = -0.2, z1 = 0.9, dissolve = "none" },
+    { type = "rain", rate = 2.5, rate2 = 16, steps = 3, edge = 3, up = 0.3, spread = 0.6, fan = 0.6, size = 7,
+      set = "!|/\\", head = "ffffff", z0 = -0.1, z1 = 0.7, trail = 0.5 },
+  },
+}
+
+-- Scorpids: a stinger arching up off each end of the bar, striking, red
+-- venom dripping off its underside, sand blowing off its top.
+LOOKS.scorpid = {
+  palette = "scorpid", fire = { "fff8d8", "f0c870", "b07a18", "4a2e06" }, rainSet = "dust",
+  rain = { "fff4d0", "e8c070", "a87a30", "3a2808" }, embers = "!:.'", emberRamp = { "ffe0d0", "ff4a3a", "800808" },
+  wakeSet = ":", wake = { "f0d890", "a07a30", "2a1c06" }, strideLen = 12,
+  sign = { type = "figure", shapes = { "stinger" }, motion = "claw", size = 4.5, life = 1.6, reach = 0, shapeSize = 5,
+    z0 = -0.3, z1 = 0.6, anim = 3, pingpong = true, dissolve = "embers" },
+  layers = {
+    { type = "figure", shapes = { "stinger" }, motion = "attach", size = 5.5, anim = 2.2, pingpong = true,
+      anchors = { { -1, 3, true, -0.2 }, { 1, 3, false, -0.2 } }, lift = 2 },
+    { type = "rain", rate = 4, rate2 = 12, steps = 5, edge = 2, up = -1.5, spread = 0.3, fan = 0.2, size = 8,
+      set = "!:.'", head = "ffd0c0", ramp = { "ffd0c0", "ff4a3a", "a00a0a", "300202" }, z0 = -0.1, z1 = 0.4,
+      trail = 0.9 },
+    { type = "rain", rate = 3, rate2 = 16, steps = 4, edge = 1, up = 0.4, spread = 1.0, curl = 0.6, size = 7,
+      set = "dust", head = "fff8e0", z0 = -0.1, z1 = 0.5, trail = 0.6 },
+  },
+}
+
+-- Carrion birds: vultures circling the plate on long fingered wings, grave
+-- dust drifting down off the bar.
+LOOKS.carrion = {
+  palette = "carrion", fire = { "f0e8ec", "a890a0", "5a4458", "201420" }, rainSet = "ash",
+  rain = { "f0e8e0", "a8988a", "5a4c44", "201814" }, embers = "ash", emberRamp = { "f0e8e0", "a8988a", "4a3c34" },
+  wakeSet = "v", wake = { "d8c8d0", "7a5a78", "201420" }, strideLen = 28,
+  sign = 1,
+  layers = {
+    { type = "figure", shapes = { "glide" }, motion = "orbit", rate = 0.45, size = 4.5, life = 6, radius = 28,
+      height = 16, spin = 0.7, anim = 1.5, pingpong = true, depth = 1.2, bob = 3 },
+    { type = "figure", shapes = { "talon" }, motion = "claw", rate = 0.6, size = 4.5, life = 1.5, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 3, dissolve = "rain" },
+    { type = "rain", rate = 3, rate2 = 12, steps = 5, edge = 2, up = -1.0, spread = 0.8, fan = 0.3, size = 8,
+      set = "ash", head = "fff8f0", z0 = -0.1, z1 = 0.5, trail = 0.9 },
+  },
+}
+
+-- Wind serpents: a long feathered serpent riding the air round the plate,
+-- lightning cracking off the bar's ends, sparks.
+LOOKS.windserpent = {
+  palette = "windserpent", fire = { "ffffff", "c8fff0", "5ae8c8", "0a5a50" }, rainSet = "storm",
+  rain = { "ffffff", "fffcc0", "ffe02a", "8a6a04" }, embers = "spark", emberRamp = { "ffffff", "fff8a0", "e0c010" },
+  wakeSet = "~", wake = { "c8fff0", "3ab8a8", "063a38" }, strideLen = 24,
+  sign = { type = "figure", shapes = { "ribbon" }, motion = "orbit", size = 3.5, life = 6, radius = 18, shapeSize = 5,
+    height = 10, spin = 1.2, anim = 3, loop = true, depth = 1.2, bob = 3 },
+  layers = {
+    { type = "figure", shapes = { "ribbon" }, motion = "orbit", rate = 0.6, size = 4, life = 4.5, radius = 20,
+      height = 12, spin = 2.2, anim = 4, loop = true, depth = 1.3, bob = 4 },
+    { type = "figure", shapes = { "bolt" }, motion = "flash", rate = 1.2, size = 4.5, life = 0.4, reach = 3,
+      endShare = 1.0, z0 = -0.1, z1 = 0.8, dissolve = "rain" },
+    { type = "rain", rate = 1.4, steps = 4, edge = 3, up = 0.3, spread = 0.5, fan = 0.6, size = 8, instant = true,
+      zig = 1.1, trail = 0.35, head = "ffffff", set = "storm", ramp = { "ffffff", "fffcc0", "ffe02a", "a08008" },
+      z0 = -0.1, z1 = 1.0 },
+    { type = "rain", rate = 4, rate2 = 18, steps = 2, edge = 0, up = 0.6, spread = 0.9, size = 7, set = "spark",
+      head = "ffffff", ramp = { "ffffff", "c8fff0", "3ae0c0" }, z0 = -0.1, z1 = 0.8, trail = 0.5 },
+  },
+}
+
+-- Core hounds: magma seething round the bar, two heads' jaws hanging under
+-- it, lava dripping off it.
+LOOKS.corehound = {
+  palette = "corehound", fire = { "fffbe0", "ffd040", "ff7010", "c02004", "3a0602" }, rainSet = "fireMid",
+  rain = { "fff8d0", "ffb020", "e04a08", "4a0a02" }, embers = "embers", emberRamp = { "ffffff", "ffd040", "ff5010", "5a0a02" },
+  wakeSet = "#%", wake = { "ffb030", "c03a08", "2a0402" }, strideLen = 20,
+  sign = 2,
+  layers = {
+    aura({ baseSet = "=*+", midSet = "()^", tipSet = "'`.", rate = 24, h0 = 2, h1 = 4, embers = 1.4 }),
+    { type = "figure", shapes = { "drip" }, motion = "hang", rate = 0.8, size = 5, life = 1.6, reach = 2,
+      spread = 0.6, z0 = 0, z1 = 0.6, anim = 3, pingpong = true, dissolve = "embers" },
+    { type = "rain", rate = 4, rate2 = 14, steps = 4, edge = 2, up = -1.3, spread = 0.4, fan = 0.2, size = 8,
+      set = "fireMid", head = "ffffff", z0 = -0.1, z1 = 0.4, trail = 0.8 },
+  },
+}
+
+-- Turtles: a plated shell heaves up out of the bar and settles, water
+-- running off it, a bubble or two.
+LOOKS.turtle = {
+  palette = "turtle", fire = { "f0fff8", "a8e8d0", "3a9a88", "0a3a34" }, rainSet = "water",
+  rain = { "ffffff", "a8f0e0", "2aa8a0", "0a3a3a" }, embers = "°.o", emberRamp = { "ffffff", "c8fff0", "4ac8b0" },
+  wakeSet = "~", wake = { "c8f0e0", "3a9a88", "0a2a28" }, strideLen = 30,
+  sign = { type = "figure", shapes = { "carapace" }, motion = "claw", size = 4.5, life = 2.4, reach = 0, shapeSize = 4,
+    z0 = -0.3, z1 = 0.5, anim = 1.2, pingpong = true, spread = 0.6, dissolve = "rain" },
+  layers = {
+    { type = "figure", shapes = { "carapace" }, motion = "claw", rate = 0.5, size = 5, life = 2.6, reach = 0,
+      z0 = -0.3, z1 = 0.6, anim = 1.2, pingpong = true, spread = 0.6, dissolve = "rain" },
+    { type = "figure", shapes = { "beak" }, motion = "flash", rate = 0.9, size = 4.5, life = 0.5, reach = 3,
+      endShare = 1.0, z0 = -0.2, z1 = 0.8, facing = -1, dissolve = "rain" },
+    { type = "rain", rate = 6, rate2 = 14, steps = 5, edge = 2, up = -1.4, spread = 0.5, fan = 0.2, size = 8,
+      set = "water", head = "ffffff", z0 = -0.1, z1 = 0.4, trail = 0.9 },
+    { type = "rain", rate = 2, rate2 = 8, steps = 3, edge = 1, up = 1.0, spread = 0.7, size = 7, set = "°.o",
+      head = "ffffff", ramp = { "ffffff", "c8fff0", "4ac8b0" }, z0 = -0.1, z1 = 0.5, trail = 0.5 },
+  },
+}
+
+-- Gorillas: heavy blows landing on the bar, cracks running out and rock
+-- thrown up, leaves shaken loose and falling.
+LOOKS.gorilla = {
+  palette = "gorilla", fire = { "f8f4ec", "c0bab0", "6a645c", "201e1a" }, rainSet = "dust",
+  rain = { "f0e8d8", "b0a490", "5a5044", "1c1814" }, embers = "dust", emberRamp = { "fff0d8", "e0a050", "6a3a14" },
+  wakeSet = "∴", wake = { "d8d0c4", "7a7064", "201c18" }, strideLen = 26, wakeMirror = true,
+  sign = { type = "figure", shapes = { "quake" }, motion = "flash", size = 4.5, life = 1.3, reach = 0, shapeSize = 5,
+    endShare = 0.0, spread = 0.6, z0 = -0.2, z1 = 0.6, dissolve = "embers" },
+  layers = {
+    { type = "figure", shapes = { "quake" }, motion = "flash", rate = 1.5, size = 5, life = 0.9, reach = 0,
+      endShare = 0.0, spread = 0.7, z0 = -0.2, z1 = 0.8, dissolve = "embers" },
+    { type = "figure", shapes = { "quake" }, motion = "flash", rate = 0.9, size = 4, life = 0.8, reach = 3,
+      endShare = 1.0, z0 = -0.2, z1 = 0.7, dissolve = "embers" },
+    { type = "rain", rate = 3, rate2 = 12, steps = 4, edge = 2, up = -0.9, spread = 1.1, fan = 0.6,
+      size = 8, set = "dust", head = "fff0d8", z0 = -0.1, z1 = 0.6, trail = 0.7 },
+  },
+}
+
+-- Totems: carved idols rise up out of the bar, runes lit, spirit fire low
+-- round it and runes drifting up.
+LOOKS.idol = {
+  palette = "idol", fire = { "e8fff8", "7af8d8", "1ab89a", "0a4a3a" }, rainSet = "rune",
+  rain = { "e8fff8", "7af8d8", "1ab89a", "0a3a30" }, embers = "*.'`", emberRamp = { "ffffff", "b8fff0", "3ae0c0" },
+  wakeSet = "∴", wake = { "c8f0e0", "3a9a88", "0a2a28" }, strideLen = 30,
+  sign = { type = "figure", shapes = { "idol" }, motion = "rise", size = 4, life = 2.4, reach = 2, shapeSize = 4,
+    vy = 3, z0 = -0.3, z1 = 0.4, anim = 1.5, pingpong = true, sway = 1, dissolve = "rain" },
+  layers = {
+    aura({ baseSet = "*+.", midSet = "*+'", tipSet = "'.·", rate = 16, h0 = 2, h1 = 3, embers = 0.6 }),
+    { type = "figure", shapes = { "idol" }, motion = "rise", rate = 0.5, size = 4.5, life = 2.4, reach = 2,
+      vy = 3, z0 = -0.3, z1 = 0.4, anim = 1.5, pingpong = true, sway = 1, dissolve = "rain" },
+    { type = "rain", rate = 2, rate2 = 8, steps = 3, edge = 1, up = 1.2, spread = 0.7, size = 7, set = "rune",
+      head = "ffffff", z0 = -0.1, z1 = 0.5, trail = 0.6 },
+  },
+}
+
+---------------------------------------------------------------------------
 -- Which look for which mob.
 ---------------------------------------------------------------------------
 -- Creature types, as UnitCreatureType returns them on an English client.
@@ -1393,17 +1801,18 @@ LOOKS.steel = {
 Themes.BY_CREATURE = {
   Demon = "hellfire", Undead = "bone", Elemental = "tempest", Giant = "monolith",
   Dragonkin = "wyrmfire", Mechanical = "circuit", Humanoid = "warband", Aberration = "void",
-  ["Not specified"] = "void", ["Gas Cloud"] = "tempest", Totem = "monolith", Beast = "wild",
+  ["Not specified"] = "void", ["Gas Cloud"] = "tempest", Totem = "idol", Beast = "wild",
 }
 Themes.NONE = { Critter = true, ["Wild Pet"] = true, ["Non-combat Pet"] = true }
 -- Beast families (UnitCreatureFamily).
 Themes.BY_FAMILY = {
-  Wolf = "fang", Cat = "fang", Hyena = "fang", Raptor = "fang", Fox = "fang", Devilsaur = "fang",
-  Bear = "brute", Boar = "brute", Gorilla = "brute", Rhino = "brute", Ravager = "brute", Clefthoof = "brute",
-  Spider = "venom", Scorpid = "venom", Silithid = "venom", Wasp = "venom", ["Nether Ray"] = "venom",
-  Bat = "gale", Owl = "gale", ["Carrion Bird"] = "gale", ["Wind Serpent"] = "gale", Dragonhawk = "gale",
-  Crocolisk = "tide", Turtle = "tide", Crab = "tide", Serpent = "tide",
-  ["Core Hound"] = "hellfire", Felhunter = "felfire",
+  Wolf = "fang", Fox = "fang", Devilsaur = "fang", Cat = "cat", Hyena = "hyena", Raptor = "raptor",
+  Bear = "brute", Rhino = "brute", Ravager = "brute", Clefthoof = "brute", Boar = "boar", Gorilla = "gorilla",
+  Spider = "venom", Silithid = "venom", Wasp = "venom", ["Nether Ray"] = "venom", Scorpid = "scorpid",
+  Bat = "gale", Dragonhawk = "gale", Owl = "birdofprey", ["Bird of Prey"] = "birdofprey",
+  ["Carrion Bird"] = "carrion", ["Wind Serpent"] = "windserpent", Tallstrider = "tallstrider",
+  Crocolisk = "tide", Serpent = "tide", Crab = "crab", Turtle = "turtle",
+  ["Core Hound"] = "corehound", Felhunter = "felfire",
 }
 -- Player classes (UnitClass's second return).
 Themes.BY_CLASS = {
@@ -1414,16 +1823,63 @@ Themes.BY_CLASS = {
 
 Themes.ORDER = { "hellfire", "felfire", "bone", "rime", "fang", "brute", "venom", "gale", "tide", "wild",
   "tempest", "monolith", "wyrmfire", "circuit", "warband", "void", "radiant", "shade", "arcane", "bloom",
-  "jade", "steel" }
+  "jade", "steel", "boar", "cat", "hyena", "crab", "tallstrider", "birdofprey", "raptor", "scorpid", "carrion",
+  "windserpent", "corehound", "turtle", "gorilla", "idol" }
+
+-- Creature types by their ID (UnitCreatureType's second return, where the
+-- game gives one), so a client in another language still gets the right look.
+Themes.TYPE_BY_ID = {
+  [1] = "Beast", [2] = "Dragonkin", [3] = "Demon", [4] = "Elemental", [5] = "Giant", [6] = "Undead",
+  [7] = "Humanoid", [8] = "Critter", [9] = "Mechanical", [10] = "Not specified", [11] = "Totem",
+  [12] = "Non-combat Pet", [13] = "Gas Cloud", [14] = "Wild Pet", [15] = "Aberration",
+}
+-- Beast families by their ID (UnitCreatureFamily's second return, where given).
+Themes.FAMILY_BY_ID = {
+  [1] = "Wolf", [2] = "Cat", [3] = "Spider", [4] = "Bear", [5] = "Boar", [6] = "Crocolisk", [7] = "Carrion Bird",
+  [8] = "Crab", [9] = "Gorilla", [11] = "Raptor", [12] = "Tallstrider", [15] = "Felhunter", [20] = "Scorpid",
+  [21] = "Turtle", [24] = "Bat", [25] = "Hyena", [26] = "Owl", [27] = "Wind Serpent", [30] = "Dragonhawk",
+  [31] = "Ravager", [34] = "Nether Ray", [35] = "Serpent", [39] = "Devilsaur", [41] = "Silithid", [43] = "Rhino",
+  [44] = "Wasp", [45] = "Core Hound",
+}
+-- the same names in lower case, so "Wind serpent" or "CORE HOUND" match too
+local function lowerKeys(t)
+  local out = {}
+  for k, v in pairs(t) do out[k:lower()] = v end
+  return out
+end
+local familyLower, typeLower
 
 -- The look for a mob: class for players, then beast family, then creature
--- type. Any of them may be nil (unreadable or secret). Critters and pets get
--- none (nil).
-function Themes.pick(classFile, family, creatureType)
+-- type. Any of them may be nil (unreadable or secret). The family and type
+-- are matched by their English name first (exactly, then in any case), then
+-- by their ID, so a wrong or missing ID never changes what an English client
+-- shows. Critters and pets get none (nil).
+function Themes.pick(classFile, family, creatureType, typeId, familyId)
   if classFile and Themes.BY_CLASS[classFile] then return Themes.BY_CLASS[classFile] end
-  if family and Themes.BY_FAMILY[family] then return Themes.BY_FAMILY[family] end
-  if creatureType and Themes.NONE[creatureType] then return nil end
-  if creatureType and Themes.BY_CREATURE[creatureType] then return Themes.BY_CREATURE[creatureType] end
+  local byFamily, byType = Themes.BY_FAMILY, Themes.BY_CREATURE
+  if not familyLower then familyLower, typeLower = lowerKeys(byFamily), lowerKeys(byType) end
+  if type(family) == "string" then
+    local look = byFamily[family] or familyLower[family:lower()]
+    if look then return look end
+  end
+  if familyId and Themes.FAMILY_BY_ID[familyId] then
+    local look = byFamily[Themes.FAMILY_BY_ID[familyId]]
+    if look then return look end
+  end
+  local ct
+  if type(creatureType) == "string" then
+    if Themes.NONE[creatureType] or byType[creatureType] then ct = creatureType
+    else
+      local low = creatureType:lower()
+      for k in pairs(Themes.NONE) do if k:lower() == low then ct = k end end
+      if not ct and typeLower[low] then
+        for k in pairs(byType) do if k:lower() == low then ct = k end end
+      end
+    end
+  end
+  if not ct and typeId then ct = Themes.TYPE_BY_ID[typeId] end
+  if ct and Themes.NONE[ct] then return nil end
+  if ct and byType[ct] then return byType[ct] end
   return "void"
 end
 
@@ -1644,6 +2100,23 @@ local function compileQuiet(t)
       end
     end
   end
+  -- a look can name its own signature (0.74): a layer of its own by number,
+  -- or a piece written just for the quiet form, used as written. Otherwise
+  -- the first piece that climbs out of the bar.
+  local own = t.sign
+  if type(own) == "number" then
+    local L = t.layers[own]
+    assert(L and L.type == "figure" and not L.persistent, "a look's sign is one of its moving figures")
+    sign = quietCopy(L, 0.3)
+    sign.shapeSize = (L.shapeSize or 7) - 2
+    sign.size = L.size * 0.95
+    sign.most = 1
+  elseif own then
+    assert(own.type == "figure" and not own.persistent, "a look's sign is a moving figure")
+    sign = quietCopy(own, 0.3)
+    -- one at a time: a long-lived piece (a vulture circling) never doubles up
+    sign.most = 1
+  end
   for _, L in ipairs(t.layers) do
     if not sign and L.type == "figure" and (L.motion == "claw" or L.motion == "rise") then
       -- drawn on a smaller grid: a smaller piece, in fewer glyphs
@@ -1710,6 +2183,11 @@ function Themes.compile(name)
     L.react = true
     t.reactions[key] = { L = L, li = r.li, count = r.count }
     t.byLayer[r.li] = L
+  end
+  if type(look.sign) == "table" then
+    t.sign = compileLayer(look.sign, look, palette)
+  else
+    t.sign = look.sign
   end
   t.quiet = compileQuiet(t)
   thinFull(t)

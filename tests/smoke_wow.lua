@@ -160,6 +160,37 @@ for i, ct in ipairs({ "Critter", "Wild Pet", "Non-combat Pet" }) do
   MOBS[u] = nil
 end
 
+-- 0.74: a mob whose kind is secret when its plate comes in gets its own look
+-- once the kind can be read, within 8 seconds; after that it keeps what it has
+do
+  local function addMob(u, m)
+    MOBS[u] = m
+    local plate, bar = CreateFrame(), CreateFrame()
+    bar.w, bar.h, bar.es, bar.cx, bar.cy = 100, 9, 1, 900, 700
+    plate.UnitFrame = { healthBar = bar }
+    plates[u], bars[u] = plate, bar
+    fire("NAME_PLATE_UNIT_ADDED", u)
+    return assert(unitEm[u], u .. " got no effect")
+  end
+  local function look(u) return sim.eTheme[unitEm[u]].name end
+  addMob("nameplate31", { type = "SECRET", family = "SECRET" })
+  assert(look("nameplate31") == "void", "a secret mob starts on the neutral look")
+  for _ = 1, 30 do frame(1 / 60) end
+  MOBS.nameplate31 = { type = "Beast", family = "Boar" }
+  for _ = 1, 120 do frame(1 / 60) end
+  assert(look("nameplate31") == "boar", "a mob read late got " .. look("nameplate31"))
+  addMob("nameplate32", { type = "SECRET", family = "SECRET" })
+  for _ = 1, 9 * 60 do frame(1 / 60) end
+  MOBS.nameplate32 = { type = "Beast", family = "Boar" }
+  for _ = 1, 120 do frame(1 / 60) end
+  assert(look("nameplate32") == "void", "a mob read after 8 s should keep its look, not flip mid-fight")
+  for _, u in ipairs({ "nameplate31", "nameplate32" }) do
+    fire("NAME_PLATE_UNIT_REMOVED", u)
+    assert(unitEm[u] == nil, u .. " not removed")
+    MOBS[u] = nil
+  end
+end
+
 for _ = 1, 120 do frame(1 / 60) end
 
 -- frames: behind the plate, anchored to the bar, at the bar's scale

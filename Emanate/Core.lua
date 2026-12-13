@@ -1713,7 +1713,7 @@ spawn.figure = function(sim, e, L, li, slot)
   elseif motion == "crawl" then
     local side = rnd(sim) < 0.5 and -1 or 1
     sim.iX[n] = side * (w + figW * 0.5)
-    sim.iY[n] = h + (L.lift or 0) * g
+    sim.iY[n] = h + NAME_ROOM + (L.lift or 0) * g   -- the rail above the name (see _updateFigure)
     sim.iVX[n] = -side * L.speed * g * (0.75 + rnd(sim) * 0.5)
     sim.iMirror[n] = (side > 0) ~= (L.facing < 0)
     sim.iLife[n] = (2 * w + figW) / (L.speed * g) * 1.2
@@ -2009,7 +2009,11 @@ function Sim:_updateFigure(n, e, dt)
   elseif motion == "crawl" then
     bx = bx + self.iVX[n] * dt * (1 + self.eEnergy[e] * 0.5)
     self.iX[n] = bx
-    by = h + (L.lift or 0) * g + math.abs(sin(age * L.anim * pi)) * L.hop * g
+    -- it runs along a rail clear above the name, never through it: a piece
+    -- nearer you is drawn lower (see project), so it runs that much higher
+    by = h + NAME_ROOM + scale * 0.6 + (L.lift or 0) * g + (z > 0 and z * self.lift or 0)
+      + math.abs(sin(age * L.anim * pi)) * L.hop * g
+    clipLow = h
     frame = figFrame(self, n, L, age)
     -- leaving the bar's far end: done
     if (self.iVX[n] > 0 and bx > w + fig.w * scale * 0.4) or (self.iVX[n] < 0 and bx < -w - fig.w * scale * 0.4)
@@ -2096,7 +2100,9 @@ function Sim:_updateFigure(n, e, dt)
     if f >= 1 then idissolve(self, n, L.dissolve == "rain" and 1 or (L.dissolve == "embers" and 2 or 0)) return end
   elseif motion == "hang" then
     local down = smooth(f / 0.3) - smooth((f - 0.7) / 0.3)
-    by = -h + figH - (figH + self.iA[n]) * down + 0
+    -- it drops from inside the bar until the whole figure hangs clear below
+    -- it (and below the faded strip under the bar), then draws back up
+    by = -h + figH - (2 * figH + 3 + scale * 0.5 + self.iA[n]) * down
     bx = bx + sin(age * L.swayRate + self.iPh2[n]) * L.sway * g * dt
     self.iX[n] = bx
     clipHigh = -h

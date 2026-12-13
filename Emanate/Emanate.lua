@@ -90,6 +90,8 @@ local dotMap                               -- glow style: every glyph to a spark
 local SPRITE_K = ns.SPRITE_K or 1
 local emFrames, emUnit, emBar, emBarless, emScale, emBlend = {}, {}, {}, {}, {}, {}
 local emHitT, emCastKind, emRepick = {}, {}, {}
+local emUnreadT = {}        -- when a mob whose kind couldn't be read was added (false: read)
+local UNREAD_WINDOW, UNREAD_PER_POLL = 8, 4
 -- where the bar's position on screen was last read from ("bar", "own frame",
 -- "plate" or false), and the plate, for the fallbacks
 local emPosFrom, emPlate = {}, {}
@@ -136,6 +138,17 @@ local function safe(fn, a, b)
   local ok, v = pcall(fn, a, b)
   if not ok or v == nil or issecret(v) then return nil end
   return v
+end
+
+-- The same for a call that gives two values (a name and an ID): each nil if
+-- unreadable or secret.
+local function safe2(fn, a)
+  if not fn then return nil, nil end
+  local ok, v, w = pcall(fn, a)
+  if not ok then return nil, nil end
+  if v ~= nil and issecret(v) then v = nil end
+  if w ~= nil and issecret(w) then w = nil end
+  return v, w
 end
 
 local function getField(t, k) return t[k] end
@@ -187,7 +200,7 @@ local function createPool()
     behind(f)
     f:Hide()
     emFrames[e], emUnit[e], emBar[e], emBarless[e], emScale[e], emBlend[e] = f, false, false, false, 1, "ADD"
-    emHitT[e], emCastKind[e], emRepick[e] = 0, 0, false
+    emHitT[e], emCastKind[e], emRepick[e], emUnreadT[e] = 0, 0, false, false
     emPosFrom[e], emPlate[e] = false, false
     sgTarget[e], sgCombat[e], sgTapped[e], sgRare[e], sgOnYou[e] = 0, 0, 0, 0, 0
     geSeen[e], geOnYou[e], geOnPet[e], geHealer[e], geOom[e], geNemesis[e], geTeam[e] = -99, 0, 0, 0, 0, 0, 0
@@ -500,20 +513,27 @@ local function classOf(unit)
 end
 
 local lookGuessed = false   -- the last look was picked for a player whose class couldn't be read
+local lookUnread = false    -- the last look was picked for a mob whose kind couldn't be read
 local function lookFor(unit)
-  lookGuessed = false
+  lookGuessed, lookUnread = false, false
   if unit ~= "test" then
     local classFile
-    if safe(UnitIsPlayer, unit) == true then
+    local player = safe(UnitIsPlayer, unit) == true
+    if player then
       classFile = classOf(unit)
       lookGuessed = classFile == nil
     end
-    local family = safe(UnitCreatureFamily, unit)
-    local ctype = safe(UnitCreatureType, unit)
+    local family, familyId = safe2(UnitCreatureFamily, unit)
+    local ctype, typeId = safe2(UnitCreatureType, unit)
     if type(family) ~= "string" then family = nil end
     if type(ctype) ~= "string" then ctype = nil end
+    if type(familyId) ~= "number" then familyId = nil end
+    if type(typeId) ~= "number" then typeId = nil end
+    -- a mob the game wouldn't name yet (secret or not loaded): it gets a
+    -- look for now and its own once it can be read (see the slow loop)
+    lookUnread = not player and ctype == nil and typeId == nil and family == nil and familyId == nil
     -- nil: no effect (critters and pets)
-    local name = Themes.pick(classFile, family, ctype)
+    local name = Themes.pick(classFile, family, ctype, typeId, familyId)
     if name == nil then return nil end
     return compiled[name] or compiled.void
   end
@@ -614,6 +634,7 @@ local function addPlate(unit)
   emUnit[e], emBar[e], emBarless[e], emBlend[e] = unit, bar, barless, blendFor(theme)
   emPlate[e] = plate
   emRepick[e] = lookGuessed
+  emUnreadT[e] = lookUnread and now() or false
   unitEm[unit] = e
   resetSignals(e)
   sim:setReach(e, db.size)
@@ -786,6 +807,7 @@ local function onUpdate(_, elapsed)
   slowTimer = slowTimer + elapsed
   if slowTimer > 0.25 then
     slowTimer = 0
+    local readds = 0
     for e = 1, MAX_EM do
       if emBar[e] then
         poll(e)
@@ -795,6 +817,23 @@ local function onUpdate(_, elapsed)
           local u = emUnit[e]
           removePlate(u)
           addPlate(u)
+        -- a mob whose kind couldn't be read: for a few seconds, look again,
+        -- and once it reads, give it its own look (a few plates a poll)
+        elseif emUnreadT[e] and emUnit[e] then
+          if now() - emUnreadT[e] > UNREAD_WINDOW then
+            emUnreadT[e] = false
+          elseif readds < UNREAD_PER_POLL then
+            local u = emUnit[e]
+            local ctype, typeId = safe2(UnitCreatureType, u)
+            local family, familyId = safe2(UnitCreatureFamily, u)
+            if type(ctype) == "string" or type(typeId) == "number" or type(family) == "string"
+               or type(familyId) == "number" then
+              readds = readds + 1
+              emUnreadT[e] = false
+              removePlate(u)
+              addPlate(u)
+            end
+          end
         end
       end
     end

@@ -49,8 +49,9 @@ end
 -- The looks
 -------------------------------------------------------------------------------
 test("every look compiles, and every figure fits its cell budget", function()
-  -- 22 since 0.65: mote and sigil were cut when the looks were reworked
-  assert(#Themes.ORDER == 22, "22 looks")
+  -- 22 since 0.65 (mote and sigil were cut when the looks were reworked);
+  -- 36 since 0.74, with a look for each beast family and one for totems
+  assert(#Themes.ORDER == 36, "36 looks")
   for _, name in ipairs(Themes.ORDER) do
     local t = looks[name]
     assert(t and #t.layers > 0 and #t.layers <= 16, name)
@@ -130,6 +131,39 @@ test("each look is its own: no two share the same figures and palette", function
   end
 end)
 
+test("0.74: the picker reads IDs and any casing, family before type, and each beast family is its own", function()
+  local P = Themes.pick
+  -- by ID, where the name can't be read or is in another language
+  assert(P(nil, nil, nil, 3) == "hellfire" and P(nil, nil, nil, 11) == "idol")
+  assert(P(nil, nil, "Wildtier", 1) == "wild", "a German beast goes by its ID")
+  assert(P(nil, nil, nil, 1, 5) == "boar" and P(nil, "Wildschwein", "Wildtier", 1, 5) == "boar")
+  assert(P(nil, nil, nil, 8) == nil, "a critter by ID still gets nothing")
+  -- an unknown ID falls through to the neutral look
+  assert(P(nil, nil, nil, 99, 99) == "void")
+  -- any casing
+  assert(P(nil, "wind serpent", "beast") == "windserpent" and P(nil, "CORE HOUND", nil) == "corehound")
+  assert(P(nil, nil, "critter") == nil and P(nil, nil, "TOTEM") == "idol")
+  -- the family wins over the type, even one that gets nothing
+  assert(P(nil, "Felhunter", "Demon") == "felfire" and P(nil, "Crab", "Critter") == "crab")
+  -- every family a beast can be on Forever has a look of its own
+  local seen = {}
+  for _, fam in ipairs({ "Bat", "Bear", "Boar", "Carrion Bird", "Cat", "Crab", "Crocolisk", "Gorilla", "Hyena",
+    "Owl", "Raptor", "Scorpid", "Spider", "Tallstrider", "Turtle", "Wind Serpent", "Wolf" }) do
+    local l = P(nil, fam, "Beast")
+    assert(l and Themes.LOOKS[l], fam .. " has no look")
+    assert(not seen[l], fam .. " shares " .. l .. " with " .. tostring(seen[l]))
+    seen[l] = fam
+  end
+  assert(P(nil, "Bird of Prey", "Beast") == "birdofprey")
+  -- every family and type ID names something the picker knows
+  for id, fam in pairs(Themes.FAMILY_BY_ID) do assert(Themes.BY_FAMILY[fam], "family " .. id) end
+  for id, ct in pairs(Themes.TYPE_BY_ID) do
+    assert(Themes.BY_CREATURE[ct] or Themes.NONE[ct], "type " .. id)
+  end
+  for fam, l in pairs(Themes.BY_FAMILY) do assert(Themes.LOOKS[l], fam) end
+  for ct, l in pairs(Themes.BY_CREATURE) do assert(Themes.LOOKS[l], ct) end
+end)
+
 test("the look fits the mob: class, then beast family, then creature type", function()
   local P = Themes.pick
   -- the complaint: a coyote (a wolf-family beast) must not get a swarm
@@ -145,7 +179,8 @@ test("the look fits the mob: class, then beast family, then creature type", func
   assert(P(nil, nil, nil) == "void" and P(nil, nil, "Something new") == "void")
   -- critters and pets get nothing (0.65: their old look went with the creatures)
   assert(P(nil, nil, "Critter") == nil and P(nil, nil, "Wild Pet") == nil and P(nil, nil, "Non-combat Pet") == nil)
-  assert(P(nil, nil, "Totem") == "monolith")
+  -- totems have their own carved idol since 0.74 (they shared the giants' look)
+  assert(P(nil, nil, "Totem") == "idol")
   -- every creature type gets a different look from the others that fight
   local seen = {}
   for _, ct in ipairs({ "Demon", "Undead", "Elemental", "Giant", "Dragonkin", "Mechanical",
@@ -994,6 +1029,77 @@ test("climbing figures reach clear of the name, never stuck in the faded zone", 
   assert(nLooks >= 8, "looks with climbing figures: " .. nLooks)
 end)
 
+-- 0.74: the motions no look used before. A crawler runs along a rail clear
+-- above the name (it used to run on the bar, where it would only be faded
+-- out), the nearest ones included; a hanging figure drops until the whole of
+-- it shows below the bar and the faded strip under it.
+test("crawlers run clear above the name, and hanging figures show whole below the bar", function()
+  local crawl, hang = 0, 0
+  for _, name in ipairs(Themes.ORDER) do
+    local motions = {}
+    for _, L in ipairs(looks[name].layers) do
+      if L.type == "figure" then motions[L.motion] = true end
+    end
+    for _, strokes in ipairs({ false, true }) do
+      if motions.crawl or motions.hang then
+        local sim, e = newSim(name, 55, 3)
+        sim:setStrokes(strokes)
+        local clear, faded, low, whole, part = 0, 0, 0, 0, 0
+        local h = sim.eH[e]
+        -- coming at you (the nearest pieces are drawn lowest)
+        run(sim, e, 900, function() sim:setSignals(e, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0); sim:setTrend(e, 1) end,
+          function()
+            for n = 1, sim.maxInst do
+              local L = sim.iAlive[n] and sim.iType[n] == Core.I.FIG and layerOf(sim, n)
+              local f = L and sim.iAge[n] / sim.iLife[n]
+              if L and L.motion == "crawl" and sim.iAge[n] > 0.3 then
+                for _, i in ipairs(cellsOf(sim, n)) do
+                  if sim.pVis[i] and sim.pA[i] > 0.05 then
+                    if Core.inClearZone(sim, i, e) then faded = faded + 1 else clear = clear + 1 end
+                  end
+                end
+              elseif L and L.motion == "hang" and f > 0.35 and f < 0.65 then
+                local shown, n0 = 0, 0
+                -- what this frame of it draws: its strokes, or its glyphs
+                local fig, fr = sim.iFig[n], sim.iFrame[n]
+                if strokes and fig.ns > 0 then n0 = fig.sn[fr]
+                else
+                  for k = 1, fig.n do if fig.frames[fr][k] > 0 then n0 = n0 + 1 end end
+                end
+                local base, need = (n - 1) * Core.MAXC, math.max(fig.n, fig.ns)
+                for k = 1, need do
+                  local i = sim.iCell[base + k]
+                  if sim.pAlive[i] and sim.pInst[i] == n and sim.pVis[i] then
+                    shown = shown + 1
+                    local _, y = localPos(sim, i, e)
+                    if y > -h - 3 then low = low + 1 end
+                  end
+                end
+                if n0 > 0 then
+                  if shown >= n0 * 0.9 then whole = whole + 1 else part = part + 1 end
+                end
+              end
+            end
+          end)
+        if motions.crawl then
+          crawl = crawl + 1
+          assert(clear > 0, name .. ": no crawler seen")
+          assert(faded <= clear * 0.05, string.format("%s: %d of %d crawler glyphs under the name", name, faded,
+            faded + clear))
+        end
+        if motions.hang then
+          hang = hang + 1
+          assert(whole > 0, name .. ": no hanging figure seen")
+          assert(part <= whole * 0.1, string.format("%s: a hanging figure was cut short %d times in %d", name, part,
+            part + whole))
+          assert(low == 0, name .. ": a hanging glyph reached up into the bar")
+        end
+      end
+    end
+  end
+  assert(crawl >= 2 and hang >= 1, "looks with crawlers and hanging figures")
+end)
+
 test("orbit: circling figures go round the bar and name, never across them", function()
   local looks_ = {}
   for _, name in ipairs(Themes.ORDER) do
@@ -1677,6 +1783,40 @@ test("the quiet form: the look's own element and signature piece, small and calm
     assert(quiet < full * 0.75, string.format("%s: quiet costs %.0f%% of full", name, quiet / full * 100))
     assert(quiet / 240 < 180, string.format("%s: quiet averages %.0f pieces", name, quiet / 240))
   end
+end)
+
+-- 0.74: a look can name its quiet form's signature; it is always the look's
+-- own piece, small, and one at a time.
+test("a look's own signature: the quiet form wears it, small and one at a time", function()
+  local named = 0
+  for _, name in ipairs(Themes.ORDER) do
+    local look = Themes.LOOKS[name]
+    if look.sign then
+      named = named + 1
+      local q = looks[name].quiet
+      local sign = q.L[q.n]
+      assert(sign.type == "figure" and not sign.persistent, name .. ": its sign isn't a moving figure")
+      local want = type(look.sign) == "table" and look.sign.shapes or look.layers[look.sign].shapes
+      assert(sign.kinds[1] == want[1], name .. ": the quiet form doesn't wear its sign")
+      assert(sign.shapeSize < 7 and sign.most == 1, name .. ": its sign should be small and one at a time")
+      local sim, es = newPull(3, function() return name end, 400)
+      for _, e in ipairs(es) do signals(sim, e, 0, 0) end
+      tickN(sim, 60)
+      local e, most, seen = es[2], 0, 0
+      for _ = 1, 600 do
+        tickN(sim, 1)
+        local alive = 0
+        for n = 1, sim.maxInst do
+          if sim.iAlive[n] and sim.iEm[n] == e and sim.iLayer[n] == Themes.QUIET_LI + 1 then alive = alive + 1 end
+        end
+        if alive > most then most = alive end
+        if alive > 0 then seen = seen + 1 end
+      end
+      assert(seen > 300, name .. ": its sign is seldom there")
+      assert(most <= 2, name .. ": its sign doubled up (" .. most .. " at once)")
+    end
+  end
+  assert(named >= 10, "looks with a named sign: " .. named)
 end)
 
 test("a quiet mob is never bare: its signature piece is always there, one at a time", function()
