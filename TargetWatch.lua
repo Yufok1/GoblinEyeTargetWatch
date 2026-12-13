@@ -286,11 +286,13 @@ local nameFont = rowFont("GoblinEyeRowName", 15)
 local targetFont = rowFont("GoblinEyeRowTarget", 15)
 local infoFont = rowFont("GoblinEyeRowInfo", 12)
 local tagFont = rowFont("GoblinEyeRowTag", 10)
+local hpFont = rowFont("GoblinEyeRowHp", 11)
 
 -- A row has three bands: name and who it's on; health and range; the cast
 -- and a few gray tags. Color is kept for who the enemy is on.
 local rowWidth, rowLeft, rowRight = panelWidth - 16, 40, 10
-local healthWidth = 220
+local healthWidth = 150
+local infoLeft = rowLeft + healthWidth + 8
 local function stripe(row, layer, sub, x, width)
     local t = row:CreateTexture(nil, layer, nil, sub)
     t:SetPoint("TOPLEFT", row.surface, "TOPLEFT", x, 0)
@@ -337,9 +339,12 @@ local function makeRow()
     row.marker:SetSize(15, 15)
     row.marker:SetPoint("TOPRIGHT", -138, -4)
     row.marker:Hide()
-    row.health = addBar(row, rowLeft, -25, healthWidth, 10)
+    row.health = addBar(row, rowLeft, -25, healthWidth, 12)
+    -- Health as a number, inside the bar; level and class right after it.
+    row.hpText = textAt(row.health, hpFont, "RIGHT", -3, 0, 60, "RIGHT")
+    row.info = textAt(row, infoFont, "TOPLEFT", infoLeft, -24, 110, "LEFT")
     -- Mana, energy or rage: a thin strip directly under health.
-    row.power = addBar(row, rowLeft, -35, healthWidth, 2)
+    row.power = addBar(row, rowLeft, -37, healthWidth, 2)
     row.power:Hide()
     row.range = textAt(row, infoFont, "TOPRIGHT", -22, -23, 100, "RIGHT")
     -- Range trend: down while the gap closes, up while it opens.
@@ -747,8 +752,82 @@ local function addText(parts, value)
     end
 end
 
-local function updateIdentity(row, unit, player, className, rank)
+-- The row's info line: level in WoW's difficulty color, then the class in
+-- its class color (or a mob's rank or type). A value the game hides is
+-- handed to the font string unread; if even that fails, the level reads
+-- "Lv ??" and the class is left out.
+local function toHex(r, g, b)
+    local function h(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
+    return ("%02x%02x%02x"):format(h(r), h(g), h(b))
+end
+
+local function classHex(classFile)
+    if issecretvalue(classFile) or type(classFile) ~= "string" then return nil end
+    local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
+    if type(c) == "table" and type(c.r) == "number" then return toHex(c.r, c.g, c.b) end
+    return nil
+end
+
+local function updateInfo(row, unit, level, levelHex, player, className, classFile, rank)
+    local plain, fmt, args = {}, {}, {}
+    local function add(text)
+        plain[#plain + 1] = text
+        fmt[#fmt + 1] = (text:gsub("%%", "%%%%"))
+    end
+    if issecretvalue(level) then
+        plain[#plain + 1] = "Lv ??"
+        fmt[#fmt + 1] = "Lv %d"
+        args[#args + 1] = level
+    elseif type(level) == "number" and level > 0 then
+        add(("|cff%sLv %d|r"):format(levelHex or "ffffff", level))
+    else
+        add("Lv ??")
+    end
+    if player then
+        if issecretvalue(className) then
+            fmt[#fmt + 1] = "%s"
+            args[#args + 1] = className
+        elseif type(className) == "string" and className ~= "" then
+            local hex = classHex(classFile)
+            add(hex and ("|cff%s%s|r"):format(hex, className) or className)
+        end
+    else
+        local kind = not issecretvalue(rank) and ranks[rank] or nil
+        if not kind then
+            local creature = UnitCreatureType(unit)
+            if not issecretvalue(creature) and type(creature) == "string" and creature ~= "" then kind = creature end
+        end
+        if kind then add("|cffc8d0d4" .. kind .. "|r") end
+    end
+    if #args > 0 and pcall(row.info.SetFormattedText, row.info, table.concat(fmt, "  "), unpack(args)) then
+        return
+    end
+    row.info:SetText(table.concat(plain, "  "))
+end
+
+-- Health as a whole percent inside the bar. A hidden amount goes through
+-- WoW's own percent reading, when it has one; otherwise the bar alone shows.
+local function setHpText(row, unit, health, maxHealth)
+    if type(health) == "number" and type(maxHealth) == "number"
+        and not issecretvalue(health) and not issecretvalue(maxHealth) then
+        if maxHealth > 0 then
+            row.hpText:SetText(("%d%%"):format(math.floor(health / maxHealth * 100 + 0.5)))
+        else
+            row.hpText:SetText("")
+        end
+        return
+    end
+    local curve = CurveConstants and CurveConstants.ScaleTo100
+    if curve and UnitHealthPercent then
+        local ok, pct = pcall(UnitHealthPercent, unit, true, curve)
+        if ok and pct ~= nil and pcall(row.hpText.SetFormattedText, row.hpText, "%.0f%%", pct) then return end
+    end
+    row.hpText:SetText("")
+end
+
+local function updateIdentity(row, unit, player, className, rank, classFile)
     local parts = {}
+    local levelHex
     local level = UnitLevel(unit)
     if not issecretvalue(level) and type(level) == "number" then
         if level > 0 then
@@ -756,8 +835,8 @@ local function updateIdentity(row, unit, player, className, rank)
             -- WoW's own level colors: gray is no threat, red is far above you.
             local ok, color = pcall(GetQuestDifficultyColor, level)
             if ok and type(color) == "table" and type(color.r) == "number" then
-                local function hex(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
-                parts[1] = ("|cff%02x%02x%02x%s|r"):format(hex(color.r), hex(color.g), hex(color.b), parts[1])
+                levelHex = toHex(color.r, color.g, color.b)
+                parts[1] = ("|cff%s%s|r"):format(levelHex, parts[1])
             end
         elseif level == -1 then
             parts[1] = "Lv ??"
@@ -776,6 +855,7 @@ local function updateIdentity(row, unit, player, className, rank)
     if player and issecretvalue(className) then
         pcall(row.identity.SetText, row.identity, className)
     end
+    updateInfo(row, unit, level, levelHex, player, className, classFile, rank)
     local mark = GetRaidTargetIndex(unit)
     if not issecretvalue(mark) and type(mark) == "number" and mark >= 1 and mark <= 8 then
         row.marker:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. mark)
@@ -1650,6 +1730,8 @@ local function updateGhostRow(row, ghost, now)
     row.range:SetText(("%s · %ds"):format(ghost.vanished and "Vanished" or "Out of range", left))
     row.range:SetTextColor(0.85, 0.72, 0.45)
     row.identity:SetText(ghost.identity or "Enemy player")
+    row.info:SetText("")
+    row.hpText:SetText("")
     row.onName, row.behind, row.allyNames, row.clickNote = nil, false, nil, nil
     row.ghostNote = ghost.vanished and "Vanished: maybe stealthed" or "Out of range: holding its slot"
     paintOn(row, nil, nil)
@@ -1701,7 +1783,11 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     className, classFile = UnitClass(unit)
     local rank
     if not player then rank = UnitClassification(unit) end
-    updateIdentity(row, unit, player, className, rank)
+    updateIdentity(row, unit, player, className, rank, classFile)
+    -- The info line takes what the range leaves free.
+    local okW, rangeWidth = pcall(row.range.GetStringWidth, row.range)
+    if not okW or type(rangeWidth) ~= "number" or issecretvalue(rangeWidth) then rangeWidth = 100 end
+    row.info:SetWidth(math.max(40, rowWidth - 22 - rangeWidth - 8 - infoLeft))
     local maxHealth = UnitHealthMax(unit)
     local health = UnitHealth(unit)
     if exists(maxHealth) and exists(health) then
@@ -1716,6 +1802,7 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
         row.health:SetMinMaxValues(0, 1)
         row.health:SetValue(0)
     end
+    setHpText(row, unit, health, maxHealth)
 
     row.enemyHealer = player and addon.IsEnemyHealer and addon.IsEnemyHealer(unit) or false
     updatePower(row, unit)

@@ -16,6 +16,11 @@ local knownInterrupts = {
     ["silencing shot"] = true,
     ["feral charge"] = true,
 }
+-- Used only when nothing above is found: a warlock without a Felhunter out
+-- falls back to Death Coil (Spell Lock wins whenever the Felhunter is out).
+local fallbackInterrupts = {
+    ["death coil"] = true,
+}
 
 addon.Interrupt = nil
 local lastReadyAt = 0
@@ -24,12 +29,13 @@ local lastReadyMode = "none"
 local interruptRangeProbed = {}
 local interruptCdProbed = {}
 
-local function matchesInterrupt(name, override)
+local function matchesInterrupt(name, override, fallback)
     if type(name) ~= "string" or name == "" then return false end
     local low = name:lower()
     if override and override ~= "" then
-        return low == override
+        return not fallback and low == override
     end
+    if fallback then return fallbackInterrupts[low] == true end
     return knownInterrupts[low] == true
 end
 
@@ -67,7 +73,7 @@ function addon.RefreshRangeProbes()
     else
         override = ""
     end
-    local foundInterrupt = nil
+    local foundInterrupt, foundFallback = nil, nil
     local okLines, numLines = pcall(C_SpellBook.GetNumSpellBookSkillLines)
     if okLines and not issecretvalue(numLines) and type(numLines) == "number" then
         for skill = 1, numLines do
@@ -96,6 +102,17 @@ function addon.RefreshRangeProbes()
                                 name = info.name,
                             }
                         end
+                        if not foundFallback and not isLow and okInfo and not issecretvalue(info)
+                            and type(info) == "table" and not issecretvalue(info.name)
+                            and matchesInterrupt(info.name, override, true) then
+                            foundFallback = {
+                                slot = slot,
+                                bank = playerBook,
+                                bankName = "player",
+                                spellID = item.spellID,
+                                name = info.name,
+                            }
+                        end
                         local okHarm, harmful = pcall(C_SpellBook.IsSpellBookItemHarmful, slot, playerBook)
                         if not seenSpells[item.spellID] and not isLow
                             and okHarm and not issecretvalue(harmful) and harmful == true then
@@ -116,7 +133,7 @@ function addon.RefreshRangeProbes()
 
     if #newProbes > 0 then probes = newProbes end
     if not foundInterrupt then
-        foundInterrupt = scanPetInterrupt(override)
+        foundInterrupt = scanPetInterrupt(override) or foundFallback
     end
     addon.Interrupt = foundInterrupt
     if foundInterrupt then

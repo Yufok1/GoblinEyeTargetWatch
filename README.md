@@ -1,6 +1,6 @@
 # Goblin Eye Enemy Radar
 
-Enemy Radar lists the enemies WoW Forever exposes through nameplates, in estimated range order outside combat, with click-to-target rows. Each row shows the enemy's name, estimated distance, a health bar with a thin mana, energy or rage strip under it, level and class or creature type, and an active cast or channel. The window holds up to 20 same-size rows in one fixed-width column. Empty positions stay blank. The header counts every detected enemy.
+Enemy Radar lists the enemies WoW Forever exposes through nameplates, in estimated range order outside combat, with click-to-target rows. Each row shows the enemy's name, estimated distance, a health bar with its percent and a thin mana, energy or rage strip under it, level and class (in its class color) or rank or creature type, who the enemy is targeting, and an active cast or channel. The window holds up to 14 same-size rows in one fixed-width column. Empty positions stay blank. The header counts every detected enemy.
 
 1. Copy the `GoblinEyeTargetWatch` folder into `World of Warcraft/_forever_/Interface/AddOns`.
 2. Restart WoW and enable **Goblin Eye Enemy Radar** on the AddOns screen.
