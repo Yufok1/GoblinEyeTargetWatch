@@ -29,7 +29,7 @@ function addon.EachReference()
 end
 
 -- The drawn rows and their secure buttons share these fixed anchors.
-addon.MaxRows, addon.RowPitch, addon.PanelWidth = 20, 51, 372
+addon.MaxRows, addon.RowPitch, addon.PanelWidth = 20, 58, 400
 addon.HeaderHeight = 48
 function addon.RowPoint(index)
     return 8, -addon.HeaderHeight - 1 - (index - 1) * addon.RowPitch

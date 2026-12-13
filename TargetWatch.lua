@@ -90,7 +90,7 @@ local title = textAt(panel, "GameFontNormal", "TOPLEFT", 22, -9, 130, "LEFT")
 title:SetText("GOBLIN EYE")
 title:SetTextColor(goblinGreen[1], goblinGreen[2], goblinGreen[3])
 -- Enemy count, plus "1v3", "+3 incoming" and "2 on healer" while they stand.
-local status = textAt(panel, "GameFontHighlightSmall", "TOPRIGHT", -8, -30, panelWidth - 16, "RIGHT")
+local status = textAt(panel, "GameFontHighlight", "TOPRIGHT", -8, -28, panelWidth - 16, "RIGHT")
 status:SetTextColor(0.78, 0.9, 0.82)
 
 local function addBar(parent, x, y, width, height)
@@ -274,46 +274,105 @@ local function stackStrips()
     end
 end
 
+-- Row text sizes. WoW's small font (10) was too small to read at a glance.
+local function rowFont(name, size)
+    local f = CreateFont(name)
+    f:SetFontObject(GameFontHighlight)
+    local file, _, flags = GameFontHighlight:GetFont()
+    if file then f:SetFont(file, size, flags or "") end
+    return name
+end
+local nameFont = rowFont("GoblinEyeRowName", 15)
+local targetFont = rowFont("GoblinEyeRowTarget", 15)
+local infoFont = rowFont("GoblinEyeRowInfo", 12)
+local tagFont = rowFont("GoblinEyeRowTag", 10)
+
+-- A row has three bands: name and who it's on; health and range; the cast
+-- and a few gray tags. Color is kept for who the enemy is on.
+local rowWidth, rowLeft, rowRight = panelWidth - 16, 40, 10
+local healthWidth = 220
+local function stripe(row, layer, sub, x, width)
+    local t = row:CreateTexture(nil, layer, nil, sub)
+    t:SetPoint("TOPLEFT", row.surface, "TOPLEFT", x, 0)
+    t:SetPoint("BOTTOMLEFT", row.surface, "BOTTOMLEFT", x, 0)
+    t:SetWidth(width)
+    t:Hide()
+    return t
+end
+local function wash(row, sub)
+    local t = row:CreateTexture(nil, "BACKGROUND", nil, sub)
+    t:SetAllPoints(row.surface)
+    t:Hide()
+    return t
+end
+
+local function makeTag(row)
+    local tag = CreateFrame("Frame", nil, row)
+    tag:SetHeight(14)
+    tag:EnableMouse(false)
+    tag.fill = tag:CreateTexture(nil, "ARTWORK")
+    tag.fill:SetAllPoints()
+    tag.text = tag:CreateFontString(nil, "OVERLAY", tagFont)
+    tag.text:SetPoint("CENTER", 0, 0)
+    tag.text:SetShadowOffset(0, 0)
+    tag:Hide()
+    return tag
+end
+
 local function makeRow()
     local row = CreateFrame("Button", nil, panel)
-    row:SetSize(panelWidth - 16, rowHeight)
-    row.surface = row:CreateTexture(nil, "BACKGROUND")
+    row:SetSize(rowWidth, rowHeight)
+    row.surface = row:CreateTexture(nil, "BACKGROUND", nil, 0)
     row.surface:SetAllPoints()
-    row.health = addBar(row, 35, -17, 309, 3)
-    -- Mana, energy or rage: a thin strip directly under health.
-    row.power = addBar(row, 35, -20, 309, 2)
-    row.power:Hide()
-    row.name = textAt(row, "GameFontHighlight", "TOPLEFT", 35, -3, 178, "LEFT")
+    -- Who it's on: a wash across the row and a solid edge on the left.
+    row.tint = wash(row, 1)
+    row.targetEdge = stripe(row, "ARTWORK", 1, 0, 6)
+    row.onYouTint = wash(row, 2)
+    addon.Gradient(row.onYouTint, "HORIZONTAL", 0.88, 0.14, 0.11, 0.34, 0.88, 0.14, 0.11, 0.04)
+    row.onYouEdge = stripe(row, "ARTWORK", 2, 0, 6)
+    row.onYouEdge:SetColorTexture(0.88, 0.14, 0.11, 1)
+    row.name = textAt(row, nameFont, "TOPLEFT", rowLeft, -4, 186, "LEFT")
+    row.targetWord = textAt(row, targetFont, "TOPRIGHT", -rowRight, -4, 124, "RIGHT")
     row.marker = row:CreateTexture(nil, "OVERLAY")
-    row.marker:SetSize(14, 14)
-    row.marker:SetPoint("TOPLEFT", 216, -3)
+    row.marker:SetSize(15, 15)
+    row.marker:SetPoint("TOPRIGHT", -138, -4)
     row.marker:Hide()
-    row.range = textAt(row, "GameFontHighlightSmall", "TOPRIGHT", -12, -5, 109, "RIGHT")
+    row.health = addBar(row, rowLeft, -25, healthWidth, 10)
+    -- Mana, energy or rage: a thin strip directly under health.
+    row.power = addBar(row, rowLeft, -35, healthWidth, 2)
+    row.power:Hide()
+    row.range = textAt(row, infoFont, "TOPRIGHT", -22, -23, 100, "RIGHT")
     -- Range trend: down while the gap closes, up while it opens.
     row.trend = row:CreateTexture(nil, "OVERLAY")
     row.trend:SetTexture("Interface\\Buttons\\UI-MicroStream-Yellow")
     row.trend:SetDesaturated(true)
     row.trend:SetSize(10, 10)
-    row.trend:SetPoint("LEFT", row.range, "RIGHT", 1, 0)
+    row.trend:SetPoint("LEFT", row.range, "RIGHT", 2, 0)
     row.trend:Hide()
-    row.identity = textAt(row, "GameFontHighlightSmall", "TOPLEFT", 35, -23, 183, "LEFT")
-    row.identity:SetTextColor(0.75, 0.80, 0.81)
-    row.cast = addBar(row, 35, -36, 183, 11)
-    row.cast:SetStatusBarColor(0.85, 0.45, 0.12)
-    row.castText = textAt(row.cast, "GameFontHighlightSmall", "LEFT", 4, 0, 175, "LEFT")
+    -- Level, race and class: read in the row's tooltip.
+    row.identity = textAt(row, "GameFontHighlightSmall", "TOPLEFT", rowLeft, -40, 200, "LEFT")
+    row.identity:Hide()
+    row.cast = addBar(row, rowLeft, -39, rowWidth - rowLeft - rowRight, 14)
+    row.castText = textAt(row.cast, infoFont, "LEFT", 4, 0, 200, "LEFT")
     -- The cast's own target is you (not the enemy's selected target).
-    row.castYou = textAt(row.cast, "GameFontHighlightSmall", "RIGHT", -4, 0, 48, "RIGHT")
-    row.castYou:SetText("→ YOU")
-    row.castYou:SetTextColor(1, 0.25, 0.2)
+    row.castYouFill = row.cast:CreateTexture(nil, "OVERLAY", nil, -1)
+    row.castYouFill:SetPoint("TOPRIGHT", 0, 0)
+    row.castYouFill:SetPoint("BOTTOMRIGHT", 0, 0)
+    row.castYouFill:SetWidth(36)
+    row.castYouFill:SetColorTexture(0.88, 0.14, 0.11, 1)
+    row.castYouFill:Hide()
+    row.castYou = textAt(row.cast, "GameFontHighlightSmall", "RIGHT", 0, 0, 36, "CENTER")
+    row.castYou:SetText("YOU")
+    row.castYou:SetTextColor(1, 1, 1)
     row.castYou:Hide()
     -- Interrupt ready + in range chip on the cast bar (with optional CD strip fallback).
     row.kick = CreateFrame("Frame", nil, row.cast)
-    row.kick:SetSize(32, 10)
+    row.kick:SetSize(38, 12)
     row.kick:SetPoint("RIGHT", row.cast, "RIGHT", -3, 0)
     row.kick:EnableMouse(false)
     local kickFill = row.kick:CreateTexture(nil, "ARTWORK")
     kickFill:SetAllPoints()
-    kickFill:SetColorTexture(0.86, 0.56, 0.08, 0.96)
+    kickFill:SetColorTexture(0.92, 0.60, 0.10, 0.96)
     local kickText = row.kick:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     kickText:SetPoint("CENTER", 0, 0)
     kickText:SetText("KICK")
@@ -327,44 +386,53 @@ local function makeRow()
     row.kickBar:SetStatusBarColor(0.15, 0.09, 0.02, 0.95)
     row.kickBar:Hide()
     row.kick:Hide()
-    row.detail = textAt(row, "GameFontHighlightSmall", "TOPRIGHT", -12, -23, 122, "RIGHT")
-    row.detail:SetTextColor(0.87, 0.91, 0.91)
-    row.contacts = textAt(row, "GameFontHighlightSmall", "BOTTOMRIGHT", -12, 2, 309, "RIGHT")
-    -- Targeting you: a red edge down the left and a red ON YOU badge.
-    row.onYouEdge = row:CreateTexture(nil, "OVERLAY")
-    row.onYouEdge:SetPoint("TOPLEFT", row.surface, "TOPLEFT", 5, 0)
-    row.onYouEdge:SetPoint("BOTTOMLEFT", row.surface, "BOTTOMLEFT", 5, 0)
-    row.onYouEdge:SetWidth(3)
-    row.onYouEdge:SetColorTexture(1, 0.16, 0.12, 1)
-    row.onYouEdge:Hide()
+    row.tags = { makeTag(row), makeTag(row), makeTag(row) }
+    -- Targeting you: the row turns red and says YOU where the target goes.
     row.onYou = CreateFrame("Frame", nil, row)
-    row.onYou:SetSize(48, 12)
+    row.onYou:SetSize(124, 18)
+    row.onYou:SetPoint("TOPRIGHT", row, "TOPRIGHT", -rowRight, -3)
     row.onYou:EnableMouse(false)
-    row.onYouFill = row.onYou:CreateTexture(nil, "ARTWORK")
-    row.onYouFill:SetAllPoints()
-    row.onYouFill:SetColorTexture(0.80, 0.08, 0.06, 1)
-    row.onYouText = row.onYou:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    row.onYouText:SetPoint("CENTER")
-    row.onYouText:SetText("ON YOU")
+    row.onYouText = row.onYou:CreateFontString(nil, "OVERLAY", targetFont)
+    row.onYouText:SetPoint("RIGHT", 0, 0)
+    row.onYouText:SetText("YOU")
     row.onYouText:SetTextColor(1, 1, 1)
+    row.onYouText:SetShadowColor(0, 0, 0, 1)
+    row.onYouText:SetShadowOffset(1, -1)
     row.onYou:Hide()
+    -- Your target: a gold frame, nothing else.
     row.current = CreateFrame("Frame", nil, row, "BackdropTemplate")
     row.current:SetAllPoints(row.surface)
     row.current:EnableMouse(false)
     row.current:SetBackdrop({edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2})
     row.current:SetBackdropBorderColor(1, 0.80, 0.16, 1)
-    local badge = row.current:CreateTexture(nil, "ARTWORK")
-    badge:SetSize(80, 14)
-    badge:SetPoint("LEFT", row.identity, "LEFT", 100, 0)
-    badge:SetColorTexture(1, 0.80, 0.16, 1)
-    local caption = row.current:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    caption:SetPoint("CENTER", badge, "CENTER")
-    caption:SetText("YOUR TARGET")
-    caption:SetTextColor(0.10, 0.06, 0.01)
-    caption:SetShadowOffset(0, 0)
     row.current:Hide()
     row:Hide()
     return row
+end
+
+-- Links.lua paints a row in its armor color (and your target in brown);
+-- the radar keeps armor on the number and a thin edge, and names white.
+local restyleRow, showRowTip
+local surfaceBottom = CreateColor and CreateColor(0.045, 0.055, 0.06, 0.97)
+local surfaceTop = CreateColor and CreateColor(0.085, 0.10, 0.11, 0.97)
+restyleRow = function(row)
+    if not (row.shownUnit or row.isGhost) then return end
+    if not (surfaceBottom and pcall(row.surface.SetGradient, row.surface, "VERTICAL", surfaceBottom, surfaceTop)) then
+        row.surface:SetColorTexture(0.065, 0.078, 0.085, 0.97)
+    end
+    if row.isGhost then return end
+    if row.packCount == 0 then
+        row.name:SetTextColor(0.72, 0.76, 0.78)
+    else
+        row.name:SetTextColor(0.96, 0.97, 0.97)
+    end
+    row.health:SetStatusBarColor(0.30, 0.78, 0.38)
+    local c = row.color
+    if not (c and pcall(row.key.SetTextColor, row.key, c.r, c.g, c.b)) then
+        row.key:SetTextColor(0.85, 0.85, 0.85)
+    end
+    local cc = row.castColor
+    if cc then row.cast:SetStatusBarColor(cc[1], cc[2], cc[3]) end
 end
 
 local rows = {}
@@ -373,6 +441,24 @@ for index = 1, maxRows do
     rows[index] = makeRow()
     rows[index].position = index
     addon.CreateLink(rows[index])
+    local row = rows[index]
+    row.key:SetFontObject(infoFont)
+    row.key:ClearAllPoints()
+    row.key:SetPoint("TOPLEFT", 8, -6)
+    row.key:SetWidth(28)
+    -- Under the who-it's-on edge; it shows when the enemy is on no one.
+    row.armorEdge:ClearAllPoints()
+    row.armorEdge:SetPoint("TOPLEFT", row.surface, "TOPLEFT", 0, 0)
+    row.armorEdge:SetPoint("BOTTOMLEFT", row.surface, "BOTTOMLEFT", 0, 0)
+    row.armorEdge:SetWidth(2)
+    row:HookScript("OnEnter", function(self)
+        restyleRow(self)
+        showRowTip(self)
+    end)
+    row:HookScript("OnLeave", function(self)
+        restyleRow(self)
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end)
     -- Above the click buttons, so an invisible button underneath never takes the click.
     rows[index]:SetFrameStrata("DIALOG")
     rows[index]:SetScript("OnMouseDown", function(row)
@@ -419,27 +505,13 @@ local function rowAnchor(region, row, point, x, y)
     region:SetPoint(point, row, point, x, y)
 end
 
-local function styleMember(row, card, head)
-    if row.card == card and row.cardHead == head then return end
-    row.card, row.cardHead = card, head
+-- Pack members sit in a frame drawn around them; the rows keep their own
+-- places, so the click rectangles stay where they are.
+local function styleMember(row, card, packCount)
+    row.packCount = packCount
+    if row.card == card then return end
+    row.card = card
     row:SetParent(card or panel)
-    row.name:SetShown(not card)
-    local y = card and (head and -18 or -7) or -3
-    rowAnchor(row.key, row, "TOPLEFT", card and 12 or 7, y - 2)
-    rowAnchor(row.identity, row, "TOPLEFT", card and 44 or 35, card and y or -23)
-    rowAnchor(row.range, row, "TOPRIGHT", -12, y - 2)
-    rowAnchor(row.health, row, "TOPLEFT", card and 44 or 35, y - 14)
-    row.health:SetWidth(card and 299 or 309)
-    rowAnchor(row.power, row, "TOPLEFT", card and 44 or 35, y - 17)
-    row.power:SetWidth(card and 299 or 309)
-    rowAnchor(row.cast, row, "TOPLEFT", card and 44 or 35, card and y - 20 or -36)
-    row.cast:SetHeight(card and 9 or 11)
-    row.detailY = card and y - 19 or -23
-    rowAnchor(row.detail, row, "TOPRIGHT", -12, row.detailY)
-    row.onYouState = nil
-    row.surface:ClearAllPoints()
-    row.surface:SetPoint("TOPLEFT", row, "TOPLEFT", card and 8 or 0, head and -15 or 0)
-    row.surface:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", card and -3 or 0, 0)
 end
 
 local function layoutGroups(displayed)
@@ -458,33 +530,20 @@ local function layoutGroups(displayed)
                 card:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
                 card:SetBackdropColor(0.04, 0.14, 0.11, 0.98)
                 card:SetBackdropBorderColor(0.28, 0.63, 0.45, 1)
-                -- The heading is above the row artwork and passes clicks through.
-                local strip = CreateFrame("Frame", nil, card)
-                strip:SetFrameStrata("DIALOG")
-                strip:SetFrameLevel(100)
-                strip:EnableMouse(false)
-                strip:SetPoint("TOPLEFT", 2, -1)
-                strip:SetPoint("TOPRIGHT", -2, -1)
-                strip:SetHeight(14)
-                local fill = strip:CreateTexture(nil, "BACKGROUND")
-                fill:SetAllPoints()
-                fill:SetColorTexture(0.06, 0.20, 0.14, 1)
-                card.title = textAt(strip, "GameFontHighlightSmall", "TOPLEFT", 8, 0, panelWidth - 44, "LEFT")
                 packCards[used] = card
             end
             local x, y = rowPoint(i)
             if card.x ~= x or card.y ~= y then
                 card:ClearAllPoints()
-                card:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, y)
+                card:SetPoint("TOPLEFT", anchor, "TOPLEFT", x - 3, y + 2)
                 card.x, card.y = x, y
             end
-            card:SetSize(panelWidth - 16, (last - i) * rowPitch + rowHeight)
-            card.title:SetText(first.mobName)
+            card:SetSize(panelWidth - 10, (last - i) * rowPitch + rowHeight + 4)
             card:Show()
-            for j = i, last do styleMember(rows[j], card, j == i) end
+            for j = i, last do styleMember(rows[j], card, j == i and last - i + 1 or 0) end
             i = last + 1
         else
-            if first or rows[i].card then styleMember(rows[i], nil, false) end
+            if first or rows[i].card or rows[i].packCount then styleMember(rows[i], nil, nil) end
             i = i + 1
         end
     end
@@ -512,90 +571,169 @@ local function behindCamera(unit)
     return ok and not issecretvalue(v) and v == true
 end
 
--- The ON YOU badge takes the right end of the cue line; the other cues
--- move left to make room. When UnitIsUnit returns a secret boolean, try
--- secret-safe alpha painting so the edge and badge still light up.
+-- Who the enemy is on, in one color each. Only these use color in a row:
+-- red you, green your healer, blue your tank, gray anyone else, purple your pet.
+local onColors = {
+    healer = { 0.16, 0.74, 0.40, 0.30 },
+    tank = { 0.22, 0.50, 0.97, 0.30 },
+    pet = { 0.60, 0.42, 0.95, 0.30 },
+    other = { 0.52, 0.56, 0.60, 0.20 },
+}
+-- ResolveEnemyTarget (PveEngine.lua) colors its "→ Name" line by the ally's
+-- role; the color tells the row which kind of teammate it is.
+local labelKinds = {
+    ["66ccff"] = "tank", ["40ffa0"] = "healer", ["ffaa44"] = "other", ["88ddff"] = "pet", ["d9c9a3"] = "other",
+}
+
+local function targetOf(row, key)
+    local label = row.enemyTargetLabel
+    if type(label) == "string" and not issecretvalue(label) then
+        local hex, name = label:match("^|c%x%x(%x%x%x%x%x%x)→ (.-)|r$")
+        if hex then
+            local kind = labelKinds[hex:lower()] or "other"
+            return kind, kind == "pet" and (name .. " (pet)") or name
+        end
+    end
+    local ally = addon.AllyTargetName(key)
+    if ally then return addon.OnHealer(key) and "healer" or "other", ally end
+    if addon.OnHealer(key) then return "healer", "Healer" end
+end
+
+local function paintOn(row, kind, word)
+    local c = kind and onColors[kind]
+    if row.onKind ~= kind then
+        row.onKind = kind
+        if c then
+            addon.Gradient(row.tint, "HORIZONTAL", c[1], c[2], c[3], c[4], c[1], c[2], c[3], 0.03)
+            row.targetEdge:SetColorTexture(c[1], c[2], c[3], 1)
+            if kind == "other" then
+                row.targetWord:SetTextColor(0.86, 0.88, 0.90)
+            else
+                row.targetWord:SetTextColor(1, 1, 1)
+            end
+        end
+        row.tint:SetShown(c ~= nil)
+        row.targetEdge:SetShown(c ~= nil)
+    end
+    row.targetWord:SetText(c and word or "")
+end
+
+-- Targeting you: the row goes red and YOU takes the target's place. When
+-- UnitIsUnit returns a secret boolean, secret-safe alpha painting still
+-- lights it, and dims whatever teammate the row would otherwise show.
+local youParts = { "onYouEdge", "onYouTint", "onYou" }
+local otherParts = { "tint", "targetEdge", "targetWord" }
 local function setOnYou(row, onYou, youRaw, youRawSet)
     local painted = false
     if not onYou and youRawSet then
-        local okEdge = addon.PaintIf(row.onYouEdge, youRaw, 1, 0)
-        local okBadge = addon.PaintIf(row.onYou, youRaw, 1, 0)
-        painted = okEdge and okBadge
+        painted = true
+        for _, k in ipairs(youParts) do
+            painted = addon.PaintIf(row[k], youRaw, 1, 0) and painted
+        end
+        if painted then
+            for _, k in ipairs(otherParts) do addon.PaintIf(row[k], youRaw, 0, 1) end
+        end
     end
     row.onYouHidden = painted
-    local mode = onYou and "y" or (painted and "h" or "n")
-    local state = mode .. (row.card and "c" or "r") .. (row.detailY or 0)
     if not painted then
-        row.onYouEdge:SetAlpha(1)
-        row.onYou:SetAlpha(1)
+        for _, k in ipairs(youParts) do row[k]:SetAlpha(1) end
+        for _, k in ipairs(otherParts) do row[k]:SetAlpha(1) end
     end
-    if row.onYouState == state then return end
-    row.onYouState = state
     local show = onYou or painted
-    row.onYouEdge:SetShown(show)
-    row.onYou:SetShown(show)
-    row.onYou:ClearAllPoints()
-    local x = show and -64 or -12
-    if row.card then
-        row.onYou:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12, row.detailY + 1)
-        rowAnchor(row.detail, row, "TOPRIGHT", x, row.detailY)
-    else
-        row.onYou:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -12, 3)
-        rowAnchor(row.contacts, row, "BOTTOMRIGHT", x, 2)
-        rowAnchor(row.detail, row, "TOPRIGHT", -12, row.detailY or -23)
-    end
+    for _, k in ipairs(youParts) do row[k]:SetShown(show) end
 end
 
--- Bottom-right cues: who has you targeted, an enemy healer, the teammate
--- this enemy targets, and who is behind the camera. WoW hides enemy
--- positions, so there is no direction arrow.
+-- Gray tags on the bottom band, right to left. Returns the width they take.
+local function setTags(row, list, limit)
+    local x, used = -rowRight, 0
+    for i, tag in ipairs(row.tags) do
+        local item = i <= limit and list[i]
+        if item then
+            tag.text:SetText(item.text)
+            local w = math.ceil(tag.text:GetStringWidth()) + 10
+            tag:SetWidth(w)
+            if item.strong then
+                tag.fill:SetColorTexture(0.88, 0.90, 0.92, 1)
+                tag.text:SetTextColor(0.06, 0.07, 0.08)
+            else
+                tag.fill:SetColorTexture(0.24, 0.27, 0.29, 1)
+                tag.text:SetTextColor(0.92, 0.94, 0.95)
+            end
+            used = i
+        end
+        tag:SetShown(item and true or false)
+    end
+    local width = 0
+    for i = 1, used do
+        local tag = row.tags[i]
+        tag:ClearAllPoints()
+        tag:SetPoint("TOPRIGHT", row, "TOPRIGHT", x, -39)
+        x = x - tag:GetWidth() - 4
+        width = width + tag:GetWidth() + 4
+    end
+    return width
+end
+
+-- The cast bar takes the bottom band, short of the tags.
+local function fitCast(row, tagWidth)
+    local width = rowWidth - rowLeft - rowRight - (tagWidth > 0 and tagWidth + 2 or 0)
+    row.cast:SetWidth(width)
+    row.castText:SetWidth(math.max(20, width - 8 - (row.castYouWidth or 0) - (row.kickWidth or 0)))
+end
+
+local tagList = {}
+local function addTag(text, strong)
+    tagList[#tagList + 1] = { text = text, strong = strong }
+end
+
 local function updateDirection(row)
-    local label = row.roleLabel
-    if row.pinned then label = label and ("Pin · " .. label) or "Pinned" end
-    local onYou = row.targetingYou
     local key = row.plateToken and tracked[row.plateToken]
-    local cues = {}
-    if row.looseMob then cues[#cues + 1] = "|cffff7040Loose|r" end
-    if row.isQuest then cues[#cues + 1] = "|cffffd200Q|r" end
-    if row.isTapped then cues[#cues + 1] = "|cff888888Tapped|r" end
-    if row.enemyHealer then
-        cues[#cues + 1] = row.healerOom and "|cff7fd8ffHealer|r · |cff55aaffOOM|r" or "|cff7fd8ffHealer|r"
+    local kind, word
+    if not row.targetingYou then kind, word = targetOf(row, key) end
+    row.onName = word
+    paintOn(row, kind, word)
+    setOnYou(row, row.targetingYou, row.youRaw, row.youRawSet)
+    row.behind = row.plateToken and behindCamera(row.plateToken) or false
+    for i = #tagList, 1, -1 do tagList[i] = nil end
+    if row.isNemesis then addTag("NEMESIS") end
+    if row.killedYou then addTag(("KILLED YOU %d"):format(row.killedYou)) end
+    if row.enemyHealer then addTag("HEALER") end
+    if row.healerOom then addTag("OOM") end
+    if row.looseMob then addTag("LOOSE") end
+    if row.priorityTotem then addTag("TOTEM") end
+    if row.isQuest then addTag("QUEST") end
+    if row.isTapped then addTag("TAPPED") end
+    if row.teamFocus then
+        addTag("TEAM TARGET", true)
+    elseif row.alliesOn and row.alliesOn > 0 then
+        addTag(("%d ON IT"):format(row.alliesOn))
     end
-    if not onYou then
-        local ally = addon.AllyTargetName(key)
-        if row.enemyTargetLabel then
-            cues[#cues + 1] = row.enemyTargetLabel
-        elseif ally then
-            cues[#cues + 1] = addon.OnHealer(key) and ("|cff40ffa0→ " .. ally .. "|r") or ("|cffd9c9a3→ " .. ally .. "|r")
-        elseif addon.OnHealer(key) then
-            cues[#cues + 1] = "|cff40ffa0On healer|r"
-        end
+    if row.pinned then addTag("PINNED") end
+    local casting = row.cast:IsShown()
+    local tagWidth = setTags(row, tagList, casting and 2 or 3)
+    if casting then fitCast(row, tagWidth) end
+    row.tagWidth = tagWidth
+end
+
+-- The row's details live in its tooltip: what it is, who it's on, which
+-- teammates are on it, and how a click picks it.
+showRowTip = function(row)
+    if not (row.shownUnit or row.isGhost) or not row:IsVisible() then return end
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    local okN, name = pcall(row.name.GetText, row.name)
+    if okN and name then pcall(GameTooltip.SetText, GameTooltip, name, 1, 1, 1) else GameTooltip:SetText("Enemy") end
+    local okI, ident = pcall(row.identity.GetText, row.identity)
+    if okI and ident then pcall(GameTooltip.AddLine, GameTooltip, ident, 0.8, 0.84, 0.86) end
+    if row.targetingYou then
+        GameTooltip:AddLine("On you", 1, 0.35, 0.3)
+    elseif row.onName then
+        GameTooltip:AddLine("On " .. row.onName, 0.85, 0.9, 0.9)
     end
-    if row.plateToken and behindCamera(row.plateToken) then cues[#cues + 1] = "Behind camera" end
-    local direction = table.concat(cues, " · ")
-    setOnYou(row, onYou, row.youRaw, row.youRawSet)
-    if row.card then
-        row.contacts:Hide()
-        if direction ~= "" then label = direction end
-    else
-        row.contacts:Show()
-    end
-    local reserveOnYou = onYou or row.onYouHidden
-    row.contacts:SetWidth((row.cast:IsShown() and 119 or 309) - (reserveOnYou and 52 or 0))
-    local freeLine = not row.card and not row.cast:IsShown() and direction == "" and not reserveOnYou
-    if row.allyNames and freeLine then
-        row.contacts:SetJustifyH("LEFT")
-        row.contacts:SetText("Targeted by " .. row.allyNames)
-    else
-        row.contacts:SetJustifyH("RIGHT")
-        local line = direction
-        if row.allyNames then
-            line = line ~= "" and ("By " .. row.allyNames .. " · " .. line) or ("By " .. row.allyNames)
-        end
-        row.contacts:SetText(line)
-    end
-    row.detail:SetText(label or "")
-    row.identity:SetWidth(row.isCurrent and 96 or (label and 183 or 309))
+    if row.allyNames then GameTooltip:AddLine("Your team on it: " .. row.allyNames, 0.6, 1, 1) end
+    if row.ghostNote then GameTooltip:AddLine(row.ghostNote, 1, 0.7, 0.3) end
+    if row.behind then GameTooltip:AddLine("Behind the camera", 0.8, 0.84, 0.86) end
+    if row.clickNote then GameTooltip:AddLine("Click: " .. row.clickNote, 0.6, 0.65, 0.67) end
+    GameTooltip:Show()
 end
 
 local ranks = {
@@ -1192,6 +1330,42 @@ end
 local notIntProbed, bgCastProbed = {}, {}
 local lastCastCallAt = {}
 
+-- "Cast on you" on a cast bar. The radar rows draw it as a red YOU block at
+-- the bar's end; the strips above the title keep their red "→ YOU" text.
+local function setCastYou(row, mode, raw)
+    local fill = row.castYouFill
+    if mode == "on" then
+        row.castYou:SetText(fill and "YOU" or "→ YOU")
+        row.castYou:SetWidth(fill and 36 or 48)
+        row.castYou:SetAlpha(1)
+        row.castYou:Show()
+        if fill then fill:SetWidth(36); fill:SetAlpha(1); fill:Show() end
+        return fill and 36 or 50
+    elseif mode == "secret" and addon.PaintIf(row.castYou, raw, 1, 0) then
+        row.castYou:SetText("!!")
+        row.castYou:SetWidth(20)
+        row.castYou:Show()
+        if fill then
+            fill:SetWidth(20)
+            if addon.PaintIf(fill, raw, 1, 0) then fill:Show() else fill:Hide() end
+        end
+        return 22
+    end
+    row.castYou:SetText(fill and "YOU" or "→ YOU")
+    row.castYou:SetWidth(fill and 36 or 48)
+    row.castYou:SetAlpha(1)
+    row.castYou:Hide()
+    if fill then fill:SetAlpha(1); fill:Hide() end
+    return 0
+end
+
+-- The cast bar's color by kind; kept so a repaint of the row restores it.
+local function castColor(row, r, g, b)
+    row.castColor = row.castColor or {}
+    row.castColor[1], row.castColor[2], row.castColor[3] = r, g, b
+    row.cast:SetStatusBarColor(r, g, b)
+end
+
 local function updateCast(row, unit, callKey, allowSpeech)
     row.kickReady, row.kickNotIntSecret, row.kickNotIntRaw = false, false, nil
     row.castYouOn, row.castYouSecret, row.castYouRaw = false, false, nil
@@ -1210,8 +1384,7 @@ local function updateCast(row, unit, callKey, allowSpeech)
     end
     if not exists(duration) then
         row.cast:Hide()
-        row.castYou:SetAlpha(1)
-        row.castYou:Hide()
+        setCastYou(row, nil)
         if row.kick then
             row.kick:SetAlpha(1)
             row.kick:Hide()
@@ -1249,15 +1422,15 @@ local function updateCast(row, unit, callKey, allowSpeech)
     local castKind = addon.ClassifyCast and addon.ClassifyCast(spellId, label, row.enemyHealer) or nil
     row.castKind, row.castShielded = castKind, notIntKnown == true
     if notIntKnown == true then
-        row.cast:SetStatusBarColor(0.45, 0.48, 0.52)
+        castColor(row, 0.45, 0.48, 0.52)
     elseif castKind == "cc" then
-        row.cast:SetStatusBarColor(0.95, 0.22, 0.18)
+        castColor(row, 0.95, 0.22, 0.18)
     elseif castKind == "heal" then
-        row.cast:SetStatusBarColor(0.18, 0.82, 0.42)
+        castColor(row, 0.18, 0.82, 0.42)
     elseif castKind == "lethal" then
-        row.cast:SetStatusBarColor(1.00, 0.42, 0.12)
+        castColor(row, 1.00, 0.42, 0.12)
     else
-        row.cast:SetStatusBarColor(0.92, 0.68, 0.18)
+        castColor(row, 0.92, 0.68, 0.18)
     end
 
     row.cast:SetTimerDuration(duration, Enum.StatusBarInterpolation.Immediate, direction)
@@ -1270,22 +1443,12 @@ local function updateCast(row, unit, callKey, allowSpeech)
     local castYouWidth = 0
     if onYou == true then
         row.castYouOn = true
-        row.castYou:SetText("→ YOU")
-        row.castYou:SetWidth(48)
-        row.castYou:SetAlpha(1)
-        row.castYou:Show()
-        castYouWidth = 50
-    elseif hasCastRaw and addon.PaintIf(row.castYou, castRaw, 1, 0) then
-        row.castYouSecret, row.castYouRaw = true, castRaw
-        row.castYou:SetText("!!")
-        row.castYou:SetWidth(20)
-        row.castYou:Show()
-        castYouWidth = 22
+        castYouWidth = setCastYou(row, "on")
+    elseif hasCastRaw then
+        castYouWidth = setCastYou(row, "secret", castRaw)
+        if castYouWidth > 0 then row.castYouSecret, row.castYouRaw = true, castRaw end
     else
-        row.castYou:SetText("→ YOU")
-        row.castYou:SetWidth(48)
-        row.castYou:SetAlpha(1)
-        row.castYou:Hide()
+        setCastYou(row, nil)
     end
 
     local kickChipShown = false
@@ -1342,7 +1505,13 @@ local function updateCast(row, unit, callKey, allowSpeech)
             end
         end
     end
-    row.castText:SetWidth(175 - castYouWidth - (kickChipShown and 36 or 0))
+    if row.castYouFill then
+        -- A radar row: the bar's width follows the tags beside it.
+        row.castYouWidth, row.kickWidth = castYouWidth, kickChipShown and 42 or 0
+        row.castText:SetWidth(math.max(20, row.cast:GetWidth() - 8 - castYouWidth - (kickChipShown and 42 or 0)))
+    else
+        row.castText:SetWidth(175 - castYouWidth - (kickChipShown and 36 or 0))
+    end
     row.cast:Show()
 end
 
@@ -1463,8 +1632,7 @@ local function updateGhostRow(row, ghost, now)
     clearPower(row)
     updateTrend(row, nil)
     row.cast:Hide()
-    row.castYou:SetAlpha(1)
-    row.castYou:Hide()
+    setCastYou(row, nil)
     if row.kick then row.kick:Hide() end
     row.kickReady, row.looseMob, row.priorityTotem, row.youRaw, row.youRawSet, row.onYouHidden = nil, nil, nil, nil, false, nil
     row.enemyHealer, row.healerOom, row.manaLow = ghost.enemyHealer, nil, nil
@@ -1481,29 +1649,29 @@ local function updateGhostRow(row, ghost, now)
     row.range:SetText(("%s · %ds"):format(ghost.vanished and "Vanished" or "Out of range", left))
     row.range:SetTextColor(0.85, 0.72, 0.45)
     row.identity:SetText(ghost.identity or "Enemy player")
-    row.identity:SetWidth(183)
-    row.detail:SetText(ghost.vanished and "|cffffa040Stealthed?|r" or "Holding slot")
-    row.contacts:SetText("")
-    row.contacts:Show()
+    row.onName, row.behind, row.allyNames, row.clickNote = nil, false, nil, nil
+    row.ghostNote = ghost.vanished and "Vanished: maybe stealthed" or "Out of range: holding its slot"
+    paintOn(row, nil, nil)
+    tagList[1], tagList[2], tagList[3] = { text = ghost.vanished and "STEALTHED?" or "HOLDING" }, nil, nil
+    row.tagWidth = setTags(row, tagList, 1)
+    tagList[1] = nil
+    restyleRow(row)
     row.key:SetText(ghost.label or "+")
     local c = ghost.color
     if c then
         if not pcall(row.armorEdge.SetColorTexture, row.armorEdge, c.r, c.g, c.b, 0.85) then
             row.armorEdge:SetColorTexture(0.55, 0.60, 0.62, 0.85)
         end
-        if not pcall(row.name.SetTextColor, row.name, c.r, c.g, c.b) then
-            row.name:SetTextColor(0.85, 0.85, 0.85)
-        end
+        row.name:SetTextColor(0.85, 0.87, 0.88)
         if not pcall(row.key.SetTextColor, row.key, c.r, c.g, c.b) then
             row.key:SetTextColor(0.85, 0.85, 0.85)
         end
-        if not pcall(row.health.SetStatusBarColor, row.health, c.r, c.g, c.b) then
-            row.health:SetStatusBarColor(0.55, 0.60, 0.62)
-        end
+        row.health:SetStatusBarColor(0.55, 0.60, 0.62)
     else
         row.armorEdge:SetColorTexture(0.55, 0.60, 0.62, 0.85)
         row.name:SetTextColor(0.85, 0.85, 0.85)
         row.key:SetTextColor(0.85, 0.85, 0.85)
+        row.health:SetStatusBarColor(0.55, 0.60, 0.62)
     end
     row.health:SetMinMaxValues(0, 1)
     row.health:SetValue(ghost.healthFrac or 1)
@@ -1515,7 +1683,9 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     row:SetAlpha(1)
     row.shownUnit = unit
     local name = contactInfo.name or UnitName(unit)
-    if exists(name) then
+    if row.packCount and row.packCount > 1 and type(name) == "string" and not issecretvalue(name) then
+        row.name:SetText(("%s  ×%d"):format(name, row.packCount))
+    elseif exists(name) then
         row.name:SetText(name)
     else
         row.name:SetText("Enemy")
@@ -1576,23 +1746,20 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
         tag = unit == "focus" and "F" or (unit == "target" and "T" or "·")
     end
     addon.PaintLink(row, unit, plateToken, classFile, player, selected, tag, current)
+    restyleRow(row)
     row.roleLabel = label
+    row.clickNote = label
+    row.ghostNote = nil
     local pName = player and plainName(unit)
     local mName = (not player) and (not InCombatLockdown()) and plainName(unit) or nil
     row.isNemesis = pName and addon.IsNemesis and addon.IsNemesis(pName) or false
     local killed = pName and addon.GrudgeCount(settings, pName)
     local mobKilled = mName and settings and settings.mobGrudges and settings.mobGrudges[mName] and settings.mobGrudges[mName].count or 0
-    local grudgeTag = row.isNemesis and "|cffff3060NEMESIS|r"
-        or (killed and ("|cffffa040Death history: %d|r"):format(killed)
-        or (mobKilled >= 2 and ("Killed you x%d"):format(mobKilled) or nil))
+    row.killedYou = not row.isNemesis and (killed or (mobKilled >= 2 and mobKilled) or nil) or nil
     row.healerOom = row.enemyHealer and row.manaLow == true
     row.allyNames = addon.TeamNames(contact)
-    local tfLabel = addon.TeamFocusLabel(contact)
-    if tfLabel and grudgeTag then
-        row.roleLabel = tfLabel .. " · " .. grudgeTag
-    else
-        row.roleLabel = tfLabel or grudgeTag or row.roleLabel
-    end
+    row.alliesOn = addon.TeamFocusCount and addon.TeamFocusCount(contact) or 0
+    row.teamFocus = addon.IsTeamFocus(contact)
     -- Emanate (nameplate rain): pass this row's signals. Does nothing when it's off.
     if plateToken and addon.Emanate and addon.Emanate.NoteRow then
         addon.Emanate.NoteRow(plateToken, row.cast:IsShown(), row.castKind, row.castShielded, row.castYouOn,
@@ -2055,8 +2222,7 @@ local function clearRow(row)
     clearPower(row)
     updateTrend(row, nil)
     row.cast:Hide()
-    row.castYou:SetAlpha(1)
-    row.castYou:Hide()
+    setCastYou(row, nil)
     if row.kick then row.kick:Hide() end
     row.kickReady, row.kickNotIntSecret, row.kickNotIntRaw = false, false, nil
     row.castYouOn, row.castYouSecret, row.castYouRaw = false, false, nil
