@@ -196,9 +196,11 @@ function addon.AlarmArrivals(settings, players)
             if settings.alarm ~= false and not addon.InPvpInstance() then
                 if returning(settings, p.name) then
                     addon.VoiceEvent(firstName(p.name) .. " back", 3.3)
+                    if p.unit and addon.Emanate and addon.Emanate.Call then addon.Emanate.Call("arrive", p.unit) end
                 elseif not InCombatLockdown() then
                     local cls = p.unit and addon.ClassLabel and addon.ClassLabel(p.unit)
                     addon.VoiceEvent((cls or "Enemy") .. " nearby", 3.05)
+                    if p.unit and addon.Emanate and addon.Emanate.Call then addon.Emanate.Call("arrive", p.unit) end
                 end
             end
         end

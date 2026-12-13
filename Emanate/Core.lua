@@ -56,7 +56,7 @@ Core.TIER_LIGHT, Core.TIER_FULL = TIER_LIGHT, TIER_FULL
 
 -- Slots: a look's own layers 1-16, the signal effects 17-24 (SL_* below),
 -- the call-outs' figures 25 on
-Core.MAX_LAYERS = 40
+Core.MAX_LAYERS = 48
 Core.SIGNAL_LAYER_LAST = 24
 
 Core.CAST = { NONE = 0, PLAIN = 1, CC = 2, HEAL = 3, LETHAL = 4, SHIELDED = 5 }
@@ -235,6 +235,7 @@ function Core.new(cap, maxEmitters, seed, maxInstances)
   for _, p in pairs(Core.PARAMS) do sim[p[4]] = p[1] end
   sim.persp, sim.lift = PERSP * sim.depthK, LIFT * sim.depthK * sim.tiltK
   sim.time = 0
+  sim.fightSince = 0
   sim.youX, sim.youY = 0, -400
   sim.camVX, sim.camVY, sim.camN = 0, 0, 0
   -- Whether you (the player) are standing still. With fewer than 3 plates
@@ -1036,7 +1037,13 @@ function Sim:setSignals(e, target, onYou, onPet, healer, oom, nemesis, team, loo
   if onPet > 0.5 and self.tOnPet[e] < 0.5 then self:react(e, "onPet") end
   -- more of your side piling onto it: spears close in, once per newcomer
   if team > self.tTeam[e] + 0.5 then self:react(e, "team") end
-  if combat > 0.5 and self.tCombat[e] < 0.5 then self:react(e, "combat") end
+  if combat > 0.5 and self.tCombat[e] < 0.5 then
+    -- one that joins a fight you're already in comes through a rift; the
+    -- rest square up; a boss spreads its wings again as the pull starts
+    if self.fightSince > 0 and self.time - self.fightSince > 2.5 then self:react(e, "add")
+    else self:react(e, "combat") end
+    if rare > 0.5 and self.tRare[e] > 0.5 then self:react(e, "rare") end
+  end
   if quest > 0.5 and self.tQuest[e] < 0.5 then self:react(e, "quest") end
   if rare > 0.5 and self.tRare[e] < 0.5 then self:react(e, "rare") end
   if tapped > 0.5 and self.tTapped[e] < 0.5 then self:react(e, "tapped") end
@@ -1060,9 +1067,40 @@ function Sim:setTrend(e, t)
   if self.eState[e] == E_LIVE then self.tTrend[e] = t end
 end
 
+-- You're in a fight (or not): from when, so a mob joining late reads as an add.
+function Sim:setFighting(on)
+  if on then
+    if self.fightSince <= 0 then self.fightSince = self.time end
+  else
+    self.fightSince = 0
+  end
+end
+
+-- A call for every plate at once: the ones on you ("onYou", or the ones
+-- fighting if none is on you), or every one fighting ("combat").
+function Sim:shout(name, who)
+  local n = 0
+  for pass = 1, 2 do
+    for e = 1, self.maxEm do
+      if self.eState[e] == E_LIVE then
+        local hit
+        if who == "onYou" and pass == 1 then hit = self.tOnYou[e] > 0.5
+        else hit = self.tCombat[e] > 0.5 end
+        if hit and self:react(e, name) then n = n + 1 end
+      end
+    end
+    if n > 0 or who ~= "onYou" then break end
+  end
+  return n
+end
+
+-- the figure a cast puts up as it starts, by kind
+local CAST_REACT = { [2] = "bind", [3] = "bloom", [4] = "vortex" }
+
 -- Cast state: a kind from Core.CAST (0 = not casting).
 function Sim:setCast(e, kind)
   if self.eState[e] ~= E_LIVE then return end
+  if kind ~= 0 and kind ~= self.eCastKind[e] and CAST_REACT[kind] then self:react(e, CAST_REACT[kind]) end
   local fx = self.fx
   if kind ~= 0 and fx then
     self.eCastRamp[e] = fx.castRamp[kind] or fx.castRamp[1]

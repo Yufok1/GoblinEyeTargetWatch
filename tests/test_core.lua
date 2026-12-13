@@ -1344,6 +1344,64 @@ test("a totem to kill first is marked, and marked again while it stands", functi
   assert(reacting(sim, e, "totem") == 0, "still marked once the call ended")
 end)
 
+test("a cast starting puts up its kind: a cord for CC, petals for a heal, a vortex for a big one", function()
+  for _, c in ipairs({ { CAST.CC, "bind" }, { CAST.HEAL, "bloom" }, { CAST.LETHAL, "vortex" } }) do
+    local sim, e = newSim("fang", 55)
+    run(sim, e, 5, function() sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0) end)
+    sim:setCast(e, CAST.PLAIN)
+    for _, k in ipairs({ "bind", "bloom", "vortex" }) do assert(reacting(sim, e, k) == 0, "a plain cast put up " .. k) end
+    sim:setCast(e, c[1])
+    assert(reacting(sim, e, c[2]) == 1, "no " .. c[2] .. " as the cast started")
+    sim:setCast(e, c[1])
+    assert(reacting(sim, e, c[2]) == 1, "the same cast put up a second " .. c[2])
+  end
+end)
+
+test("a mob joining a fight you're already in comes through a rift; at the pull they square up", function()
+  local sim, e = newSim("warband", 55)
+  local function sig(c) sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, c, 0) end
+  run(sim, e, 5, function() sig(0) end)
+  sim:setFighting(true)
+  sig(1)
+  assert(reacting(sim, e, "combat") == 1 and reacting(sim, e, "add") == 0, "the pull read as an add")
+  run(sim, e, 200, function() sig(0) end)
+  sig(1)
+  assert(reacting(sim, e, "add") == 1, "no rift for a mob joining late")
+  sim:setFighting(false)
+  run(sim, e, 200, function() sig(0) end)
+  sig(1)
+  assert(reacting(sim, e, "add") == 0 and reacting(sim, e, "combat") == 1,
+    "out of the fight, a new one still read as an add")
+end)
+
+test("a boss pull: its wings spread again as the fight starts", function()
+  local sim, e = newSim("hellfire", 55)
+  local function sig(c) sim:setSignals(e, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, c, 1) end
+  run(sim, e, 200, function() sig(0) end)
+  assert(reacting(sim, e, "rare") == 0)
+  sig(1)
+  assert(reacting(sim, e, "rare") == 1, "no wings at the boss pull")
+end)
+
+test("heavy burst: the ones on you rake you; one of yours down: every one fighting crowns itself", function()
+  local sim, a = newSim("fang", 55)
+  local b = sim:addEmitter(looks.wild, Core.TIER_FULL)
+  sim:setAnchor(b, CX + 200, CY, 1, 55, 5, true)
+  local function sig(onA, combatB)
+    sim:setSignals(a, 0, onA, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0)
+    sim:setSignals(b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, combatB, 0)
+  end
+  run(sim, a, 200, function() sig(1, 1) end)
+  sim:shout("rend", "onYou")
+  assert(reacting(sim, a, "rend") == 1 and reacting(sim, b, "rend") == 0, "the burst wasn't on the one on you")
+  run(sim, a, 60, function() sig(0, 1) end)
+  sim:shout("rend", "onYou")
+  assert(reacting(sim, a, "rend") == 1 and reacting(sim, b, "rend") == 1, "nobody on you, and nobody raked")
+  run(sim, a, 90, function() sig(0, 0) end)
+  sim:shout("fallen", "combat")
+  assert(reacting(sim, a, "fallen") == 1 and reacting(sim, b, "fallen") == 0, "a crown on one out of the fight")
+end)
+
 test("call-outs go past the plate's share of glyphs, so a busy plate still shows them", function()
   local sim, e = newSim("hellfire", 55)
   sim:setIntensity(1)
@@ -1369,7 +1427,10 @@ test("call-outs allocate nothing once warm", function()
       (q > 180) and 1 or 0, (t % 400) < 200 and 1 or 0, floor((t % 360) / 90), (q > 120 and q < 160) and 1 or 0,
       (q > 60 and q < 200) and 1 or 0, (q > 100 and q < 220) and 1 or 0, (ph > 60 and ph < 100) and 1 or 0,
       (t % 320) < 200 and 1 or 0, (q > 10 and q < 130) and 1 or 0, (q > 140 and q < 290) and 1 or 0)
-    if ph == 50 then sim:setCast(e, CAST.LETHAL) end
+    if ph == 50 then sim:setCast(e, (t % 720 < 240 and CAST.LETHAL) or (t % 720 < 480 and CAST.CC) or CAST.HEAL) end
+    if ph == 10 then sim:setFighting(t % 480 < 240) end
+    if ph == 130 then sim:shout("rend", "onYou") end
+    if ph == 170 then sim:shout("fallen", "combat") end
     if ph == 110 then sim:event(e, t % 480 < 240 and EV.CAST_BROKEN or EV.CAST_DONE) end
   end
   run(sim, e, 960, tick)

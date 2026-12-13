@@ -859,6 +859,16 @@ P.prize = {
   h = { ramp = { "ffffff", "fffcf0" }, t = 0.0 },
   x = { ramp = { "ffd84a", "a07010" }, t = 0.15 },
 }
+P.bind = {
+  a = { ramp = { "f4e8ff", "c8a0ff", "8a4ae0", "4a1a8a", "1a0636" }, t = 0.1, grad = 0.5, shim = 0.12 },
+  d = { ramp = { "9a6ae0", "4a1a8a", "1a0636" }, t = 0.2 },
+  e = { ramp = { "ffffff", "e8d8ff", "b080ff" }, t = 0.05, shim = 0.2 },
+  m = { ramp = { "f0e0ff", "b080ff", "6a2ac0" }, t = 0.2 },
+  t = { ramp = { "ffffff", "f8f0ff", "dcc8ff" }, t = 0.0 },
+  f = { ramp = { "f0e0ff", "b080ff", "6a2ac0", "200840" }, t = 0.3, shim = 0.2 },
+  h = { ramp = { "ffffff", "faf4ff" }, t = 0.0 },
+  x = { ramp = { "c090ff", "5a1aa0" }, t = 0.15 },
+}
 P.hunt = {
   a = { ramp = { "fff4e0", "ffd08a", "f09a2a", "a05a0a", "3a1e02" }, t = 0.1, grad = 0.5, shim = 0.12 },
   d = { ramp = { "e09a3a", "8a4a0a", "2a1402" }, t = 0.2 },
@@ -1491,6 +1501,34 @@ local REACTIONS = {
   -- a totem to kill first: it's cut across and marked, again and again
   totem = { li = 40, count = 1, spec = { type = "figure", shapes = { "mark" }, palette = "rage",
     motion = "claw", size = 6.5, life = 1.2, reach = 1.5, once = true, spread = 0, z0 = 0.1, z1 = 0.4,
+    dissolve = "embers" } },
+  -- a crowd control cast starting: a cord winds round it, tightening
+  bind = { li = 41, count = 1, spec = { type = "figure", shapes = { "coil" }, palette = "bind",
+    motion = "claw", size = 9, life = 1.6, reach = 1.5, once = true, spread = 0.2, z0 = 0, z1 = 0.4,
+    dissolve = "embers" } },
+  -- a heal starting: petals of light open over it
+  bloom = { li = 42, count = 1, spec = { type = "figure", shapes = { "bloom" }, palette = "mend",
+    motion = "claw", size = 8.5, life = 1.6, reach = 1.5, once = true, spread = 0.2, z0 = 0, z1 = 0.4,
+    dissolve = "embers" } },
+  -- a big cast starting: blades whirl round a swelling core
+  vortex = { li = 43, count = 1, spec = { type = "figure", shapes = { "vortex" }, palette = "rage",
+    motion = "claw", size = 7.5, life = 1.8, reach = 1.5, anim = 3, spread = 0.2, z0 = 0, z1 = 0.4,
+    dissolve = "embers" } },
+  -- an add joining a fight already going: a rift splits open and it's through
+  add = { li = 44, count = 1, spec = { type = "figure", shapes = { "rift" }, palette = "dread",
+    motion = "claw", size = 7.5, life = 1.5, reach = 1, once = true, spread = 0.2, z0 = 0, z1 = 0.4,
+    dissolve = "embers" } },
+  -- an enemy player turns up: a point driven down, the shock spreading
+  arrive = { li = 45, count = 1, spec = { type = "figure", shapes = { "impact" }, palette = "blade",
+    motion = "claw", size = 8, life = 1.3, reach = 0, once = true, spread = 0, z0 = 0, z1 = 0.3,
+    dissolve = "embers" } },
+  -- heavy burst on you: the ones on you rake you, cut after cut
+  rend = { li = 46, count = 1, spec = { type = "figure", shapes = { "rend" }, palette = "rage",
+    motion = "claw", size = 7, life = 0.9, reach = 1.5, once = true, spread = 0.3, z0 = 0.1, z1 = 0.5,
+    dissolve = "embers" } },
+  -- one of yours went down: a dark crown rises behind every one still fighting
+  fallen = { li = 47, count = 1, spec = { type = "figure", shapes = { "crest" }, palette = "dread",
+    motion = "claw", size = 7.5, life = 2.2, reach = 0.5, once = true, spread = 0, z0 = -0.4, z1 = 0,
     dissolve = "embers" } },
 }
 Themes.REACTIONS = REACTIONS

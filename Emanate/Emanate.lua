@@ -917,6 +917,7 @@ driver:SetScript("OnEvent", function(_, event, arg1)
   elseif event == "PLAYER_LOGIN" then
     start()
   elseif event == "PLAYER_REGEN_ENABLED" then
+    if sim then sim:setFighting(false) end
     if startPending then startPending = false; start() end
   elseif not ready then
     return
@@ -945,6 +946,7 @@ driver:SetScript("OnEvent", function(_, event, arg1)
     or event == "UNIT_SPELLCAST_FAILED" then
     onCastEnd(arg1, nil)
   elseif event == "PLAYER_REGEN_DISABLED" then
+    sim:setFighting(true)
     for e = 1, MAX_EM do if emBar[e] then sim:event(e, Core.EV.COMBAT) end end
   elseif event == "PLAYER_ENTERING_WORLD" then
     rebuild()
@@ -1269,6 +1271,28 @@ end
 -- this, so they always agree. Every change applies at once and is saved.
 ---------------------------------------------------------------------------
 -- Every look name, for test mode.
+---------------------------------------------------------------------------
+-- Goblin Eye's spoken calls that have no row of their own. Plain names:
+--   "arrive"  an enemy player turned up (unit: who, any token for them)
+--   "rend"    heavy burst on you: the ones on you rake you
+--   "fallen"  one of yours went down: every one still fighting crowns itself
+---------------------------------------------------------------------------
+local CALLS = { arrive = true, rend = "onYou", fallen = "combat" }
+function ns.Call(name, unit)
+  if not ready or not sim then return end
+  local who = CALLS[name]
+  if not who then return end
+  if who ~= true then sim:shout(name, who) return end
+  if type(unit) ~= "string" or issecret(unit) then return end
+  local e = unitEm[unit]
+  if not e then
+    for u, em in pairs(unitEm) do
+      if u ~= "test" and safe(UnitIsUnit, u, unit) == true then e = em break end
+    end
+  end
+  if e then sim:react(e, name) end
+end
+
 function ns.Looks() return Themes.ORDER end
 
 function ns.Get(key)

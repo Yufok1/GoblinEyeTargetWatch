@@ -3338,6 +3338,7 @@ burstWatcher:SetScript("OnEvent", function(_, event)
         burstUntil = now + 2.6
         if addon.ShowBurstBanner then addon.ShowBurstBanner(pct, ccd) end
         if addon.SpeakUrgent then addon.SpeakUrgent(ccd and "Burst in CC" or "Heavy burst") end
+        if addon.Emanate and addon.Emanate.Call then addon.Emanate.Call("rend") end
         if settings and panel:IsShown() then refreshPending = true end
     end
 end)

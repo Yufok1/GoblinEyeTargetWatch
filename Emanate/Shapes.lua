@@ -771,6 +771,186 @@ make.mark = function(p)
   blob(0, cy, 0.14 + p * 0.14, 0, 1, 0, P_H, false)
 end
 
+-- A coil: being bound. A cord wound round and round an upright, front
+-- turns bright and back turns dim, drawing tighter as it binds.
+make.coil = function(p)
+  local H = S[2] * 1.05
+  local R = S[2] * (0.5 - p * 0.14)
+  local turns = 3
+  local n = 30
+  local ph = S[9] * 6.28
+  local pu, pv, pa
+  for k = 0, n do
+    local t = k / n
+    local a = ph + t * turns * 2 * pi
+    local r = R * (0.75 + 0.25 * sin(t * pi))
+    local u, v = cos(a) * r, H * (0.1 + t * 0.85) + sin(a) * R * 0.18
+    if k > 0 then
+      local front = sin((a + pa) * 0.5) < 0
+      local pt = front and P_A or P_D
+      stroke(pu, pv, (pu + u) * 0.5, (pv + v) * 0.5, u, v, front and 0.14 or 0.1, front and 0.14 or 0.1,
+        pt, pt, 1, false)
+    end
+    pu, pv, pa = u, v, a
+  end
+  -- the knots that close it, top and bottom
+  blob(0, H * 0.1, 0.2, 0, 1, 0, P_H, false)
+  blob(0, H * 0.95, 0.2 + p * 0.1, 0, 1, 0, P_H, false)
+end
+
+-- A bloom: a heal gathering. Slender petals of light opening upward out of
+-- one point, a bright heart, motes lifting off it.
+make.bloom = function(p)
+  local H = S[2] * 0.95
+  local n = 5 + (S[1] > 3 and 2 or 0)
+  local open = 0.35 + p * 0.55
+  for i = 1, n do
+    local f = (i - (n + 1) / 2) / ((n - 1) / 2)       -- -1 .. 1
+    local a = pi / 2 + f * open * 1.1
+    local len = H * (0.8 - abs(f) * 0.25) * (0.85 + S[4 + (i % 8)] * 0.3)
+    local ca, sa = cos(a), sin(a)
+    local eu, ev = ca * len, H * 0.1 + sa * len
+    -- a petal: a leaf, swelling then closing to a point, curling out a little
+    stroke(0, H * 0.1, ca * len * 0.5 - sa * len * 0.1 * f, H * 0.1 + sa * len * 0.5 + ca * len * 0.1 * f,
+      eu, ev, 0.04, 0.03, P_D, P_T, 0.35, true, 0.09 + S[10] * 0.06)
+    stroke(ca * len * 0.15, H * 0.1 + sa * len * 0.15, ca * len * 0.4, H * 0.1 + sa * len * 0.4,
+      ca * len * 0.7, H * 0.1 + sa * len * 0.7, 0.03, 0.02, P_H, P_H, 1, false)
+  end
+  blob(0, H * 0.14, 0.18 + p * 0.1, 0, 1, 0, P_H, false)
+  for i = 1, 3 do
+    local t = (p + i / 3) % 1
+    blob((S[4 + i] - 0.5) * H * 0.6, H * (0.4 + t * 0.7), 0.13, 0, 1, 0, P_H, false)
+  end
+end
+
+-- A vortex: a big cast winding up. Curved blades whirling round a core
+-- that swells as the power gathers.
+make.vortex = function(p)
+  local R = S[2] * 0.62
+  local cy = R * 1.15
+  local n = S[1] + 3                         -- 5 .. 7 blades
+  local spin = S[9] * 6.28 + p * 1.3
+  for i = 1, n do
+    local a0 = spin + (i - 1) / n * 2 * pi
+    local r0 = R * (1.05 - p * 0.15)
+    local r1 = R * (0.3 - p * 0.1)
+    local a1 = a0 + 1.5
+    local am = a0 + 0.8
+    local front = sin(am) < 0
+    -- a blade: wide at its outer root, sweeping in to a point at the core
+    stroke(cos(a0) * r0, cy + sin(a0) * r0 * 0.55, cos(am) * R * 0.75, cy + sin(am) * R * 0.75 * 0.55,
+      cos(a1) * r1, cy + sin(a1) * r1 * 0.55, 0.2 + S[10] * 0.06, 0.03,
+      front and P_A or P_D, P_T, 0.6, true)
+  end
+  blob(0, cy, 0.35 + p * 0.35, 0, 1, 0, P_H, false)
+end
+
+-- A rift: something new coming through. A jagged crack splitting open
+-- down the middle, its two edges pulled apart, shards flying from the gap.
+make.rift = function(p)
+  local H = S[2] * 1.15
+  local gap = S[2] * (0.04 + p * 0.16)
+  local n = 6
+  local pu, pv
+  for k = 0, n do
+    local t = k / n
+    local v = H * (0.05 + t * 0.95)
+    local zig = ((k % 2 == 0) and 1 or -1) * S[2] * (0.08 + S[4 + (k % 8)] * 0.08) * (1 - abs(2 * t - 1) * 0.5)
+    local w = gap * (1 - abs(2 * t - 1))       -- widest in the middle
+    if k > 0 then
+      for s2 = -1, 1, 2 do
+        stroke(pu + s2 * pv, (t - 1 / n) * H * 0.95 + H * 0.05, (pu + zig) * 0.5 + s2 * (pv + w) * 0.5,
+          ((t - 1 / n) + t) * 0.5 * H * 0.95 + H * 0.05, zig + s2 * w, v, 0.09, 0.09,
+          s2 < 0 and P_A or P_D, s2 < 0 and P_A or P_D, 1, false)
+      end
+    end
+    pu, pv = zig, w
+  end
+  -- the light inside the gap
+  if p > 0.2 then
+    stroke(0, H * 0.2, (S[5] - 0.5) * 0.2, H * 0.5, 0, H * 0.85, 0.04, 0.04, P_H, P_H, 1, false)
+  end
+  -- shards thrown out of it
+  for j = 1, 4 do
+    local a = (j % 2 == 0 and 0 or pi) + (S[4 + j] - 0.5) * 1.2
+    local d = gap * 2 + S[2] * 0.15 * (0.5 + p)
+    local v = H * (0.3 + S[5 + j % 4] * 0.4)
+    spike(cos(a) * d, v + sin(a) * d * 0.4, a, S[2] * 0.14, 0.07, P_A, P_T, 0.4)
+  end
+end
+
+-- An impact: someone has arrived. A heavy point driven down onto the
+-- plate, the shock spreading out from where it struck in flattened rings,
+-- cracks running off along the ground.
+make.impact = function(p)
+  local H = S[2] * 1.1
+  local hit = H * (0.55 - p * 0.45)          -- where the point is
+  stroke(0, hit + H * 0.75, 0, hit + H * 0.4, 0, hit, 0.12, 0.03, P_D, P_T, 0.4, true, 0.12)
+  -- the shock: rings widening and flattening
+  for r = 1, 2 do
+    local R = S[2] * (0.25 + p * 0.55) * (r == 1 and 1 or 0.6)
+    local ry = R * 0.25
+    local nseg = 8
+    for i = 0, nseg - 1 do
+      local a0, a1 = i / nseg * 2 * pi, (i + 1) / nseg * 2 * pi
+      local am = (a0 + a1) / 2
+      local front = sin(am) < 0
+      if p > 0.2 or r == 2 then
+        stroke(cos(a0) * R, ry + sin(a0) * ry, cos(am) * R * 1.08, ry + sin(am) * ry * 1.08,
+          cos(a1) * R, ry + sin(a1) * ry, 0.07, 0.07, front and P_A or P_D, front and P_A or P_D, 1, false)
+      end
+    end
+  end
+  -- cracks along the ground
+  for j = 1, 4 do
+    local side = j % 2 == 0 and 1 or -1
+    local len = S[2] * (0.3 + p * 0.5) * (0.7 + S[4 + j] * 0.5)
+    local u0 = side * S[2] * 0.1
+    stroke(u0, 0.1, u0 + side * len * 0.5, 0.1 + (S[6 + j % 3] - 0.5) * 0.5, u0 + side * len,
+      0.1 + (S[5 + j % 3] - 0.5) * 0.4, 0.06, 0.02, P_A, P_T, 0.5, true)
+  end
+end
+
+-- Rend: you're being torn into. Three raking cuts slashed across the plate
+-- one after another, wide in the middle and sharp at both ends.
+make.rend = function(p)
+  local L = S[2] * 0.75
+  local cy = S[2] * 0.7
+  local k = 1 + floor(p * 2 + 0.01)          -- 1, 2, 3 cuts
+  local a = 0.75 + (S[9] - 0.5) * 0.3
+  local ca, sa = cos(a), sin(a)
+  for i = 1, 3 do
+    if i <= k then
+      local off = (i - 2) * S[2] * 0.28
+      local cu, cv = off, cy + (S[4 + i] - 0.5) * 0.4
+      local len = L * (0.85 + S[5 + i] * 0.3)
+      stroke(cu - ca * len, cv - sa * len, cu - sa * len * 0.1, cv + ca * len * 0.1, cu + ca * len, cv + sa * len,
+        0.03, 0.03, P_A, P_T, 0.5, true, 0.14 + S[10] * 0.1)
+    end
+  end
+end
+
+-- A crest: your side lost someone, and they come on harder. A ragged crown
+-- of dark spikes rising behind the plate, the middle ones tallest.
+make.crest = function(p)
+  local H = S[2] * 1.05 * (0.6 + p * 0.4)
+  local W = S[2] * 0.85
+  local n = 7
+  for i = 1, n do
+    local f = (i - (n + 1) / 2) / ((n - 1) / 2)       -- -1 .. 1
+    local u = f * W
+    local h = H * (1 - abs(f) * 0.55) * (0.8 + S[4 + (i % 8)] * 0.35)
+    local lean = f * 0.25 * h
+    -- a spike: thick at its root, a notch partway, a hard point
+    stroke(u, 0, u + lean * 0.3 + (S[5 + (i % 7)] - 0.5) * 0.3, h * 0.5, u + lean, h,
+      0.26 * S[10] + 0.1, 0.03, P_D, P_T, 0.5, true)
+    local nu, nv = u + lean * 0.4, h * 0.45
+    spike(nu, nv, pi / 2 + (f >= 0 and -0.9 or 0.9), h * 0.18, 0.07, P_A, P_T, 0.4)
+  end
+  -- the band they stand on
+  stroke(-W * 1.1, 0.15, 0, -0.1, W * 1.1, 0.15, 0.12, 0.12, P_D, P_A, 0.5, false)
+end
+
 -- Fangs: two long curved serpent fangs, dripping.
 make.fangs = function(p)
   local H, sp = S[2], S[3] * 0.9

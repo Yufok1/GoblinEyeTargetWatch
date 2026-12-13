@@ -141,6 +141,11 @@ local function emitVoice(phrase, weight)
     end
 end
 
+-- The nameplate effects' side of a call (does nothing when they're off).
+local function emitFx(name)
+    if addon.Emanate and addon.Emanate.Call then addon.Emanate.Call(name) end
+end
+
 local function emitOpener(roster, behindFn)
     local mobCount, casterCount, bossCount, behindCount = 0, 0, 0, 0
     for _, c in ipairs(roster) do
@@ -279,6 +284,7 @@ function addon.UpdatePveCombat(roster, inPvp, tankMode, behindFn, now)
         local dead = unitDead("pet")
         if dead and petWasAlive and (now - lastPetDownAt) >= 12 then
             emitVoice("Pet down", 3.45)
+            emitFx("fallen")
             lastPetDownAt = now
         end
         petWasAlive = not dead
@@ -332,9 +338,11 @@ function addon.UpdatePveCombat(roster, inPvp, tankMode, behindFn, now)
                     if combat and dead and allyWasDead[u] == false then
                         if role == "TANK" and (now - (lastRoleDownAt.TANK or 0)) >= 15 then
                             emitVoice("Tank down", 3.45)
+                            emitFx("fallen")
                             lastRoleDownAt.TANK = now
                         elseif role == "HEALER" and (now - (lastRoleDownAt.HEALER or 0)) >= 15 then
                             emitVoice("Healer down", 3.45)
+                            emitFx("fallen")
                             lastRoleDownAt.HEALER = now
                         end
                     end
