@@ -970,6 +970,198 @@ P.idol = {
   x = { ramp = { "7affd8", "1ab89a" }, t = 0.05, shim = 0.3 },
 }
 
+-- Stage C palettes
+P.imp = {
+  a = { ramp = { "fff0b0", "ffc23a", "e0700a", "6a2004" }, t = 0.12, grad = 0.4, shim = 0.08 },
+  d = { ramp = { "c0500a", "6a1a04", "200602" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fff4c0", "ffd060" }, t = 0.05, shim = 0.20 },
+  m = { ramp = { "ffd040", "ff7a10", "8a2204" }, t = 0.2, shim = 0.20 },
+  t = { ramp = { "ffffff", "fff4c0", "ffd060" }, t = 0.0 },
+  f = { ramp = { "fff8d0", "ffd040", "ff7a10", "8a2204" }, t = 0.25, shim = 0.20 },
+  h = { ramp = { "ffffff", "fff8d0" }, t = 0.0, shim = 0.20 },
+  x = { ramp = { "ff7a1a", "a02a04" }, t = 0.05, shim = 0.20 },
+}
+P.voidwalker = {
+  a = { ramp = { "d8ccff", "9a7ae8", "4e2ea8", "180a40" }, t = 0.12, grad = 0.4, shim = 0.06 },
+  d = { ramp = { "3a1a70", "1a0a34", "08020e" }, t = 0.2 },
+  e = { ramp = { "ffffff", "d8e8ff", "9ac0ff" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "9a7aff", "4a2aa0", "1a0a40" }, t = 0.2, shim = 0.15 },
+  t = { ramp = { "ffffff", "d8e8ff", "9ac0ff" }, t = 0.0 },
+  f = { ramp = { "e0d8ff", "9a7aff", "4a2aa0", "1a0a40" }, t = 0.25, shim = 0.15 },
+  h = { ramp = { "ffffff", "e0f0ff" }, t = 0.0, shim = 0.15 },
+  x = { ramp = { "7af0ff", "2a8ac0" }, t = 0.05, shim = 0.15 },
+}
+P.succubus = {
+  a = { ramp = { "ffd8f4", "ff80d8", "c8209e", "4a0838" }, t = 0.12, grad = 0.4, shim = 0.06 },
+  d = { ramp = { "7a1058", "3a0428", "140010" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fff0fa", "ffb0e8" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "ff8ad8", "d02a9a", "4a0838" }, t = 0.2, shim = 0.15 },
+  t = { ramp = { "ffffff", "fff0fa", "ffb0e8" }, t = 0.0 },
+  f = { ramp = { "ffe0f4", "ff8ad8", "d02a9a", "4a0838" }, t = 0.25, shim = 0.15 },
+  h = { ramp = { "ffffff", "fff0fa" }, t = 0.0, shim = 0.15 },
+  x = { ramp = { "ff3a8a", "9a0a40" }, t = 0.05, shim = 0.15 },
+}
+P.doomguard = {
+  a = { ramp = { "e8e0d8", "a8988a", "5a4a40", "201814" }, t = 0.12, grad = 0.4, shim = 0.08 },
+  d = { ramp = { "2a1a14", "140c08", "060402" }, t = 0.2 },
+  e = { ramp = { "ffffff", "f4ffe0", "c8ff6a" }, t = 0.05, shim = 0.20 },
+  m = { ramp = { "c8ff4a", "5ae01a", "1a6a0a" }, t = 0.2, shim = 0.20 },
+  t = { ramp = { "ffffff", "f4ffe0", "c8ff6a" }, t = 0.0 },
+  f = { ramp = { "f4ffe0", "c8ff4a", "5ae01a", "1a6a0a" }, t = 0.25, shim = 0.20 },
+  h = { ramp = { "ffffff", "f4ffe0" }, t = 0.0, shim = 0.20 },
+  x = { ramp = { "8aff3a", "2a9a10" }, t = 0.05, shim = 0.20 },
+}
+P.zealot = {
+  a = { ramp = { "fffbe8", "ffe48a", "d8a830", "5a3a08" }, t = 0.12, grad = 0.4, shim = 0.10 },
+  d = { ramp = { "8a6010", "4a3004", "1a1002" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fffff0", "fff0b0" }, t = 0.05, shim = 0.25 },
+  m = { ramp = { "fff4c0", "ffd060", "a06a10" }, t = 0.2, shim = 0.25 },
+  t = { ramp = { "ffffff", "fffff0", "fff0b0" }, t = 0.0 },
+  f = { ramp = { "ffffff", "fff4c0", "ffd060", "a06a10" }, t = 0.25, shim = 0.25 },
+  h = { ramp = { "ffffff", "fffbe0" }, t = 0.0, shim = 0.25 },
+  x = { ramp = { "ffffff", "ffe070" }, t = 0.05, shim = 0.25 },
+}
+P.cutthroat = {
+  a = { ramp = { "e8f0f0", "a0b0b0", "4e5c5c", "141c1c" }, t = 0.12, grad = 0.4, shim = 0.04 },
+  d = { ramp = { "2a3434", "141c1c", "060a0a" }, t = 0.2 },
+  e = { ramp = { "ffffff", "f4ffe0", "c8ff6a" }, t = 0.05, shim = 0.10 },
+  m = { ramp = { "c8ff6a", "6ac02a", "1a4a0a" }, t = 0.2, shim = 0.10 },
+  t = { ramp = { "ffffff", "f4ffe0", "c8ff6a" }, t = 0.0 },
+  f = { ramp = { "f0ffe0", "c8ff6a", "6ac02a", "1a4a0a" }, t = 0.25, shim = 0.10 },
+  h = { ramp = { "ffffff", "f0fff0" }, t = 0.0, shim = 0.10 },
+  x = { ramp = { "9aff3a", "3a9a10" }, t = 0.05, shim = 0.10 },
+}
+P.conjurer = {
+  a = { ramp = { "eef8ff", "a8d0ff", "4a7ad0", "10204a" }, t = 0.12, grad = 0.4, shim = 0.10 },
+  d = { ramp = { "2a3a6a", "121c3a", "060a18" }, t = 0.2 },
+  e = { ramp = { "ffffff", "f0faff", "c8e8ff" }, t = 0.05, shim = 0.25 },
+  m = { ramp = { "d0f4ff", "7ac8ff", "2a6ad0" }, t = 0.2, shim = 0.25 },
+  t = { ramp = { "ffffff", "f0faff", "c8e8ff" }, t = 0.0 },
+  f = { ramp = { "ffffff", "d0f4ff", "7ac8ff", "2a6ad0" }, t = 0.25, shim = 0.25 },
+  h = { ramp = { "ffffff", "f0faff" }, t = 0.0, shim = 0.25 },
+  x = { ramp = { "c8f0ff", "4aa0ff" }, t = 0.05, shim = 0.25 },
+}
+P.frostbolt = {
+  a = { ramp = { "f0faff", "b0e0ff", "4a9ae8", "10306a" }, t = 0.12, grad = 0.4, shim = 0.10 },
+  d = { ramp = { "2a5aa0", "10285a", "040c20" }, t = 0.2 },
+  e = { ramp = { "ffffff", "f0faff", "c8ecff" }, t = 0.05, shim = 0.25 },
+  m = { ramp = { "c8f0ff", "6ab8ff", "1a4ab0" }, t = 0.2, shim = 0.25 },
+  t = { ramp = { "ffffff", "f0faff", "c8ecff" }, t = 0.0 },
+  f = { ramp = { "ffffff", "c8f0ff", "6ab8ff", "1a4ab0" }, t = 0.25, shim = 0.25 },
+  h = { ramp = { "ffffff", "f0faff" }, t = 0.0, shim = 0.25 },
+  x = { ramp = { "c8f0ff", "4aa0ff" }, t = 0.05, shim = 0.25 },
+}
+P.murloc = {
+  a = { ramp = { "d0fff0", "6ae8c0", "1a9a80", "063a30" }, t = 0.12, grad = 0.4, shim = 0.08 },
+  d = { ramp = { "0a5048", "04201c", "020a08" }, t = 0.2 },
+  e = { ramp = { "ffffff", "f0fff8", "b0fff0" }, t = 0.05, shim = 0.20 },
+  m = { ramp = { "8af0d8", "2ab8a0", "0a4a40" }, t = 0.2, shim = 0.20 },
+  t = { ramp = { "ffffff", "f0fff8", "b0fff0" }, t = 0.0 },
+  f = { ramp = { "e8fff8", "8af0d8", "2ab8a0", "0a4a40" }, t = 0.25, shim = 0.20 },
+  h = { ramp = { "ffffff", "e8fff8" }, t = 0.0, shim = 0.20 },
+  x = { ramp = { "ff9a5a", "c0401a" }, t = 0.05, shim = 0.20 },
+}
+P.quilboar = {
+  a = { ramp = { "fff0dc", "dcbc8c", "8a6a40", "3a2a14" }, t = 0.12, grad = 0.4, shim = 0.04 },
+  d = { ramp = { "5a3a1a", "2a1a0a", "0e0804" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fffaf0", "f0e0c0" }, t = 0.05, shim = 0.10 },
+  m = { ramp = { "e8b070", "a0602a", "3a1a08" }, t = 0.2, shim = 0.10 },
+  t = { ramp = { "ffffff", "fffaf0", "f0e0c0" }, t = 0.0 },
+  f = { ramp = { "fff0d0", "e8b070", "a0602a", "3a1a08" }, t = 0.25, shim = 0.10 },
+  h = { ramp = { "ffffff", "fff4e0" }, t = 0.0, shim = 0.10 },
+  x = { ramp = { "e04a20", "8a1a08" }, t = 0.05, shim = 0.10 },
+}
+P.harpy = {
+  a = { ramp = { "f4e0ff", "c890ec", "7a3aa8", "2a0a40" }, t = 0.12, grad = 0.4, shim = 0.06 },
+  d = { ramp = { "4a1a6a", "240a38", "0c0214" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fff4ff", "e8c8ff" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "d0a0f0", "8a4ac0", "2a0a48" }, t = 0.2, shim = 0.15 },
+  t = { ramp = { "ffffff", "fff4ff", "e8c8ff" }, t = 0.0 },
+  f = { ramp = { "f8e8ff", "d0a0f0", "8a4ac0", "2a0a48" }, t = 0.25, shim = 0.15 },
+  h = { ramp = { "ffffff", "faf0ff" }, t = 0.0, shim = 0.15 },
+  x = { ramp = { "ffd84a", "b08010" }, t = 0.05, shim = 0.15 },
+}
+P.blaze = {
+  a = { ramp = { "fffce0", "ffe060", "ff9a18", "9a3004" }, t = 0.12, grad = 0.4, shim = 0.12 },
+  d = { ramp = { "d0500a", "7a1a04", "2a0602" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fffbe0", "fff0a0" }, t = 0.05, shim = 0.30 },
+  m = { ramp = { "fff4a0", "ffc030", "ff7010" }, t = 0.2, shim = 0.30 },
+  t = { ramp = { "ffffff", "fffbe0", "fff0a0" }, t = 0.0 },
+  f = { ramp = { "ffffff", "fff4a0", "ffc030", "ff7010" }, t = 0.25, shim = 0.30 },
+  h = { ramp = { "ffffff", "fffff0" }, t = 0.0, shim = 0.30 },
+  x = { ramp = { "ffffff", "ffe080" }, t = 0.05, shim = 0.30 },
+}
+P.surge = {
+  a = { ramp = { "f0fdff", "90e4ff", "2a9ae0", "0a3a6a" }, t = 0.12, grad = 0.4, shim = 0.12 },
+  d = { ramp = { "0a4a8a", "06244a", "020c1c" }, t = 0.2 },
+  e = { ramp = { "ffffff", "f4feff", "c8f4ff" }, t = 0.05, shim = 0.30 },
+  m = { ramp = { "c8f4ff", "5ac8f0", "0a5aa0" }, t = 0.2, shim = 0.30 },
+  t = { ramp = { "ffffff", "f4feff", "c8f4ff" }, t = 0.0 },
+  f = { ramp = { "ffffff", "c8f4ff", "5ac8f0", "0a5aa0" }, t = 0.25, shim = 0.30 },
+  h = { ramp = { "ffffff", "f4feff" }, t = 0.0, shim = 0.30 },
+  x = { ramp = { "c8f8ff", "5ad0ff" }, t = 0.05, shim = 0.30 },
+}
+P.rubble = {
+  a = { ramp = { "ece2d0", "b8a280", "6e5c44", "2a2014" }, t = 0.12, grad = 0.4, shim = 0.04 },
+  d = { ramp = { "3e3022", "1c140c", "080604" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fff8e8", "f0dcb0" }, t = 0.05, shim = 0.10 },
+  m = { ramp = { "ffb040", "d0600a", "4a1a04" }, t = 0.2, shim = 0.10 },
+  t = { ramp = { "ffffff", "fff8e8", "f0dcb0" }, t = 0.0 },
+  f = { ramp = { "fff0d0", "ffb040", "d0600a", "4a1a04" }, t = 0.25, shim = 0.10 },
+  h = { ramp = { "fff8e0", "ffe0a0" }, t = 0.0, shim = 0.10 },
+  x = { ramp = { "ffb040", "d0500a" }, t = 0.05, shim = 0.10 },
+}
+P.ghoul = {
+  a = { ramp = { "e8f4c8", "b0d078", "5e7e32", "1c2c0a" }, t = 0.12, grad = 0.4, shim = 0.06 },
+  d = { ramp = { "2e3e12", "161e08", "060a02" }, t = 0.2 },
+  e = { ramp = { "ffffff", "f8ffe0", "e0f8a0" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "d0f06a", "8ab02a", "2a4008" }, t = 0.2, shim = 0.15 },
+  t = { ramp = { "ffffff", "f8ffe0", "e0f8a0" }, t = 0.0 },
+  f = { ramp = { "f4ffd0", "d0f06a", "8ab02a", "2a4008" }, t = 0.25, shim = 0.15 },
+  h = { ramp = { "fbffe8", "f0ffc0" }, t = 0.0, shim = 0.15 },
+  x = { ramp = { "d0ff3a", "7aa010" }, t = 0.05, shim = 0.15 },
+}
+P.specter = {
+  a = { ramp = { "f4fdff", "c0ecf8", "5e9eba", "1a3a4a" }, t = 0.12, grad = 0.4, shim = 0.12 },
+  d = { ramp = { "2a5060", "12262e", "060e12" }, t = 0.2 },
+  e = { ramp = { "ffffff", "f8feff", "d8f4ff" }, t = 0.05, shim = 0.30 },
+  m = { ramp = { "d8f8ff", "8ad0e8", "2a5a70" }, t = 0.2, shim = 0.30 },
+  t = { ramp = { "ffffff", "f8feff", "d8f4ff" }, t = 0.0 },
+  f = { ramp = { "ffffff", "d8f8ff", "8ad0e8", "2a5a70" }, t = 0.25, shim = 0.30 },
+  h = { ramp = { "ffffff", "f4fdff" }, t = 0.0, shim = 0.30 },
+  x = { ramp = { "b0f4ff", "4ab0d0" }, t = 0.05, shim = 0.30 },
+}
+P.necro = {
+  a = { ramp = { "dcffe8", "7af0a8", "1aa860", "063a20" }, t = 0.12, grad = 0.4, shim = 0.10 },
+  d = { ramp = { "0a2a18", "04140a", "010604" }, t = 0.2 },
+  e = { ramp = { "ffffff", "f0fff4", "b8ffd0" }, t = 0.05, shim = 0.25 },
+  m = { ramp = { "8affc0", "2ac880", "0a5a30" }, t = 0.2, shim = 0.25 },
+  t = { ramp = { "ffffff", "f0fff4", "b8ffd0" }, t = 0.0 },
+  f = { ramp = { "e8fff4", "8affc0", "2ac880", "0a5a30" }, t = 0.25, shim = 0.25 },
+  h = { ramp = { "ffffff", "f0fff4" }, t = 0.0, shim = 0.25 },
+  x = { ramp = { "c88aff", "6a2ac0" }, t = 0.05, shim = 0.25 },
+}
+P.whelp = {
+  a = { ramp = { "ffe8cc", "ffa060", "d0581a", "5a1a08" }, t = 0.12, grad = 0.4, shim = 0.06 },
+  d = { ramp = { "7a2a0a", "3a1004", "120402" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fff6e8", "ffd8a0" }, t = 0.05, shim = 0.15 },
+  m = { ramp = { "ffd040", "ff8010", "8a2a04" }, t = 0.2, shim = 0.15 },
+  t = { ramp = { "ffffff", "fff6e8", "ffd8a0" }, t = 0.0 },
+  f = { ramp = { "fffbe0", "ffd040", "ff8010", "8a2a04" }, t = 0.25, shim = 0.15 },
+  h = { ramp = { "ffffff", "fff4d8" }, t = 0.0, shim = 0.15 },
+  x = { ramp = { "ffd040", "c07a08" }, t = 0.05, shim = 0.15 },
+}
+P.drakonid = {
+  a = { ramp = { "f4e4e0", "b48c88", "6a3a3a", "200a0a" }, t = 0.12, grad = 0.4, shim = 0.04 },
+  d = { ramp = { "3a1210", "1c0806", "080202" }, t = 0.2 },
+  e = { ramp = { "ffffff", "fff2e4", "ffd0a0" }, t = 0.05, shim = 0.10 },
+  m = { ramp = { "ffd040", "ff8010", "d8300a" }, t = 0.2, shim = 0.10 },
+  t = { ramp = { "ffffff", "fff2e4", "ffd0a0" }, t = 0.0 },
+  f = { ramp = { "fffbe0", "ffd040", "ff8010", "d8300a" }, t = 0.25, shim = 0.10 },
+  h = { ramp = { "ffffff", "fff4e8" }, t = 0.0, shim = 0.10 },
+  x = { ramp = { "ff6a1a", "a02a04" }, t = 0.05, shim = 0.10 },
+}
+
 ---------------------------------------------------------------------------
 P.mend = {
   a = { ramp = { "ffffff", "f4ffd8", "c8f07a", "6ab83a", "1a4a10" }, t = 0.1, grad = 0.45, shim = 0.15 },
@@ -1793,6 +1985,326 @@ LOOKS.idol = {
 }
 
 ---------------------------------------------------------------------------
+-- Stage C looks: demons by kind, humanoids by race and by calling,
+-- elementals by element, the undead by kind, whelps and dragonspawn.
+---------------------------------------------------------------------------
+
+-- Imps: little firebolts whipping round the plate, a low flicker of fire on
+-- it and sparks jumping off its ends.
+LOOKS.imp = {
+  palette = "imp", fire = { "fffbe0", "ffd84a", "ff8a1a", "c0300a", "4a0a02" }, rainSet = "spark",
+  rain = { "fffbe0", "ffd040", "ff7a10", "6a1a04" }, embers = "embers", emberRamp = { "ffffff", "ffd84a", "ff6a10" },
+  wakeSet = "'", wake = { "ffd84a", "c0500a", "3a0a02" }, strideLen = 14,
+  sign = { type = "figure", shapes = { "firebolt" }, motion = "orbit", size = 3, life = 4, radius = 12, shapeSize = 5,
+    height = 8, spin = 2.2, anim = 4, loop = true, depth = 1.1, bob = 2 },
+  layers = {
+    aura({ baseSet = "'.,", midSet = "^'`", tipSet = "'.", rate = 18, h0 = 2, h1 = 4, embers = 1.0 }),
+    { type = "figure", shapes = { "firebolt" }, motion = "orbit", rate = 1.3, size = 3.5, life = 2.6, radius = 14,
+      height = 10, spin = 2.8, anim = 5, loop = true, depth = 1.2, bob = 3 },
+    { type = "figure", shapes = { "firebolt" }, motion = "flash", rate = 1.4, size = 3.5, life = 0.5, reach = 3,
+      endShare = 1.0, z0 = -0.1, z1 = 0.8, anim = 5, loop = true, dissolve = "embers" },
+  },
+}
+
+-- Voidwalkers: a cold violet murk round the plate, heavy iron cuffs hanging
+-- from it with their broken links swinging.
+LOOKS.voidwalker = {
+  palette = "voidwalker", fire = { "e8e0ff", "9a7aff", "4a2aa0", "1a0a40", "06020e" }, rainSet = "smoke",
+  rain = { "d8ccff", "8a6ae0", "3a1a8a", "0e0428" }, embers = "·.'", emberRamp = { "e8f4ff", "9ac0ff", "4a3ab0" },
+  wakeSet = "~", wake = { "b8a8ff", "4a2aa0", "0e0428" }, strideLen = 26,
+  sign = { type = "figure", shapes = { "cuff" }, motion = "hang", size = 4.5, life = 2.2, reach = 2, shapeSize = 5,
+    spread = 0.5, z0 = 0, z1 = 0.5, anim = 2, pingpong = true, dissolve = "rain" },
+  layers = {
+    aura({ baseSet = "·.`", midSet = "·`", tipSet = ".·", rate = 20, h0 = 2, h1 = 4, embers = 0.5, sway = 3 }),
+    { type = "figure", shapes = { "cuff" }, motion = "hang", rate = 0.7, size = 5, life = 2.0, reach = 2,
+      spread = 0.6, z0 = 0, z1 = 0.6, anim = 2, pingpong = true, sway = 2, swayRate = 1.4, dissolve = "rain" },
+    { type = "rain", rate = 2.5, rate2 = 10, steps = 5, edge = 2, up = -0.7, spread = 0.9, curl = 0.4, size = 8,
+      set = "smoke", head = "e8e0ff", z0 = -0.1, z1 = 0.5, trail = 0.9 },
+  },
+}
+
+-- Succubi: a rose haze on the plate, whips uncoiling off its ends and
+-- cracking, wings lifting over the name.
+LOOKS.succubus = {
+  palette = "succubus", fire = { "ffe8f8", "ff9ae0", "e03aa8", "6a0a4a", "1a0212" }, rainSet = "·'.",
+  rain = { "fff0fa", "ff9ae0", "c0208a", "3a0428" }, embers = "·'.", emberRamp = { "ffffff", "ffb0e8", "e03aa8" },
+  wakeSet = "'", wake = { "ffb0e8", "c0208a", "3a0428" }, strideLen = 20,
+  sign = { type = "figure", shapes = { "lash" }, motion = "flash", size = 4.5, life = 0.8, reach = 3, shapeSize = 5,
+    endShare = 1.0, z0 = -0.1, z1 = 0.6, dissolve = "rain" },
+  layers = {
+    aura({ baseSet = "·'.", midSet = "'·", tipSet = "'·", rate = 16, h0 = 2, h1 = 3, embers = 0.6, sway = 3 }),
+    { type = "figure", shapes = { "lash" }, motion = "flash", rate = 1.5, size = 5.5, life = 0.7, reach = 3,
+      endShare = 1.0, z0 = -0.1, z1 = 0.8, dissolve = "rain" },
+    { type = "figure", shapes = { "lash" }, motion = "claw", rate = 0.7, size = 5.5, life = 1.4, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 3, pingpong = true, dissolve = "rain" },
+    { type = "rain", rate = 2, rate2 = 8, steps = 3, edge = 0, up = -0.4, spread = 1.0, size = 7, set = "·'.",
+      head = "ffffff", z0 = -0.1, z1 = 0.6, trail = 0.6 },
+  },
+}
+
+-- Doomguard and infernals: fel fire hugging the plate and a flame-edged
+-- greatblade forming over it.
+LOOKS.doomguard = {
+  palette = "doomguard", fire = FELFIRE, rainSet = "embers",
+  rain = { "f4ffe0", "c8ff4a", "5ae01a", "0a3a06" }, embers = "embers", emberRamp = { "f4ffe0", "c8ff4a", "3ab010" },
+  wakeSet = "#", wake = { "c8ff4a", "3a9a10", "0a2a04" }, strideLen = 24,
+  sign = { type = "figure", shapes = { "greatblade" }, motion = "claw", size = 5, life = 2.0, reach = 0, shapeSize = 4,
+    z0 = -0.3, z1 = 0.6, anim = 2, pingpong = true, dissolve = "embers" },
+  layers = {
+    aura({ baseSet = "^*`", midSet = "^`.", rate = 26, h0 = 3, h1 = 5, embers = 1.2 }),
+    { type = "figure", shapes = { "greatblade" }, motion = "claw", rate = 0.6, size = 6, life = 2.0, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 2, pingpong = true, dissolve = "embers" },
+    { type = "rain", rate = 3, rate2 = 12, steps = 4, edge = 1, up = 1.1, spread = 0.8, size = 7, set = "embers",
+      head = "ffffff", z0 = -0.1, z1 = 0.6, trail = 0.7 },
+  },
+}
+
+-- Paladins and priests among the enemy: kite shields of gold rising over
+-- the plate, light falling on it.
+LOOKS.zealot = {
+  palette = "zealot", fire = HOLYFIRE, rainSet = "holy",
+  rain = { "ffffff", "fff4c0", "ffd060", "6a4a08" }, embers = "spark", emberRamp = { "ffffff", "fff4c0", "ffd060" },
+  wakeSet = "+", wake = { "fff4c0", "d0a020", "3a2604" }, strideLen = 22,
+  sign = { type = "figure", shapes = { "aegis" }, motion = "claw", size = 4.5, life = 2.0, reach = 0, shapeSize = 4,
+    z0 = -0.3, z1 = 0.6, anim = 2, pingpong = true, dissolve = "rain" },
+  layers = {
+    aura({ baseSet = "'.·", midSet = "|'", tipSet = "'.", rate = 16, h0 = 2, h1 = 4, embers = 0.6 }),
+    { type = "figure", shapes = { "aegis" }, motion = "claw", rate = 0.6, size = 5, life = 2.0, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 2, pingpong = true, dissolve = "rain" },
+    { type = "rain", rate = 3, rate2 = 12, steps = 5, edge = 1, up = -1.0, spread = 0.9, size = 8, set = "holy",
+      head = "ffffff", z0 = -0.1, z1 = 0.6, trail = 0.8 },
+  },
+}
+
+-- Rogues among the enemy: knives fanned out off the plate's ends and over
+-- it, poison running off and a drift of smoke.
+LOOKS.cutthroat = {
+  palette = "cutthroat", fire = { "f0fff0", "a8c8a8", "4a5a4a", "141c14" }, rainSet = "smoke",
+  rain = { "e8f0f0", "8a9a9a", "3a4646", "0e1414" }, embers = "'.", emberRamp = { "f4ffe0", "c8ff6a", "4a9a10" },
+  wakeSet = ".", wake = { "a8b8b8", "3a4646", "0e1414" }, strideLen = 22,
+  sign = { type = "figure", shapes = { "knives" }, motion = "flash", size = 4, life = 0.8, reach = 3, shapeSize = 5,
+    endShare = 1.0, z0 = -0.1, z1 = 0.6, dissolve = "none" },
+  layers = {
+    { type = "figure", shapes = { "knives" }, motion = "flash", rate = 1.8, size = 5.5, life = 0.6, reach = 3,
+      endShare = 1.0, z0 = -0.1, z1 = 0.8, dissolve = "none" },
+    { type = "figure", shapes = { "knives" }, motion = "flash", rate = 0.9, size = 5, life = 0.8, reach = 4,
+      endShare = 0.0, spread = 0.6, z0 = -0.1, z1 = 0.6, dissolve = "none" },
+    { type = "rain", rate = 2, rate2 = 9, steps = 4, edge = 2, up = -1.2, spread = 0.7, size = 7, set = "'.,",
+      head = "f4ffe0", ramp = { "f4ffe0", "c8ff6a", "4a9a10", "0e2a04" }, z0 = -0.1, z1 = 0.4, trail = 0.7 },
+    { type = "rain", rate = 2, rate2 = 8, steps = 6, edge = 0, up = 0.3, spread = 1.0, curl = 0.7, size = 8,
+      set = "smoke", head = "c8d0d0", z0 = -0.1, z1 = 0.5, trail = 0.9 },
+  },
+}
+
+-- Mages among the enemy: a staff forming over the plate, its stone lit,
+-- frostbolts circling and frost falling.
+LOOKS.conjurer = {
+  palette = "conjurer", fire = FROSTFIRE, rainSet = "frost",
+  rain = { "ffffff", "d0f4ff", "7ac8ff", "1a3a8a" }, embers = "frost", emberRamp = { "ffffff", "d0f4ff", "7ac8ff" },
+  wakeSet = "*", wake = { "d0f4ff", "4a7ad0", "0e1a3a" }, strideLen = 22,
+  sign = { type = "figure", shapes = { "stave" }, motion = "claw", size = 4.5, life = 2.0, reach = 0, shapeSize = 5,
+    z0 = -0.3, z1 = 0.6, anim = 2, pingpong = true, dissolve = "rain" },
+  layers = {
+    aura({ baseSet = "*·.", midSet = "*'", tipSet = "'.", rate = 14, h0 = 2, h1 = 3, embers = 0.5 }),
+    { type = "figure", shapes = { "stave" }, motion = "claw", rate = 0.6, size = 5.5, life = 2.0, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 2, pingpong = true, dissolve = "rain" },
+    { type = "figure", shapes = { "firebolt" }, palette = "frostbolt", motion = "orbit", rate = 0.8, size = 3.5,
+      life = 3.0, radius = 16, height = 10, spin = 2.0, anim = 4, loop = true, depth = 1.2, bob = 2 },
+    { type = "rain", rate = 2.5, rate2 = 10, steps = 4, edge = 1, up = -0.8, spread = 0.9, size = 7, set = "frost",
+      head = "ffffff", z0 = -0.1, z1 = 0.5, trail = 0.7 },
+  },
+}
+
+-- Murlocs: sea-green fins standing up out of the plate, the sea running
+-- off it.
+LOOKS.murloc = {
+  palette = "murloc", fire = { "e8fff8", "8af0d8", "2ab8a0", "0a4a40", "021410" }, rainSet = "water",
+  rain = { "f0fffa", "8af0d8", "1a9a80", "063a30" }, embers = "°.", emberRamp = { "ffffff", "b0fff0", "2ab8a0" },
+  wakeSet = "~", wake = { "8af0d8", "1a9a80", "063a30" }, strideLen = 16, wakeMirror = true,
+  sign = { type = "figure", shapes = { "fin" }, motion = "claw", size = 4, life = 1.6, reach = 0, shapeSize = 4,
+    z0 = -0.3, z1 = 0.6, anim = 3, pingpong = true, dissolve = "rain" },
+  layers = {
+    aura({ baseSet = "·.~", midSet = "·~", tipSet = "'.", rate = 18, h0 = 2, h1 = 3, embers = 0.4, sway = 3 }),
+    { type = "figure", shapes = { "fin" }, motion = "claw", rate = 0.9, size = 4.5, life = 1.5, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 3, pingpong = true, dissolve = "rain" },
+    { type = "rain", rate = 3, rate2 = 12, steps = 4, edge = 0, up = -1.2, spread = 0.8, size = 7, set = "water",
+      head = "ffffff", z0 = -0.1, z1 = 0.5, trail = 0.8 },
+  },
+}
+
+-- Quilboar: sprays of banded quills bristling out of the plate and off its
+-- ends, dust kicked up.
+LOOKS.quilboar = {
+  palette = "quilboar", fire = { "fff0d8", "d8b080", "8a5a2a", "2a1608" }, rainSet = "dust",
+  rain = { "fff0d8", "c8a070", "6a4a24", "1c1208" }, embers = "dust", emberRamp = { "fff0d8", "e0a060", "8a4a1a" },
+  wakeSet = "∴", wake = { "d8b080", "6a4a24", "1c1208" }, strideLen = 22, wakeMirror = true,
+  sign = { type = "figure", shapes = { "quill" }, motion = "claw", size = 4, life = 1.5, reach = 0, shapeSize = 5,
+    z0 = -0.3, z1 = 0.6, anim = 3, pingpong = true, dissolve = "embers" },
+  layers = {
+    { type = "figure", shapes = { "quill" }, motion = "claw", rate = 0.9, size = 5, life = 1.5, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 3, pingpong = true, dissolve = "embers" },
+    { type = "figure", shapes = { "quill" }, motion = "flash", rate = 0.9, size = 4, life = 0.6, reach = 3,
+      endShare = 1.0, z0 = -0.2, z1 = 0.8, dissolve = "embers" },
+    { type = "rain", rate = 3, rate2 = 12, steps = 4, edge = 2, up = -0.9, spread = 1.0, fan = 0.5, size = 8,
+      set = "dust", head = "fff0d8", z0 = -0.1, z1 = 0.6, trail = 0.7 },
+  },
+}
+
+-- Harpies: wings stooping over the plate and off its ends, claws at their
+-- wrists, a violet wind driving across it.
+LOOKS.harpy = {
+  palette = "harpy", fire = { "faf0ff", "d0a0f0", "8a4ac0", "2a0a48" }, rainSet = "storm",
+  rain = { "faf0ff", "d0a0f0", "7a3aa8", "200838" }, embers = "'.", emberRamp = { "ffffff", "e8c8ff", "a060e0" },
+  wakeSet = "v", wake = { "d0a0f0", "7a3aa8", "200838" }, strideLen = 24,
+  sign = { type = "figure", shapes = { "swoop" }, motion = "claw", size = 4.5, life = 1.6, reach = 0, shapeSize = 5,
+    z0 = -0.3, z1 = 0.6, anim = 3, pingpong = true, dissolve = "rain" },
+  layers = {
+    { type = "figure", shapes = { "swoop" }, motion = "claw", rate = 0.8, size = 5.5, life = 1.6, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 3, pingpong = true, dissolve = "rain" },
+    { type = "figure", shapes = { "swoop" }, motion = "flash", rate = 0.7, size = 4.5, life = 0.7, reach = 3,
+      endShare = 1.0, z0 = -0.2, z1 = 0.8, dissolve = "rain" },
+    { type = "rain", rate = 2, rate2 = 6, steps = 4, edge = 0, up = 0.1, spread = 1.0, fan = 0.8, curl = 0.3,
+      size = 7, set = "storm", head = "ffffff", z0 = -0.1, z1 = 0.6, trail = 0.6 },
+  },
+}
+
+-- Fire elementals: a tall white-gold blaze on the plate, tongues of flame
+-- twisting up out of it.
+LOOKS.blaze = {
+  palette = "blaze", fire = { "ffffff", "fff4a0", "ffc030", "ff7010", "a02a04" }, rainSet = "embers",
+  rain = { "ffffff", "fff0a0", "ffa020", "6a1a02" }, embers = "embers", emberRamp = { "ffffff", "fff4a0", "ffa020", "8a2a04" },
+  wakeSet = "^", wake = { "fff4a0", "ff8a10", "4a0a02" }, strideLen = 20,
+  sign = { type = "figure", shapes = { "tongue" }, motion = "rise", size = 4, life = 1.8, reach = 2, shapeSize = 5,
+    vy = 3, z0 = -0.3, z1 = 0.4, anim = 3, loop = true, sway = 1.5, dissolve = "embers" },
+  layers = {
+    aura({ baseSet = "^*`", midSet = "^`*", rate = 32, h0 = 4, h1 = 6, embers = 1.4 }),
+    { type = "figure", shapes = { "tongue" }, motion = "rise", rate = 1.0, size = 5, life = 1.6, reach = 2,
+      vy = 4, z0 = -0.3, z1 = 0.6, anim = 3, loop = true, sway = 2, dissolve = "embers" },
+  },
+}
+
+-- Water elementals: waves climbing out of the plate and curling over,
+-- spray off their crests, water streaming down.
+LOOKS.surge = {
+  palette = "surge", fire = { "ffffff", "c8f4ff", "5ac8f0", "0a5aa0", "021a3a" }, rainSet = "water",
+  rain = { "ffffff", "b0ecff", "3aa8e8", "0a3a6a" }, embers = "°.", emberRamp = { "ffffff", "c8f4ff", "5ac8f0" },
+  wakeSet = "~", wake = { "b0ecff", "2a8ad0", "0a2a4a" }, strideLen = 24,
+  sign = { type = "figure", shapes = { "wave" }, motion = "claw", size = 4.5, life = 1.8, reach = 0, shapeSize = 4,
+    z0 = -0.3, z1 = 0.6, anim = 2.5, pingpong = true, dissolve = "rain" },
+  layers = {
+    aura({ baseSet = "·.~", midSet = "·~", tipSet = "'.", rate = 20, h0 = 2, h1 = 4, embers = 0.5, sway = 3 }),
+    { type = "figure", shapes = { "wave" }, motion = "claw", rate = 0.8, size = 5.5, life = 1.8, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 2.5, pingpong = true, dissolve = "rain" },
+    { type = "rain", rate = 3, rate2 = 12, steps = 5, edge = 0, up = -1.2, spread = 0.9, size = 7, set = "water",
+      head = "ffffff", z0 = -0.1, z1 = 0.5, trail = 0.8 },
+  },
+}
+
+-- Earth elementals: rubble circling the plate, fire in its cracks, stones
+-- breaking off its ends and grit falling.
+LOOKS.rubble = {
+  palette = "rubble", fire = { "fff0d0", "ffb040", "d0600a", "4a1a04" }, rainSet = "dust",
+  rain = { "f0e4d0", "b8a280", "6a5840", "1c140c" }, embers = "dust", emberRamp = { "fff0d0", "e0a050", "6a3a14" },
+  wakeSet = "∴", wake = { "d8c8b0", "6a5840", "1c140c" }, strideLen = 28,
+  sign = { type = "figure", shapes = { "chunk" }, motion = "orbit", size = 3.5, life = 6, radius = 14, shapeSize = 4,
+    height = 10, spin = 0.8, anim = 1.5, pingpong = true, depth = 1.1, bob = 2 },
+  layers = {
+    { type = "figure", shapes = { "chunk" }, motion = "orbit", rate = 1.0, size = 5, life = 5, radius = 20,
+      height = 12, spin = 0.9, anim = 1.5, pingpong = true, depth = 1.2, bob = 2 },
+    { type = "figure", shapes = { "chunk" }, motion = "flash", rate = 1.0, size = 4, life = 0.9, reach = 3,
+      endShare = 1.0, vy = -8, z0 = -0.2, z1 = 0.7, dissolve = "rain" },
+    { type = "rain", rate = 3, rate2 = 12, steps = 4, edge = 2, up = -1.0, spread = 1.0, fan = 0.4, size = 8,
+      set = "dust", head = "fff0d8", z0 = -0.1, z1 = 0.6, trail = 0.7 },
+  },
+}
+
+-- Ghouls, zombies and abominations: a sick green reek on the plate and grave
+-- rags hanging from it, stirring.
+LOOKS.ghoul = {
+  palette = "ghoul", fire = { "f4ffd0", "d0f06a", "8ab02a", "2a4008", "0a1202" }, rainSet = "smoke",
+  rain = { "f0ffd0", "b0d070", "5a7a2a", "141e06" }, embers = "·.", emberRamp = { "f4ffd0", "c8e870", "6a8a20" },
+  wakeSet = ":", wake = { "b0d070", "4a6a1a", "141e06" }, strideLen = 24, wakeMirror = true,
+  sign = { type = "figure", shapes = { "blight" }, motion = "hang", size = 4.5, life = 2.0, reach = 2, shapeSize = 5,
+    spread = 0.5, z0 = 0, z1 = 0.5, anim = 2, pingpong = true, dissolve = "rain" },
+  layers = {
+    aura({ baseSet = "·.:", midSet = "·:", tipSet = "·.", rate = 20, h0 = 2, h1 = 4, embers = 0.6, sway = 3 }),
+    { type = "figure", shapes = { "blight" }, motion = "hang", rate = 0.8, size = 5, life = 2.0, reach = 2,
+      spread = 0.7, z0 = 0, z1 = 0.6, anim = 2, pingpong = true, sway = 2, swayRate = 1.2, dissolve = "rain" },
+    { type = "rain", rate = 2, rate2 = 8, steps = 5, edge = 0, up = 0.5, spread = 0.9, curl = 0.5, size = 8,
+      set = "smoke", head = "f4ffd0", z0 = -0.1, z1 = 0.5, trail = 0.9 },
+  },
+}
+
+-- Ghosts, wraiths and banshees: pale wisps rising slow off the plate and
+-- drifting, a cold glow on it.
+LOOKS.specter = {
+  palette = "specter", fire = { "ffffff", "d8f8ff", "8ad0e8", "2a5a70", "0a1a22" }, rainSet = "°·.",
+  rain = { "ffffff", "d8f8ff", "8ad0e8", "1a3a4a" }, embers = "°·", emberRamp = { "ffffff", "d8f8ff", "8ad0e8" },
+  wakeSet = "·", wake = { "d8f8ff", "5a9ab8", "0a1a22" }, strideLen = 30,
+  sign = { type = "figure", shapes = { "wisp" }, motion = "rise", size = 3.5, life = 2.6, reach = 2, shapeSize = 5,
+    vy = 5, sway = 2.5, swayRate = 1.4, z0 = -0.3, z1 = 0.4, anim = 2, loop = true, dissolve = "rain" },
+  layers = {
+    aura({ baseSet = "·'.", midSet = "'·", tipSet = "·.", rate = 16, h0 = 2, h1 = 4, embers = 0.6, sway = 3 }),
+    { type = "figure", shapes = { "wisp" }, motion = "rise", rate = 0.9, size = 4.5, life = 2.6, reach = 2,
+      vy = 6, sway = 3, swayRate = 1.5, z0 = -0.3, z1 = 0.6, anim = 2, loop = true, dissolve = "rain" },
+    { type = "rain", rate = 2, rate2 = 8, steps = 4, edge = 1, up = 1.0, spread = 0.8, size = 7, set = "°·.",
+      head = "ffffff", z0 = -0.1, z1 = 0.5, trail = 0.7 },
+  },
+}
+
+-- Necromancers and liches: a ward of the dead forming over the plate,
+-- turning, soulfire low on it and bone-dust rising.
+LOOKS.necro = {
+  palette = "necro", fire = SOULFIRE, rainSet = "bone",
+  rain = { "f0fff4", "8affc0", "1aa860", "063a20" }, embers = "·.'", emberRamp = { "ffffff", "8affc0", "2ac880" },
+  wakeSet = "|", wake = { "8affc0", "1aa860", "04140a" }, strideLen = 24,
+  sign = { type = "figure", shapes = { "sigil" }, motion = "claw", size = 4.5, life = 2.2, reach = 0, shapeSize = 5,
+    z0 = -0.3, z1 = 0.6, anim = 1.5, pingpong = true, dissolve = "rain" },
+  layers = {
+    aura({ baseSet = "'.·", midSet = "|'", tipSet = "'.", rate = 18, h0 = 2, h1 = 4, embers = 0.6 }),
+    { type = "figure", shapes = { "sigil" }, motion = "claw", rate = 0.5, size = 5.5, life = 2.2, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 1.5, pingpong = true, dissolve = "rain" },
+    { type = "rain", rate = 2.5, rate2 = 10, steps = 4, edge = 1, up = 1.0, spread = 0.8, size = 7, set = "bone",
+      head = "ffffff", z0 = -0.1, z1 = 0.6, trail = 0.7 },
+  },
+}
+
+-- Whelps: small wings beating over the plate, little firebolts darting
+-- round it.
+LOOKS.whelp = {
+  palette = "whelp", fire = DRAGONFIRE, rainSet = "embers",
+  rain = { "fffbe0", "ffd040", "ff8010", "6a0e04" }, embers = "embers", emberRamp = { "ffffff", "ffd040", "ff6010" },
+  wakeSet = "^", wake = { "ffa060", "c0400a", "3a0a02" }, strideLen = 16,
+  sign = { type = "figure", shapes = { "batwing" }, motion = "claw", size = 3.5, life = 1.3, reach = 0, shapeSize = 5,
+    z0 = -0.3, z1 = 0.6, anim = 6, pingpong = true, dissolve = "embers" },
+  layers = {
+    { type = "figure", shapes = { "batwing" }, motion = "claw", rate = 1.0, size = 4, life = 1.3, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 6, pingpong = true, dissolve = "embers" },
+    { type = "figure", shapes = { "firebolt" }, motion = "orbit", rate = 0.9, size = 3, life = 2.4, radius = 12,
+      height = 8, spin = 3.0, anim = 5, loop = true, depth = 1.1, bob = 2 },
+    { type = "rain", rate = 2.5, rate2 = 10, steps = 3, edge = 1, up = 1.1, spread = 0.7, size = 7, set = "embers",
+      head = "ffffff", z0 = -0.1, z1 = 0.5, trail = 0.6 },
+  },
+}
+
+-- Dragonspawn and drakonids: dragonfire low on the plate, a halberd forming
+-- over it and wings snapping open off its ends.
+LOOKS.drakonid = {
+  palette = "drakonid", fire = DRAGONFIRE, rainSet = "embers",
+  rain = { "fffbe0", "ffd040", "ff8010", "6a0e04" }, embers = "embers", emberRamp = { "fffbe0", "ffb030", "d8300a" },
+  wakeSet = "#", wake = { "ff8010", "8a1a04", "2a0402" }, strideLen = 26,
+  sign = { type = "figure", shapes = { "halberd" }, motion = "claw", size = 5, life = 2.0, reach = 0, shapeSize = 6,
+    z0 = -0.3, z1 = 0.6, anim = 2, pingpong = true, dissolve = "embers" },
+  layers = {
+    aura({ baseSet = "^*`", midSet = "^`.", rate = 22, h0 = 2, h1 = 4, embers = 1.0 }),
+    { type = "figure", shapes = { "halberd" }, motion = "claw", rate = 0.6, size = 6, life = 2.0, reach = 0,
+      z0 = -0.3, z1 = 0.8, anim = 2, pingpong = true, dissolve = "embers" },
+    { type = "figure", shapes = { "batwing" }, motion = "flash", rate = 0.6, size = 5, life = 0.8, reach = 3,
+      endShare = 1.0, z0 = -0.2, z1 = 0.8, anim = 4, dissolve = "embers" },
+  },
+}
+
+---------------------------------------------------------------------------
 -- Which look for which mob.
 ---------------------------------------------------------------------------
 -- Creature types, as UnitCreatureType returns them on an English client.
@@ -1813,6 +2325,9 @@ Themes.BY_FAMILY = {
   ["Carrion Bird"] = "carrion", ["Wind Serpent"] = "windserpent", Tallstrider = "tallstrider",
   Crocolisk = "tide", Serpent = "tide", Crab = "crab", Turtle = "turtle",
   ["Core Hound"] = "corehound", Felhunter = "felfire",
+  -- demons carry a family too
+  Imp = "imp", Voidwalker = "voidwalker", Succubus = "succubus", Doomguard = "doomguard", Felguard = "doomguard",
+  Infernal = "doomguard",
 }
 -- Player classes (UnitClass's second return).
 Themes.BY_CLASS = {
@@ -1824,7 +2339,9 @@ Themes.BY_CLASS = {
 Themes.ORDER = { "hellfire", "felfire", "bone", "rime", "fang", "brute", "venom", "gale", "tide", "wild",
   "tempest", "monolith", "wyrmfire", "circuit", "warband", "void", "radiant", "shade", "arcane", "bloom",
   "jade", "steel", "boar", "cat", "hyena", "crab", "tallstrider", "birdofprey", "raptor", "scorpid", "carrion",
-  "windserpent", "corehound", "turtle", "gorilla", "idol" }
+  "windserpent", "corehound", "turtle", "gorilla", "idol", "imp", "voidwalker", "succubus", "doomguard",
+  "zealot", "cutthroat", "conjurer", "murloc", "quilboar", "harpy", "blaze", "surge", "rubble", "ghoul", "specter",
+  "necro", "whelp", "drakonid" }
 
 -- Creature types by their ID (UnitCreatureType's second return, where the
 -- game gives one), so a client in another language still gets the right look.
@@ -1840,7 +2357,83 @@ Themes.FAMILY_BY_ID = {
   [21] = "Turtle", [24] = "Bat", [25] = "Hyena", [26] = "Owl", [27] = "Wind Serpent", [30] = "Dragonhawk",
   [31] = "Ravager", [34] = "Nether Ray", [35] = "Serpent", [39] = "Devilsaur", [41] = "Silithid", [43] = "Rhino",
   [44] = "Wasp", [45] = "Core Hound",
+  [16] = "Voidwalker", [17] = "Succubus", [19] = "Doomguard", [23] = "Imp", [29] = "Felguard",
 }
+
+-- Within a creature type, the mob's name tells more: an elemental of fire
+-- or of stone, a ghoul or a ghost. Read once, when its plate comes in, and
+-- only on an English client (other names fall through to the type's look).
+-- Each entry: a look and the words that call for it. A word matches a whole
+-- word in the name; a word ending in * matches any word starting with it.
+-- The first entry that matches wins.
+Themes.BY_NAME = {
+  Elemental = {
+    { "tempest", { "whirlwind*", "cyclone*", "dust devil" } },
+    { "surge", { "water*", "tide*", "tidal*", "wave*", "sea", "seas", "brine*", "aqua*", "torrent*", "whirlpool*", "ocean*",
+      "deep*", "rain*", "geyser*", "bog*", "swamp*", "mud*", "ooze*" } },
+    { "blaze", { "fire*", "flame*", "blaze*", "ember*", "inferno*", "magma*", "lava*", "pyro*", "scorch*",
+      "burning", "cinder*", "smolder*", "searing", "molten*", "spark*", "ash*", "sulfur*" } },
+    { "rime", { "ice*", "frost*", "snow*", "glacial*", "glacier*", "rime*", "hail*", "chill*", "winter*" } },
+    { "rubble", { "earth*", "rock*", "stone*", "boulder*", "crag*", "granite*", "obsidian*", "rumbl*", "crystal*",
+      "shale*", "gravel*", "pebble*", "landslide*", "avalanche*", "quake*", "tremor*", "basalt*", "slate*",
+      "rubble*", "geode*", "ore*" } },
+    { "tempest", { "air*", "wind*", "storm*", "gust*", "dust*", "thunder*", "lightning*", "tempest*", "zephyr*",
+      "breeze*", "squall*", "sky*", "cloud*", "vortex*", "gale*" } },
+  },
+  Undead = {
+    { "necro", { "necromancer*", "lich*", "necrolyte*", "deathspeaker*", "shadowcaster*", "darkcaster*",
+      "bonecaller*", "deathcaller*", "ritualist*", "summoner*", "death knight*", "deathknight*", "dreadmage*" } },
+    { "specter", { "ghost*", "spirit*", "wraith*", "banshee*", "phantom*", "spectr*", "specter*", "apparition*",
+      "haunt*", "wail*", "shade*", "soul*", "eidolon*", "poltergeist*", "geist*", "spook*", "revenant*",
+      "phantasm*", "wisp*", "shadow*" } },
+    { "ghoul", { "ghoul*", "zombie*", "ghast*", "rotting", "rotted", "rot", "plague*", "flesh*", "abomination*",
+      "putrid*", "fester*", "diseased", "blighted", "corpse*", "carrion*", "gravedigger*", "stitched", "patchwork",
+      "rotting*", "bile*", "sludge*", "maggot*", "grub*", "ravenous" } },
+  },
+  Demon = {
+    { "imp", { "imp", "imps", "imp's" } },
+    { "voidwalker", { "voidwalker*", "void*" } },
+    { "succubus", { "succubus", "succubi", "sayaad", "temptress*", "seductress*" } },
+    { "doomguard", { "doomguard*", "infernal*", "felguard*", "doomlord*" } },
+  },
+  Humanoid = {
+    { "murloc", { "murloc*", "mur'*" } },
+    { "harpy", { "harpy", "harpies", "witchwing", "windfury", "bloodfury", "wind witch", "screecher*" } },
+    { "quilboar", { "quilboar*", "razormane", "bristleback", "death's head", "deathshead" } },
+  },
+  Dragonkin = {
+    { "whelp", { "whelp*", "hatchling*", "wyrmling*", "welp*", "broodling*", "dragonling*" } },
+    { "drakonid", { "dragonspawn*", "drakonid*", "wyrmkin*", "wyrmguard*", "scalebane*", "flamescale*",
+      "legionnaire*", "spellbinder*", "drakin*", "blackwing*", "wyrmcult*" } },
+  },
+}
+-- Within a creature type, an NPC's class (UnitClass for the mob itself;
+-- on the classic clients most mobs read as warriors, a few as paladins,
+-- rogues or mages).
+Themes.BY_NPC_CLASS = {
+  Humanoid = { PALADIN = "zealot", PRIEST = "zealot", ROGUE = "cutthroat", MAGE = "conjurer", WARLOCK = "conjurer" },
+  Undead = { MAGE = "necro", WARLOCK = "necro", PRIEST = "necro" },
+}
+
+-- Does a name (already in lower case) hold one of the words?
+local function nameHas(low, words)
+  for i = 1, #words do
+    local w = words[i]
+    local prefix = w:sub(-1) == "*"
+    if prefix then w = w:sub(1, -2) end
+    local from = 1
+    while true do
+      local a, b = low:find(w, from, true)
+      if not a then break end
+      local before = a == 1 and "" or low:sub(a - 1, a - 1)
+      local after = low:sub(b + 1, b + 1)
+      if not before:find("%a") and (prefix or not after:find("%a")) then return true end
+      from = a + 1
+    end
+  end
+  return false
+end
+Themes.nameHas = nameHas
 -- the same names in lower case, so "Wind serpent" or "CORE HOUND" match too
 local function lowerKeys(t)
   local out = {}
@@ -1849,12 +2442,13 @@ local function lowerKeys(t)
 end
 local familyLower, typeLower
 
--- The look for a mob: class for players, then beast family, then creature
+-- The look for a mob: class for players, then beast (or demon) family, then
+-- within its creature type its name and its class (NPCs only), then the
 -- type. Any of them may be nil (unreadable or secret). The family and type
 -- are matched by their English name first (exactly, then in any case), then
 -- by their ID, so a wrong or missing ID never changes what an English client
 -- shows. Critters and pets get none (nil).
-function Themes.pick(classFile, family, creatureType, typeId, familyId)
+function Themes.pick(classFile, family, creatureType, typeId, familyId, name, npcClass)
   if classFile and Themes.BY_CLASS[classFile] then return Themes.BY_CLASS[classFile] end
   local byFamily, byType = Themes.BY_FAMILY, Themes.BY_CREATURE
   if not familyLower then familyLower, typeLower = lowerKeys(byFamily), lowerKeys(byType) end
@@ -1879,8 +2473,28 @@ function Themes.pick(classFile, family, creatureType, typeId, familyId)
   end
   if not ct and typeId then ct = Themes.TYPE_BY_ID[typeId] end
   if ct and Themes.NONE[ct] then return nil end
+  -- then, within the type, by its name and by its class
+  if ct and type(name) == "string" and name ~= "" and Themes.BY_NAME[ct] then
+    local low = name:lower()
+    local rules = Themes.BY_NAME[ct]
+    for i = 1, #rules do
+      if nameHas(low, rules[i][2]) then return rules[i][1] end
+    end
+  end
+  if ct and type(npcClass) == "string" and Themes.BY_NPC_CLASS[ct] then
+    local look = Themes.BY_NPC_CLASS[ct][npcClass]
+    if look then return look end
+  end
   if ct and byType[ct] then return byType[ct] end
   return "void"
+end
+
+-- Would this creature type's look depend on the mob's name? (If the name
+-- can't be read yet, the mob is looked at again once it can be.)
+function Themes.namedType(creatureType, typeId)
+  local ct = creatureType
+  if type(ct) ~= "string" or not Themes.BY_NAME[ct] then ct = typeId and Themes.TYPE_BY_ID[typeId] end
+  return ct ~= nil and Themes.BY_NAME[ct] ~= nil
 end
 
 -- Call-outs: what Goblin Eye calls about a mob, played on that mob's plate.

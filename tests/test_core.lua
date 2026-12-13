@@ -50,8 +50,10 @@ end
 -------------------------------------------------------------------------------
 test("every look compiles, and every figure fits its cell budget", function()
   -- 22 since 0.65 (mote and sigil were cut when the looks were reworked);
-  -- 36 since 0.74, with a look for each beast family and one for totems
-  assert(#Themes.ORDER == 36, "36 looks")
+  -- 36 since 0.74, with a look for each beast family and one for totems;
+  -- 54 since 0.75, with demons, humanoids, elementals, undead and dragonkin
+  -- told apart by family, name and class
+  assert(#Themes.ORDER == 54, "54 looks")
   for _, name in ipairs(Themes.ORDER) do
     local t = looks[name]
     assert(t and #t.layers > 0 and #t.layers <= 16, name)
@@ -199,6 +201,77 @@ test("the look fits the mob: class, then beast family, then creature type", func
   for _, t in ipairs({ Themes.BY_CREATURE, Themes.BY_FAMILY }) do
     for k, l in pairs(t) do assert(looks[l], k .. " maps to missing look " .. l) end
   end
+end)
+
+test("within a type, the mob's name and class pick its look (0.75)", function()
+  local P = Themes.pick
+  -- elementals by element
+  assert(P(nil, nil, "Elemental", nil, nil, "Rumbling Exile") == "rubble")
+  assert(P(nil, nil, "Elemental", nil, nil, "Stone Fury") == "rubble")
+  assert(P(nil, nil, "Elemental", nil, nil, "Searing Infernal") == "blaze")     -- not "sea"
+  assert(P(nil, nil, "Elemental", nil, nil, "Lava Spawn") == "blaze")
+  assert(P(nil, nil, "Elemental", nil, nil, "Water Elemental") == "surge")
+  assert(P(nil, nil, "Elemental", nil, nil, "Tidal Lord") == "surge")
+  assert(P(nil, nil, "Elemental", nil, nil, "Ice Revenant") == "rime")
+  assert(P(nil, nil, "Elemental", nil, nil, "Dust Devil") == "tempest")
+  assert(P(nil, nil, "Elemental", nil, nil, "Thundering Exile") == "tempest")
+  assert(P(nil, nil, "Elemental", nil, nil, "Gyth") == "tempest")             -- no clue: the type's
+  -- the undead by kind, and by class
+  assert(P(nil, nil, "Undead", nil, nil, "Rotting Dead") == "ghoul")
+  assert(P(nil, nil, "Undead", nil, nil, "Plague Monstrosity") == "ghoul")
+  assert(P(nil, nil, "Undead", nil, nil, "Wailing Banshee") == "specter")
+  assert(P(nil, nil, "Undead", nil, nil, "Haunted Servitor") == "specter")
+  assert(P(nil, nil, "Undead", nil, nil, "Skeletal Acolyte", "MAGE") == "necro")
+  assert(P(nil, nil, "Undead", nil, nil, "Lich Kel'Thuzad") == "necro")
+  assert(P(nil, nil, "Undead", nil, nil, "Skeletal Warrior", "WARRIOR") == "bone")
+  assert(P(nil, nil, "Undead", nil, nil, "Skeleton") == "bone")
+  -- demons by family (ID or name), then by name
+  assert(P(nil, nil, "Demon", nil, 23) == "imp" and P(nil, "Imp", "Demon") == "imp")
+  assert(P(nil, nil, "Demon", nil, 16) == "voidwalker" and P(nil, nil, "Demon", nil, 17) == "succubus")
+  assert(P(nil, nil, "Demon", nil, 19) == "doomguard")
+  assert(P(nil, nil, "Demon", nil, nil, "Burning Imp") == "imp")
+  assert(P(nil, nil, "Demon", nil, nil, "Impsy") == "hellfire")                -- whole words only
+  assert(P(nil, nil, "Demon", nil, nil, "Infernal Sentry") == "doomguard")
+  assert(P(nil, nil, "Demon", nil, nil, "Felhound") == "hellfire")
+  -- humanoids by race, then by class; warriors keep the warband
+  assert(P(nil, nil, "Humanoid", nil, nil, "Murloc Tidehunter") == "murloc")
+  assert(P(nil, nil, "Humanoid", nil, nil, "Witchwing Slayer") == "harpy")
+  assert(P(nil, nil, "Humanoid", nil, nil, "Razormane Hunter") == "quilboar")
+  assert(P(nil, nil, "Humanoid", nil, nil, "Death's Head Acolyte") == "quilboar")
+  assert(P(nil, nil, "Humanoid", nil, nil, "Scarlet Chaplain", "PALADIN") == "zealot")
+  assert(P(nil, nil, "Humanoid", nil, nil, "Defias Pillager", "MAGE") == "conjurer")
+  assert(P(nil, nil, "Humanoid", nil, nil, "Defias Footpad", "ROGUE") == "cutthroat")
+  assert(P(nil, nil, "Humanoid", nil, nil, "Defias Thug", "WARRIOR") == "warband")
+  assert(P(nil, nil, "Humanoid", nil, nil, "Murloc Oracle", "MAGE") == "murloc")   -- race before class
+  -- dragonkin: whelps and dragonspawn; the rest keep their wyrmfire
+  assert(P(nil, nil, "Dragonkin", nil, nil, "Black Whelp") == "whelp")
+  assert(P(nil, nil, "Dragonkin", nil, nil, "Blackwing Legionnaire") == "drakonid")
+  assert(P(nil, nil, "Dragonkin", nil, nil, "Onyxia") == "wyrmfire")
+  -- by ID on another client's type name too
+  assert(P(nil, nil, "Elementar", 4, nil, "Fire Elemental") == "blaze")
+  -- a player's class still wins, and a player's name never decides
+  assert(P("WARRIOR", nil, "Humanoid", nil, nil, "Murlocfan") == "steel")
+  -- the beasts are as they were, whatever their names
+  assert(P(nil, "Wolf", "Beast", nil, nil, "Ghostpaw Runner") == "fang")
+  -- an unreadable name or class changes nothing
+  assert(P(nil, nil, "Elemental", nil, nil, nil, nil) == "tempest")
+  assert(P(nil, nil, "Humanoid", nil, nil, "", nil) == "warband")
+  -- every rule names a real look, and every look is reachable from a mob
+  local reach = {}
+  for _, t in ipairs({ Themes.BY_CREATURE, Themes.BY_FAMILY, Themes.BY_CLASS }) do
+    for _, l in pairs(t) do reach[l] = true end
+  end
+  for ct, rules in pairs(Themes.BY_NAME) do
+    assert(Themes.BY_CREATURE[ct], ct)
+    for _, r in ipairs(rules) do assert(looks[r[1]], r[1]); reach[r[1]] = true end
+  end
+  for ct, t in pairs(Themes.BY_NPC_CLASS) do
+    for _, l in pairs(t) do assert(looks[l], l); reach[l] = true end
+  end
+  for _, l in ipairs(Themes.ORDER) do assert(reach[l], l .. " is never picked") end
+  -- which types read the name
+  assert(Themes.namedType("Elemental") and Themes.namedType(nil, 6) and not Themes.namedType("Beast"))
+  assert(not Themes.namedType("Giant") and not Themes.namedType(nil, nil))
 end)
 
 -------------------------------------------------------------------------------

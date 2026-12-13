@@ -91,6 +91,8 @@ local SPRITE_K = ns.SPRITE_K or 1
 local emFrames, emUnit, emBar, emBarless, emScale, emBlend = {}, {}, {}, {}, {}, {}
 local emHitT, emCastKind, emRepick = {}, {}, {}
 local emUnreadT = {}        -- when a mob whose kind couldn't be read was added (false: read)
+local emUnreadName = {}     -- ...and it was its name (not its kind) that couldn't be read
+local emTheme = {}          -- the look each plate was given
 local UNREAD_WINDOW, UNREAD_PER_POLL = 8, 4
 -- where the bar's position on screen was last read from ("bar", "own frame",
 -- "plate" or false), and the plate, for the fallbacks
@@ -201,6 +203,7 @@ local function createPool()
     f:Hide()
     emFrames[e], emUnit[e], emBar[e], emBarless[e], emScale[e], emBlend[e] = f, false, false, false, 1, "ADD"
     emHitT[e], emCastKind[e], emRepick[e], emUnreadT[e] = 0, 0, false, false
+    emUnreadName[e], emTheme[e] = false, false
     emPosFrom[e], emPlate[e] = false, false
     sgTarget[e], sgCombat[e], sgTapped[e], sgRare[e], sgOnYou[e] = 0, 0, 0, 0, 0
     geSeen[e], geOnYou[e], geOnPet[e], geHealer[e], geOom[e], geNemesis[e], geTeam[e] = -99, 0, 0, 0, 0, 0, 0
@@ -514,8 +517,9 @@ end
 
 local lookGuessed = false   -- the last look was picked for a player whose class couldn't be read
 local lookUnread = false    -- the last look was picked for a mob whose kind couldn't be read
+local lookUnreadName = false  -- ...or whose name couldn't be read, where its name decides its look
 local function lookFor(unit)
-  lookGuessed, lookUnread = false, false
+  lookGuessed, lookUnread, lookUnreadName = false, false, false
   if unit ~= "test" then
     local classFile
     local player = safe(UnitIsPlayer, unit) == true
@@ -532,8 +536,19 @@ local function lookFor(unit)
     -- a mob the game wouldn't name yet (secret or not loaded): it gets a
     -- look for now and its own once it can be read (see the slow loop)
     lookUnread = not player and ctype == nil and typeId == nil and family == nil and familyId == nil
+    -- a mob's own name and class tell more within its type (an elemental of
+    -- fire, a ghost, an enemy mage). Players are told by their class alone.
+    local mobName, npcClass
+    if not player then
+      mobName = safe2(UnitName, unit)
+      if type(mobName) ~= "string" or mobName == "" then mobName = nil end
+      local _, cf = safe2(UnitClass, unit)
+      if type(cf) == "string" and cf ~= "" then npcClass = cf end
+      lookUnreadName = not lookUnread and mobName == nil and family == nil and familyId == nil
+        and Themes.namedType(ctype, typeId)
+    end
     -- nil: no effect (critters and pets)
-    local name = Themes.pick(classFile, family, ctype, typeId, familyId)
+    local name = Themes.pick(classFile, family, ctype, typeId, familyId, mobName, npcClass)
     if name == nil then return nil end
     return compiled[name] or compiled.void
   end
@@ -634,7 +649,9 @@ local function addPlate(unit)
   emUnit[e], emBar[e], emBarless[e], emBlend[e] = unit, bar, barless, blendFor(theme)
   emPlate[e] = plate
   emRepick[e] = lookGuessed
-  emUnreadT[e] = lookUnread and now() or false
+  emUnreadT[e] = (lookUnread or lookUnreadName) and now() or false
+  emUnreadName[e] = lookUnreadName
+  emTheme[e] = theme
   unitEm[unit] = e
   resetSignals(e)
   sim:setReach(e, db.size)
@@ -822,6 +839,19 @@ local function onUpdate(_, elapsed)
         elseif emUnreadT[e] and emUnit[e] then
           if now() - emUnreadT[e] > UNREAD_WINDOW then
             emUnreadT[e] = false
+          elseif readds < UNREAD_PER_POLL and emUnreadName[e] then
+            -- its kind was read but not its name: once the name reads, look
+            -- again, and change it only if the name calls for another look
+            local u = emUnit[e]
+            local nm = safe2(UnitName, u)
+            if type(nm) == "string" and nm ~= "" then
+              readds = readds + 1
+              emUnreadT[e], emUnreadName[e] = false, false
+              if lookFor(u) ~= emTheme[e] then
+                removePlate(u)
+                addPlate(u)
+              end
+            end
           elseif readds < UNREAD_PER_POLL then
             local u = emUnit[e]
             local ctype, typeId = safe2(UnitCreatureType, u)

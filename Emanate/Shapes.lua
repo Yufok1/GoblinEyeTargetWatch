@@ -1676,6 +1676,486 @@ make.idol = function(p)
   end
 end
 
+
+---------------------------------------------------------------------------
+-- Stage C: demons, humanoids by kind and class, elementals, the undead and
+-- dragonkin. Same rules as the beasts: no faces, no rows of teeth.
+---------------------------------------------------------------------------
+
+-- A dragon's wing: a long arm to the wrist, three long finger bones
+-- spread back from it, and the membrane filled between them with a
+-- scalloped trailing edge. Filled, so it reads as a wing and not a hand.
+make.batwing = function(p)
+  local R = S[2] * 1.2
+  local open = 0.55 + p * 0.45
+  local wu, wv = R * 0.38, R * (0.42 + p * 0.18)
+  stroke(0, 0, wu * 0.2, wv * 0.7, wu, wv, S[10] * 0.9, S[10] * 0.55, P_D, P_A, 0.5, false)
+  local tips = {}
+  for i = 1, 3 do
+    local f = (i - 1) / 2
+    local a = pi * (0.45 + f * 0.42 * open) + 0.1
+    local len = R * (1.0 - f * 0.25) * (0.9 + S[4 + i] * 0.2)
+    local eu, ev = wu + cos(a) * len, wv + sin(a) * len
+    tips[i * 2 - 1], tips[i * 2] = eu, ev
+    stroke(wu, wv, wu + cos(a + 0.12) * len * 0.5, wv + sin(a + 0.12) * len * 0.5, eu, ev,
+      0.2, 0.04, P_A, P_T, 0.85, true)
+  end
+  -- the membrane: between the fingers, and from the last one back to the root
+  local pu, pv = tips[1], tips[2]
+  for i = 2, 3 do
+    local eu, ev = tips[i * 2 - 1], tips[i * 2]
+    tri(wu, wv, pu, pv, eu, ev, P_D)
+    local mu, mv = (pu + eu) * 0.5, (pv + ev) * 0.5
+    local su, sv = wu + (mu - wu) * 0.78, wv + (mv - wv) * 0.78
+    stroke(pu, pv, su, sv, eu, ev, 0.1, 0.1, P_A, P_A, 1, false)
+    pu, pv = eu, ev
+  end
+  tri(wu, wv, pu, pv, 0, 0, P_D)
+  stroke(pu, pv, pu * 0.4 + wu * 0.2, pv * 0.25, 0, 0, 0.1, 0.1, P_A, P_A, 1, false)
+  -- a thumb claw at the wrist
+  stroke(wu, wv, wu + R * 0.08, wv + R * 0.14, wu + R * 0.02, wv + R * 0.24, 0.16, 0.03, P_A, P_X, 0.5, true)
+end
+
+-- A comet of fire (or frost, or a pale spirit): a round hot head and a tail
+-- of three tapering strands that wave behind it. dir: which way it flies
+-- (1 along u, for orbit; 2 up, for rise, the tail hanging below).
+local function comet(p, dir, tailLen, soft)
+  local L = S[2] * tailLen
+  local R = S[10] * 0.7 + 0.25
+  local hu, hv
+  if dir == 1 then hu, hv = L * 0.3, L * 0.22 else hu, hv = 0, L * 0.95 end
+  for k = -1, 1 do
+    local len = L * (0.78 - abs(k) * 0.22) * (0.85 + S[5 + k + 1] * 0.3)
+    local wob = sin(p * 2 * pi + k * 1.7 + S[9] * 6) * R * (soft and 1.4 or 0.9)
+    local off = k * R * 0.5
+    local u0, v0, uc, vc, u1, v1
+    if dir == 1 then
+      u0, v0 = hu - R * 0.3, hv + off
+      uc, vc = hu - len * 0.5, hv + off * 1.5 + wob
+      u1, v1 = hu - len, hv + off * 0.8 - wob * 0.5
+    else
+      u0, v0 = hu + off, hv - R * 0.3
+      uc, vc = hu + off * 1.5 + wob, hv - len * 0.5
+      u1, v1 = hu + off * 0.8 - wob * 0.5, hv - len
+    end
+    local tw = soft and R * (0.4 - abs(k) * 0.12) or R * (0.8 - abs(k) * 0.25)
+    stroke(u0, v0, uc, vc, u1, v1, tw, 0.04, P_F, P_D, 0.45, true)
+  end
+  if soft then R = R * 0.7 end
+  blob(hu, hv, R * 1.05, 1, 0, 0, P_A, false)
+  blob(hu + (dir == 1 and R * 0.25 or 0), hv + (dir == 1 and R * 0.1 or R * 0.25), R * 0.5, 1, 0, 0, P_H, false)
+end
+make.firebolt = function(p) comet(p, 1, 1.05, false) end
+make.wisp = function(p)
+  -- a spirit: one long pale streamer rising in a slow S, thin and fading
+  -- toward the top, a cold mote of light drifting just above it. No head.
+  local H = S[2] * 1.45
+  local A = S[2] * 0.14
+  local m = 6
+  local pu, pv = 0, 0
+  for i = 1, m do
+    local t = i / m
+    local u = sin(t * 2 * pi * 0.75 + p * 2 * pi + S[9] * 4) * A * (0.3 + t)
+    local v = t * H
+    stroke(pu, pv, (pu + u) * 0.5, (pv + v) * 0.5, u, v, 0.1 - t * 0.05, 0.1 - t * 0.06,
+      i <= 2 and P_D or P_A, i >= m - 1 and P_T or P_A, 0.5, i == m)
+    pu, pv = u, v
+  end
+  blob(pu + A * 0.3, pv + H * 0.1, 0.18 + p * 0.05, 0, 1, 0, P_H, false)
+end
+
+
+-- An iron bracer, the kind a voidwalker wears: a manacle round nothing
+-- with a short broken chain swinging under it. Root up, for hang.
+make.cuff = function(p)
+  -- a manacle seen from a little above: a band of iron round nothing, its
+  -- back edge dim, its front edge lit, and a short broken chain hanging
+  -- from it, swinging. Root up (the bar is at the top), for hang.
+  local W = S[2] * 0.42 + 0.5
+  local E = W * 0.38                     -- how round it looks from above
+  local T = S[10] * 0.55 + 0.3           -- the band's depth
+  local cv = S[2] * 1.15 - E
+  stroke(-W, cv, 0, cv + E * 2, W, cv, 0.14, 0.14, P_D, P_D, 1, false)              -- back edge
+  stroke(-W, cv, 0, cv - E * 2, W, cv, 0.2, 0.2, P_H, P_H, 1, false)               -- front edge
+  stroke(-W, cv - T, 0, cv - T - E * 2, W, cv - T, 0.2, 0.2, P_A, P_A, 1, false)    -- its lower rim
+  stroke(-W, cv, -W, cv - T * 0.5, -W, cv - T, 0.16, 0.16, P_A, P_A, 1, false)
+  stroke(W, cv, W, cv - T * 0.5, W, cv - T, 0.16, 0.16, P_A, P_A, 1, false)
+  blob(-W * 0.45, cv - E * 0.8 - T * 0.5, 0.17, 0, 1, 0, P_X, false)
+  blob(W * 0.45, cv - E * 0.8 - T * 0.5, 0.17, 0, 1, 0, P_X, false)
+  -- the chain: a long link, a short one turned across, and half a link
+  local sw = (p - 0.5) * T * 1.4
+  local u, v = 0, cv - T - E
+  local L1 = T * 1.3
+  stroke(u - 0.18, v, u - 0.2 + sw * 0.3, v - L1 * 0.5, u - 0.18 + sw * 0.5, v - L1, 0.1, 0.1, P_A, P_A, 1, false)
+  stroke(u + 0.18, v, u + 0.16 + sw * 0.3, v - L1 * 0.5, u + 0.18 + sw * 0.5, v - L1, 0.1, 0.1, P_A, P_A, 1, false)
+  local u2, v2 = u + sw * 0.5, v - L1 - 0.1
+  stroke(u2, v2, u2 + sw * 0.2, v2 - T * 0.35, u2 + sw * 0.4, v2 - T * 0.7, 0.2, 0.2, P_D, P_D, 1, false)
+  local u3, v3 = u2 + sw * 0.4, v2 - T * 0.8
+  stroke(u3 - 0.25, v3, u3 - 0.2, v3 - T * 0.6, u3 + 0.05 + sw * 0.2, v3 - T * 0.85, 0.12, 0.04, P_A, P_T, 0.6, true)
+end
+-- A lash: a whip uncoiling off the bar and cracking straight, a spark at
+-- its end on the crack.
+make.lash = function(p)
+  local L = S[2] * 1.45
+  local T = 0.07 + S[10] * 0.03
+  local n = 7
+  -- the grip: a short dark handle bound in the accent, a pommel at its end
+  local gu, gv = -L * 0.16, -L * 0.1
+  stroke(gu, gv, gu * 0.5, gv * 0.5, 0, 0, 0.13, 0.11, P_D, P_X, 0.6, false)
+  blob(gu, gv, 0.16, 0, 1, 0, P_X, false)
+  local pu, pv = 0, 0
+  local reach = 0.5 + p * 0.5
+  local wave = 1 - p * 0.65
+  for i = 1, n do
+    local t = i / n
+    local u = t * L * reach
+    local v = sin(t * pi * (1.7 - p * 0.7) + S[9] * 2) * L * 0.2 * wave * (0.35 + t) + t * L * 0.18
+    local w0, w1 = T * (1 - (i - 1) / n * 0.85), T * (1 - i / n * 0.85)
+    stroke(pu, pv, (pu + u) * 0.5, (pv + v) * 0.5, u, v, w0, w1 + 0.02, i <= 2 and P_D or P_A,
+      i >= n - 1 and P_T or P_A, 0.5, i == n)
+    pu, pv = u, v
+  end
+  if p > 0.7 then
+    for k = 0, 2 do
+      local a = S[12] * 6 + k * 2.1
+      spike(pu, pv, a, L * 0.09 * (0.7 + S[13 + k] * 0.6), 0.07, P_H, P_T, 0.5)
+    end
+    blob(pu, pv, 0.22, 0, 1, 0, P_H, false)
+  end
+end
+
+-- A greatblade: a broad two-handed sword with a wavy edge, too big for any
+-- man, flames running up its edges.
+make.greatblade = function(p)
+  local H = S[2] * 1.4
+  local sw = (p - 0.5) * 0.16 + S[4] * 0.25
+  wca, wsa = cos(sw), sin(sw)
+  local T = S[10]
+  local g = H * 0.22
+  rline(0, 0, 0, g, T * 0.7, T * 0.7, P_D, P_D)
+  local pu, pv = r(0, -0.15)
+  blob(pu, pv, T * 1.05, 0, 1, 0, P_X, false)
+  local gw = H * 0.3
+  rline(-gw, g, gw, g, T * 0.8, T * 0.8, P_X, P_X)
+  rline(-gw, g, -gw * 1.1, g + 0.5, T * 0.6, 0.05, P_X, P_T, 0.6, true)
+  rline(gw, g, gw * 1.1, g + 0.5, T * 0.6, 0.05, P_X, P_T, 0.6, true)
+  local bl = H * (1.05 + S[6] * 0.2)
+  local bw = 0.62 + S[7] * 0.18
+  local b0 = g + 0.15
+  -- the broad body, then the long point
+  rtri(-bw, b0, bw, b0, bw * 0.85, b0 + bl * 0.8, P_A)
+  rtri(-bw, b0, bw * 0.85, b0 + bl * 0.8, -bw * 0.85, b0 + bl * 0.8, P_A)
+  rtri(-bw * 0.85, b0 + bl * 0.8, bw * 0.85, b0 + bl * 0.8, 0, b0 + bl, P_A)
+  -- wavy edges: a flamberge
+  local nw = 4
+  for s2 = -1, 1, 2 do
+    local lu, lv = s2 * bw, b0
+    for i = 1, nw do
+      local t = i / nw
+      local eu = s2 * (bw - (bw * 0.15) * t) * (i == nw and 1 or 1)
+      local ev = b0 + bl * 0.8 * t
+      local bump = s2 * 0.22 * (i % 2 == 0 and 1 or -1)
+      rcurve(lu, lv, (lu + eu) * 0.5 + bump, (lv + ev) * 0.5, eu, ev, EDGE, EDGE, P_T, P_T)
+      lu, lv = eu, ev
+    end
+    rline(lu, lv, 0, b0 + bl, EDGE, 0.03, P_T, P_T, 1, true)
+    -- a lick of fire off the edge, climbing with the pose
+    local fv = b0 + bl * (0.2 + p * 0.45 + S[8 + s2 + 1] * 0.1)
+    local fu = s2 * bw * 0.95
+    rcurve(fu, fv, fu + s2 * 0.5, fv + 0.5, fu + s2 * 0.2, fv + 1.2, 0.2, 0.03, P_F, P_F, 1, true)
+  end
+  rline(0, b0 + 0.2, 0, b0 + bl * 0.75, 0.12, 0.08, P_H, P_H)
+end
+
+-- A halberd: a long haft, a broad axe bit on one side, a hook on the other
+-- and a spike on top.
+make.halberd = function(p)
+  local H = S[2] * 1.35
+  local sw = (p - 0.5) * 0.22 + S[4] * 0.3
+  wca, wsa = cos(sw), sin(sw)
+  local T = S[10]
+  local top = H * 1.05
+  rline(0, 0, 0, top, T * 0.5, T * 0.5, P_D, P_D)
+  rline(0, H * 0.35, 0, H * 0.42, T * 0.75, T * 0.75, P_X, P_X)
+  local dir = S[9] > 0.5 and 1 or -1
+  axeBit(H * 0.95, dir, H * 0.34)
+  rcurve(-dir * 0.15, H * 0.9, -dir * H * 0.2, H * 0.95, -dir * H * 0.28, H * 0.8, T * 0.55, 0.03, P_A, P_T, 0.5, true)
+  rline(0, top, 0, top + H * 0.3, T * 0.6, 0.03, P_A, P_T, 0.4, true)
+  rline(0, top + 0.05, 0, top + H * 0.22, 0.08, 0.05, P_H, P_H)
+end
+
+-- A stave: a long staff, its head two curved prongs cradling a bright
+-- stone. The stone flares with the pose.
+make.stave = function(p)
+  local H = S[2] * 1.35
+  local sw = (p - 0.5) * 0.12 + S[4] * 0.3
+  wca, wsa = cos(sw), sin(sw)
+  local T = S[10]
+  local top = H * 0.95
+  rline(0, 0, 0, top, T * 0.45, T * 0.5, P_D, P_D)
+  rline(0, top * 0.62, 0, top * 0.68, T * 0.7, T * 0.7, P_X, P_X)
+  local R = H * 0.17
+  local cu, cv = 0, top + R * 1.1
+  for s2 = -1, 1, 2 do
+    rcurve(0, top, s2 * R * 1.6, top + R * 0.6, s2 * R * 0.5, top + R * 2.4, T * 0.5, 0.04, P_A, P_T, 0.7, true)
+  end
+  local ou, ov = r(cu, cv)
+  blob(ou, ov, R * (0.55 + p * 0.2), 0, 1, 0, P_X, false)
+  blob(ou, ov + R * 0.1, R * (0.3 + p * 0.15), 0, 1, 0, P_H, false)
+  -- motes of its light thrown off the stone
+  for k = 1, 2 do
+    local a = S[11 + k] * 2 * pi + p * 2
+    local d = R * (1.2 + p * 0.9)
+    local mu, mv = r(cu + cos(a) * d, cv + sin(a) * d)
+    blob(mu, mv, 0.14, 0, 1, 0, P_T, true)
+  end
+end
+
+-- Thrown knives: three slim blades fanned from one hand, points out.
+make.knives = function(p)
+  -- thrown knives: three slim blades in flight side by side, a little
+  -- apart, points up and out; each its own, not one hand's fan
+  local L = S[2] * 0.8
+  for k = -1, 1 do
+    local a = pi * 0.5 - k * (0.12 + p * 0.06) + S[4] * 0.3
+    local ca, sa = cos(a), sin(a)
+    local nu, nv = -sa, ca
+    local ou, ov = k * L * 0.6, (1 - abs(k)) * L * 0.18 + p * L * 0.1
+    local g1u, g1v = ou + ca * L * 0.22, ov + sa * L * 0.22
+    stroke(ou, ov, (ou + g1u) * 0.5, (ov + g1v) * 0.5, g1u, g1v, 0.16, 0.16, P_D, P_D, 1, false)
+    stroke(g1u - nu * 0.3, g1v - nv * 0.3, g1u, g1v, g1u + nu * 0.3, g1v + nv * 0.3, 0.1, 0.1, P_X, P_X, 1, false)
+    local tl = L * (1.0 + S[5 + k + 1] * 0.15)
+    local tu, tv = ou + ca * tl, ov + sa * tl
+    local mu, mv = ou + ca * L * 0.62, ov + sa * L * 0.62
+    tri(g1u + nu * 0.24, g1v + nv * 0.24, g1u - nu * 0.24, g1v - nv * 0.24, mu + nu * 0.26, mv + nv * 0.26, P_A)
+    tri(g1u - nu * 0.24, g1v - nv * 0.24, mu - nu * 0.26, mv - nv * 0.26, mu + nu * 0.26, mv + nv * 0.26, P_A)
+    tri(mu + nu * 0.26, mv + nv * 0.26, mu - nu * 0.26, mv - nv * 0.26, tu, tv, P_A)
+    stroke(mu + nu * 0.26, mv + nv * 0.26, (mu + tu) * 0.5 + nu * 0.15, (mv + tv) * 0.5 + nv * 0.15, tu, tv,
+      0.09, 0.03, P_T, P_T, 1, true)
+    stroke(g1u, g1v, mu, mv, mu + (tu - mu) * 0.4, mv + (tv - mv) * 0.4, 0.06, 0.05, P_H, P_H, 1, false)
+  end
+end
+
+-- A kite shield: a broad top narrowing to a point, a bright rim, a boss
+-- and a raised ridge down it. It rises out of the bar like a wall.
+make.aegis = function(p)
+  local H = S[2] * 1.2
+  local W = H * (0.4 + S[5] * 0.06)
+  local tilt = (p - 0.5) * 0.12 + S[4] * 0.2
+  wca, wsa = cos(tilt), sin(tilt)
+  local top, mid, bot = H, H * 0.55, 0
+  rtri(-W, top, W, top, W * 0.95, mid, P_A)
+  rtri(-W, top, W * 0.95, mid, -W * 0.95, mid, P_A)
+  rtri(-W * 0.95, mid, W * 0.95, mid, 0, bot, P_A)
+  rcurve(-W, top, 0, top + H * 0.06, W, top, EDGE * 1.3, EDGE * 1.3, P_T, P_T)
+  rcurve(W, top, W * 1.04, (top + mid) * 0.5, W * 0.95, mid, EDGE * 1.3, EDGE * 1.3, P_T, P_T)
+  rcurve(-W, top, -W * 1.04, (top + mid) * 0.5, -W * 0.95, mid, EDGE * 1.3, EDGE * 1.3, P_T, P_T)
+  rcurve(W * 0.95, mid, W * 0.6, H * 0.2, 0, bot, EDGE * 1.3, 0.04, P_T, P_T, 1, true)
+  rcurve(-W * 0.95, mid, -W * 0.6, H * 0.2, 0, bot, EDGE * 1.3, 0.04, P_T, P_T, 1, true)
+  rline(0, top - 0.25, 0, H * 0.12, 0.14, 0.06, P_X, P_X)
+  local bu, bv = r(0, H * 0.66)
+  blob(bu, bv, 0.32 + p * 0.08, 0, 1, 0, P_H, false)
+end
+
+-- A dorsal fin: long spines fanned up and back, webbed between, raised
+-- and lowered with the pose.
+make.fin = function(p)
+  local R = S[2] * 1.05
+  local n = 5
+  local lu, lv
+  for i = 1, n do
+    local f = (i - 1) / (n - 1)
+    local a = pi * (0.42 + f * (0.32 + p * 0.12))
+    local len = R * (1.05 - abs(f - 0.3) * 0.55) * (0.9 + S[4 + i] * 0.2)
+    local bu = -f * R * 0.45
+    local eu, ev = bu + cos(a) * len, sin(a) * len
+    stroke(bu, 0, bu + cos(a - 0.12) * len * 0.5, sin(a - 0.12) * len * 0.5, eu, ev, 0.2, 0.03, P_D, P_T, 0.7, true)
+    if lu then
+      -- the web: sagging between the spine tips, filled below
+      local su, sv = (eu + lu) * 0.5 + 0.1, (ev + lv) * 0.5 - R * 0.12
+      stroke(lu, lv, su, sv, eu, ev, 0.12, 0.12, P_A, P_A, 1, false)
+      tri(bu + R * 0.45 / (n - 1), 0, lu, lv, eu, ev, P_A)
+      tri(bu + R * 0.45 / (n - 1), 0, bu, 0, eu, ev, P_A)
+    end
+    lu, lv = eu, ev
+  end
+end
+
+-- Quills: a spray of long straight spines, each with a dark band below its
+-- pale point, bristling outward with the pose.
+make.quill = function(p)
+  -- a spray of long fine quills, pale with dark roots, bristling wider
+  -- with the pose. Uneven, so it reads as a hide, not a bundle.
+  local R = S[2] * 1.25
+  local n = 7
+  for i = 1, n do
+    local f = (i - 0.5) / n
+    local a = pi * (0.12 + f * 0.76) + (S[5 + (i % 5)] - 0.5) * 0.18
+    a = pi * 0.5 + (a - pi * 0.5) * (0.8 + p * 0.3)
+    local len = R * (0.55 + S[12 + i] * 0.5) * (1 - abs(f - 0.5) * 0.5)
+    local ca, sa = cos(a), sin(a)
+    local u0, v0 = ca * 0.25, sa * 0.15
+    local mu, mv = u0 + ca * len * 0.3, v0 + sa * len * 0.3
+    local eu, ev = u0 + ca * len, v0 + sa * len
+    stroke(u0, v0, (u0 + mu) * 0.5, (v0 + mv) * 0.5, mu, mv, 0.14, 0.12, P_D, P_D, 1, false)
+    stroke(mu, mv, (mu + eu) * 0.5 + sa * 0.08, (mv + ev) * 0.5 - ca * 0.08, eu, ev, 0.12, 0.03, P_A, P_T, 0.7, true)
+  end
+end
+
+-- A harpy's wing in a stoop: a short arm swept back, long separated flight
+-- feathers trailing, and a hooked claw at the wrist.
+make.swoop = function(p)
+  -- a harpy's wing raised: one solid swept shape, its leading edge a lit
+  -- line, its trailing edge cut in a row of long primaries laid edge to
+  -- edge (no gaps between them, so it reads as a wing, not a hand), and a
+  -- hooked claw at the wrist
+  local R = S[2] * 1.15
+  local au, av = 0, 0
+  local sp = 0.8 + p * 0.25
+  local wu, wv = R * 0.38, R * 0.55              -- the wrist
+  stroke(au, av, wu * 0.4, wv * 0.7, wu, wv, 0.14, 0.12, P_A, P_H, 1, false)
+  local n = 8
+  local a0, a1 = pi * (0.35 - 0.1 * sp), pi * (0.35 + 0.45 * sp)
+  local prevu, prevv, pbu, pbv
+  for i = 0, n - 1 do
+    local t = i / (n - 1)
+    local a = a0 + (a1 - a0) * t
+    local L = R * (0.95 - t * 0.45) * (0.9 + S[12 + i] * 0.15)
+    local bu, bv = wu + (au - wu) * t * 0.9, wv + (av - wv) * t * 0.9
+    local tu, tv = bu + cos(a) * L, bv + sin(a) * L
+    if prevu then
+      tri(bu, bv, prevu, prevv, tu, tv, P_D)
+      tri(bu, bv, pbu, pbv, prevu, prevv, P_D)
+    end
+    stroke(bu, bv, (bu + tu) * 0.5, (bv + tv) * 0.5, tu, tv, 0.07, 0.03, P_A, P_T, 0.5, true)
+    prevu, prevv, pbu, pbv = tu, tv, bu, bv
+  end
+  stroke(wu, wv, wu + R * 0.12, wv + R * 0.1, wu + R * 0.2, wv - R * 0.02, 0.1, 0.03, P_D, P_X, 0.5, true)
+end
+
+-- Flame tongues: two or three tall flames twisting round each other,
+-- swaying with the pose. Fire rising out of the bar, not fire on it.
+make.tongue = function(p)
+  local H = S[2] * 1.35
+  local n = S[1] >= 3 and 3 or 2
+  for k = 1, n do
+    local o = (k - (n + 1) / 2) * 0.55
+    local ph = p * 2 * pi + k * 2.1 + S[9] * 4
+    local h = H * (1 - abs(o) * 0.25) * (0.85 + S[4 + k] * 0.25)
+    local w = S[10] * (0.95 - abs(o) * 0.3)
+    local s1 = sin(ph) * H * 0.12
+    local s2 = sin(ph + 1.8) * H * 0.14
+    stroke(o, 0, o + s1, h * 0.45, o - s1 * 0.4 + s2 * 0.3, h * 0.72, w, w * 0.6, P_F, P_A, 0.5, false, w * 0.25)
+    stroke(o - s1 * 0.4 + s2 * 0.3, h * 0.72, o + s2, h * 0.86, o + s2 * 0.6, h, w * 0.6, 0.03, P_A, P_T, 0.4, true)
+    stroke(o, 0.1, o + s1 * 0.9, h * 0.4, o - s1 * 0.3 + s2 * 0.3, h * 0.68, w * 0.35, w * 0.2, P_H, P_H, 1, false)
+  end
+end
+
+-- A wave: water climbing out of the bar and curling over at the crest,
+-- spray thrown off its lip.
+make.wave = function(p)
+  -- a spout of water: three fine jets climbing together out of the bar,
+  -- and at the top falling away to each side in arcs that break to drops
+  local H = S[2] * 1.2
+  local top = H * (0.72 + p * 0.15)
+  local sw = (S[9] - 0.5) * 0.4
+  for k = -1, 1 do
+    local o = k * 0.22
+    stroke(o * 1.6, 0, sw + o, top * 0.5, sw * 0.5 + o * 0.5, top - abs(k) * 0.3, 0.09, 0.07,
+      k == 0 and P_H or P_A, P_A, 0.5, false)
+  end
+  local hu, hv = sw * 0.5, top
+  for k = 1, 4 do
+    local s2 = k <= 2 and -1 or 1
+    local f = (k % 2 == 1) and 1 or 0.6
+    local du = s2 * H * (0.22 + f * 0.18) * (0.8 + S[11 + k] * 0.4)
+    local eu, ev = hu + du, hv - H * (0.1 + f * 0.25) * (0.6 + p * 0.6)
+    stroke(hu, hv, hu + du * 0.6, hv + H * 0.16 * f, eu, ev, 0.08, 0.04, P_A, P_T, 0.6, false)
+    blob(eu + du * 0.1, ev - H * (0.06 + p * 0.1), 0.1 + S[15 + k] * 0.05, 0, 1, 0, P_T, true)
+  end
+  blob(hu, hv + 0.1, 0.22, 0, 1, 0, P_H, false)
+end
+
+-- Rubble: a few angular stones with lit faces, tumbling as one.
+make.chunk = function(p)
+  local R = S[2] * 0.42
+  local n = S[1] >= 3 and 3 or 2
+  for k = 1, n do
+    local cu = (k - (n + 1) / 2) * R * 1.35 + (S[4 + k] - 0.5) * R * 0.3
+    local cv = R * (0.9 + S[8 + k] * 0.5)
+    local rad = R * (0.7 + S[12 + k] * 0.4) * (k == 2 and 1.15 or 0.9)
+    local a0 = S[16 + k] * 2 * pi + p * 0.6 * (k % 2 == 0 and 1 or -1)
+    local m = 5
+    local pu, pv
+    local fu, fv
+    for i = 0, m do
+      local a = a0 + i / m * 2 * pi
+      local d = rad * (0.75 + S[(i + k) % 12 + 5] * 0.4)
+      local u, v = cu + cos(a) * d, cv + sin(a) * d * 0.85
+      if pu then
+        tri(cu, cv, pu, pv, u, v, (i <= 2) and P_A or P_D)
+        stroke(pu, pv, (pu + u) * 0.5, (pv + v) * 0.5, u, v, 0.1, 0.1, i <= 2 and P_H or P_D,
+          i <= 2 and P_H or P_D, 1, false)
+      else fu, fv = u, v end
+      pu, pv = u, v
+    end
+    -- a vein of fire in the crack
+    stroke(cu - rad * 0.4, cv - rad * 0.1, cu, cv + rad * 0.15, cu + rad * 0.35, cv - rad * 0.25, 0.08, 0.05, P_X, P_X, 1, false)
+  end
+end
+
+-- Grave rags: torn strips of shroud hanging from the bar, ragged and
+-- forked at their ends, stirring. Root up, for hang.
+make.blight = function(p)
+  -- grave rags: a few long thin strips of shroud hanging from the bar,
+  -- far apart and of very different lengths, wavering, with ragged blunt
+  -- ends (no points: a row of points reads as teeth). Root up, for hang.
+  local H = S[2] * 1.2
+  local top = H * 1.05
+  local n = 3
+  for k = 1, n do
+    local u = (k - 2) * H * 0.42 + (S[4 + k] - 0.5) * H * 0.15
+    local len = H * (0.3 + ((k + floor(S[9] * 3)) % 3) * 0.28 + S[8 + k] * 0.12)
+    local ph = p * 2 * pi + k * 1.9 + S[13] * 5
+    local w = S[10] * 0.1 + 0.05
+    local pu, pv = u, top
+    local m = 4
+    for i = 1, m do
+      local t = i / m
+      local nu = u + sin(ph + t * 3.5) * H * 0.1 * t
+      local nv = top - len * t
+      stroke(pu, pv, (pu + nu) * 0.5 + sin(ph + t * 5) * 0.1, (pv + nv) * 0.5, nu, nv,
+        w, w * (i == m and 1.2 or 1), i == 1 and P_D or P_A, P_A, 0.5, false)
+      pu, pv = nu, nv
+    end
+    -- the frayed end: two short threads splaying
+    stroke(pu, pv, pu - 0.15, pv - 0.2, pu - 0.25, pv - 0.45, 0.07, 0.05, P_T, P_T, 1, false)
+    stroke(pu, pv, pu + 0.12, pv - 0.25, pu + 0.18, pv - 0.4, 0.07, 0.05, P_T, P_T, 1, false)
+  end
+end
+
+-- A ward of the dead: a broken ring of four arcs turning, a mark between
+-- each pair, and a cold light at its heart.
+make.sigil = function(p)
+  -- a ward of the dead: three arcs of a broken spiral, each a turn further
+  -- out than the last, turning slowly, souls drawn along it
+  local R = S[2] * 0.55
+  local cu, cv = 0, R * 1.3
+  local a0 = S[12] * 2 * pi + p * pi * 0.3
+  for k = 0, 2 do
+    local r0 = R * (0.45 + k * 0.3)
+    local a1 = a0 + k * 2.3
+    local a2 = a1 + 2.0
+    local am = (a1 + a2) * 0.5
+    local k2 = 1 / cos((a2 - a1) * 0.5)
+    local r1 = r0 * 1.12
+    stroke(cu + cos(a1) * r0, cv + sin(a1) * r0 * 0.8, cu + cos(am) * r1 * k2, cv + sin(am) * r1 * 0.8 * k2,
+      cu + cos(a2) * r1 * 1.1, cv + sin(a2) * r1 * 0.88, 0.17, 0.04, P_A, P_T, 0.7, true)
+    local mu, mv = cu + cos(a1 - 0.3) * r0 * 0.95, cv + sin(a1 - 0.3) * r0 * 0.76
+    blob(mu, mv, 0.13, 0, 1, 0, P_X, false)
+  end
+end
+
 Shapes.KINDS = {}
 for name in pairs(make) do Shapes.KINDS[name] = true end
 
