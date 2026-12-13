@@ -21,7 +21,7 @@ local function newSim(look, W, seed)
   sim:setIntensity(4)
   local e = sim:addEmitter(looks[look], Core.TIER_FULL)
   sim:setAnchor(e, CX, CY, 1, W or 55, (W or 55) * 5 / 55, true)
-  -- only your target wears the full look (0.72.1); these tests are about
+  -- only your target wears the full look (0.73.1); these tests are about
   -- the full look itself, so the plate keeps it
   sim.fixedTiers = true
   return sim, e
@@ -213,7 +213,7 @@ test("size: the effect scales with the bar and stays within a few bar widths", f
     for k, W in ipairs({ 30, 110 }) do
       local sim, e = newSim(name, W)
       local worst, ds = 0, {}
-      -- (a long look: with the thinner full look of 0.72.1 there are fewer
+      -- (a long look: with the thinner full look of 0.73.1 there are fewer
       -- pieces at any one moment, so a short look is mostly chance)
       run(sim, e, 400, function(t)
         if t > 90 and t % 5 == 0 then
@@ -352,7 +352,7 @@ end)
 test("draw order follows depth: behind the bar is drawn under what's in front", function()
   local sim, e = newSim("hellfire", 55)
   local seenLow, seenHigh = false, false
-  -- the thinned look (0.72.1) has fewer figures out at once, so look over
+  -- the thinned look (0.73.1) has fewer figures out at once, so look over
   -- the whole run, not one moment
   run(sim, e, 240, nil, function(t)
     if t < 60 then return end
@@ -517,7 +517,7 @@ test("hit: chips fly and every figure flinches", function()
 end)
 
 test("combat: a shock ring and everything burns faster", function()
-  -- (measured once the shock ring has played: since 0.72.1 the look hands
+  -- (measured once the shock ring has played: since 0.73.1 the look hands
   -- the plate to the one call-out on it, and only comes back after)
   local function burn(sig)
     local sim, e = withSignals("hellfire", sig, 120)
@@ -1151,7 +1151,7 @@ local function reacting(sim, e, name)
   return n
 end
 
--- One call-out at a time on a plate (0.72.1): a call that comes while
+-- One call-out at a time on a plate (0.73.1): a call that comes while
 -- another plays follows right after it. True if `name` shows within `secs`.
 local function soon(sim, e, name, secs, each)
   if reacting(sim, e, name) > 0 then return true end
@@ -1314,7 +1314,7 @@ test("more of your side on it: spears close in, once for each one who joins", fu
   sig(1)
   assert(reacting(sim, e, "team") == 1, "no spears when your side got on it")
   -- the second one's spears follow right after the first (one call-out at a
-  -- time since 0.72.1; they used to stack)
+  -- time since 0.73.1; they used to stack)
   sig(2)
   local fresh = false
   for _ = 1, 30 do
@@ -1509,7 +1509,7 @@ local function liveOf(sim, e, lo, hi)
 end
 
 test("a busy pull: only your target gets the full look, the rest the quiet one", function()
-  -- 0.72.1 ("it still looks busy with only two mobs"): the ones on you no
+  -- 0.73.1 ("it still looks busy with only two mobs"): the ones on you no
   -- longer get the full look as well; their call-outs carry the warning
   local kinds = { "fang", "warband", "bone", "venom", "hellfire", "circuit", "rime", "gale", "steel", "void" }
   local sim, es = newPull(10, function(k) return kinds[k] end)
@@ -1536,7 +1536,7 @@ test("full looks are capped: everything on you at once doesn't make it busy", fu
 end)
 
 test("two mobs: only the one you target is full, even with the other on you", function()
-  -- (until 0.72.1 a few plates were all full; two of them read as busy)
+  -- (until 0.73.1 a few plates were all full; two of them read as busy)
   local sim, es = newPull(2, function() return "fang" end)
   signals(sim, es[1], 1, 0); signals(sim, es[2], 0, 1)
   tickN(sim, 20)
@@ -1547,7 +1547,7 @@ test("two mobs: only the one you target is full, even with the other on you", fu
   assert(sim.eTier[es[1]] == Core.TIER_LIGHT, "the full look stayed with nothing targeted")
 end)
 
--- 0.72.1: one call-out at a time on a plate, and nothing dropped or held up
+-- 0.73.1: one call-out at a time on a plate, and nothing dropped or held up
 local function showing(sim, e)
   local rs, live = sim.eTheme[e].reactions, {}
   for name, r in pairs(rs) do
@@ -1595,6 +1595,20 @@ test("one call-out at a time: the urgent one cuts in, the others follow right af
   assert(order[1] == "onPet", "the more urgent didn't go first: " .. table.concat(order, ","))
   assert(since.onPet < 0.5, string.format("on your pet waited %.2f s", since.onPet))
   assert(since.loose < 2.5, string.format("the loose mob waited %.2f s", since.loose))
+end)
+
+test("a pull with several on you: the ones you aren't targeting snap at you now and then, not all the time", function()
+  local sim, es = newPull(6, function() return "fang" end, 200)
+  for k, e in ipairs(es) do signals(sim, e, k == 1 and 1 or 0, 1) end
+  tickN(sim, 30)
+  local up, ticks = 0, 300
+  for _ = 1, ticks do
+    tickN(sim, 1)
+    for k = 2, 6 do if showing(sim, es[k]).onYou then up = up + 1 end end
+  end
+  local share = up / (ticks * 5)
+  assert(share > 0.03, "the ones on you never snap")
+  assert(share < 0.22, string.format("the ones on you snap %.0f%% of the time", share * 100))
 end)
 
 test("an 8-mob pull: every call-out still fires, on the right plate, the urgent ones at once", function()
@@ -1657,7 +1671,7 @@ test("the quiet form: the look's own element and signature piece, small and calm
       if tier == Core.TIER_LIGHT then assert(liveOf(sim, e, 49, 51) > 0 or sum > 0, name .. ": quiet shows nothing") end
     end
     assert(quiet > 0, name .. ": the quiet form shows nothing")
-    -- (the full look was cut to about half in 0.72.1, which brings the
+    -- (the full look was cut to about half in 0.73.1, which brings the
     -- leanest ones, brute and bloom, near their quiet form; the quiet one is
     -- still well under the full and small in itself)
     assert(quiet < full * 0.75, string.format("%s: quiet costs %.0f%% of full", name, quiet / full * 100))

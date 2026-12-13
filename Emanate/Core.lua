@@ -56,7 +56,7 @@ Core.TIER_LIGHT, Core.TIER_FULL = TIER_LIGHT, TIER_FULL
 
 -- Many plates at once (0.72, asked in game: every enemy on, "not busy not
 -- cluttered not chaotic, not distracting from the fight", and no lag). Since
--- 0.72.1 ("it still looks busy with only two mobs") only your target wears
+-- 0.73.1 ("it still looks busy with only two mobs") only your target wears
 -- the full look; every other mob, the ones on you too, wears its look's quiet
 -- form, which is cheap and calm, and a pack of the same kind standing
 -- together shares one quiet form while the rest carry a faint mark. The
@@ -72,7 +72,7 @@ local TIER_EVERY = 0.25
 -- the call-out's shape, the call-out plays in the look's own colours, and the
 -- look comes back after.
 local REACT_FIRST, REACT_LAST = 25, 48
--- One call-out at a time on a plate (0.72.1), and the system still does its
+-- One call-out at a time on a plate (0.73.1), and the system still does its
 -- job: nothing is dropped or held back. A more urgent call cuts in at once;
 -- the others wait their turn and play right after, the urgent ones cutting
 -- the one before them short so they follow straight on.
@@ -982,7 +982,7 @@ end
 -- Who gets the full look, and which quiet mobs stand together with their own
 -- kind. Run a few times a second; allocates nothing.
 function Sim:_tiers()
-  -- Only your target wears the full look (0.72.1: "it still looks busy with
+  -- Only your target wears the full look (0.73.1: "it still looks busy with
   -- only two mobs"). The rest, the ones on you too, wear the quiet one; the
   -- call-outs still play on them, edged red when they're aimed at you.
   local want = self.tierWant
@@ -2783,12 +2783,14 @@ function Sim:_signals(e, dt, base)
   -- or off to the side; asked in game: "those all need to go". The call-outs
   -- say it: the maw, the claw at your pet, the comets of a loose mob.)
   local onYou = self.sOnYou[e]
-  -- Still on you: a snap at you every second or two, at an uneven beat.
+  -- Still on you: a snap at you every second or two, at an uneven beat; on
+  -- the ones you aren't targeting a slower one, a reminder (0.73.1: several
+  -- on you at once snapping every two seconds read as a frenzy)
   if onYou > 0.5 then
     local t = self.eSnap[e] - dt
     if t <= 0 then
       self:react(e, "onYou")
-      t = 1.8 + rnd(self) * 1.2
+      t = self.eTier[e] == TIER_LIGHT and 3.5 + rnd(self) * 1.5 or 1.8 + rnd(self) * 1.2
     end
     self.eSnap[e] = t
   end

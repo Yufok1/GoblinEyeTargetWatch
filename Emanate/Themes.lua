@@ -1583,7 +1583,7 @@ local function edges()
   return edgesC
 end
 
--- The full look, thinned (0.72.1: "it still looks busy with only two
+-- The full look, thinned (0.73.1: "it still looks busy with only two
 -- mobs"). Half the pieces, with room between them: one flame, one pair of
 -- pieces fixed on the bar, the two main climbing pieces at about half the
 -- rate and one of each alive at a time, and lighter rain and tendrils. Slots stay where they are, so a look's
