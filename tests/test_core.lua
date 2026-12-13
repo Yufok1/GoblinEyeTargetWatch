@@ -385,15 +385,28 @@ test("your target: a four-corner reticle", function()
   assert(sim0.eCount[slot(e0, 18)] == 0)
 end)
 
-test("on you: rain fired at you, and the whole effect flushes red", function()
-  local sim, e = withSignals("fang", { onYou = 1 })
-  assert(sim.eCount[slot(e, 24)] > 0 and sim.eTintA[e] > 0.1)
+-- 0.70.1 (asked in game: the white-to-red dots streaming out of the plate
+-- over the mob "all need to go"): no rain streams at you, at your pet or off
+-- to the side. The call-outs show it instead (tested below).
+local function streams(sim, e)
+  local n = 0
+  for i = 1, sim.cap do
+    if sim.pAlive[i] and sim.pEm[i] == e and sim.pLayer[i] >= 17 and sim.pLayer[i] <= 24
+      and (sim.pKind[i] == K.HEAD or sim.pKind[i] == K.TRAIL) then n = n + 1 end
+  end
+  return n
+end
+
+test("on you: the whole effect flushes red, and no streams fire out of the bar", function()
+  local sim, e = withSignals("fang", { onYou = 1 }, 120)
+  assert(sim.eTintA[e] > 0.1, "no red")
+  assert(streams(sim, e) == 0, "streams fired at you")
 end)
 
-test("on your pet, or loose on someone else: amber rain off to one side", function()
-  local a = withSignals("fang", { onPet = 1 })
-  local b = withSignals("fang", { loose = 1 })
-  assert(a.eCount[slot(1, 23)] > 0 and b.eCount[slot(1, 23)] > 0)
+test("on your pet, or loose on someone else: no streams off to the side", function()
+  local a, ea = withSignals("fang", { onPet = 1 }, 120)
+  local b, eb = withSignals("fang", { loose = 1 }, 120)
+  assert(streams(a, ea) == 0 and streams(b, eb) == 0, "streams off the side")
 end)
 
 test("enemy healer: crosses rising; out of mana they go grey and thin out", function()
@@ -518,7 +531,8 @@ end)
 test("signals stack: all of them at once show all of them", function()
   local sim, e = withSignals("tempest", { target = 1, onYou = 1, healer = 1, team = 2, quest = 1,
     nemesis = 1, loose = 1 }, 90)
-  for _, l in ipairs({ 18, 20, 21, 22, 23, 24 }) do assert(sim.eCount[slot(e, l)] > 0, "layer " .. l) end
+  -- (23 and 24, the streams, went in 0.70.1)
+  for _, l in ipairs({ 18, 20, 21, 22 }) do assert(sim.eCount[slot(e, l)] > 0, "layer " .. l) end
 end)
 
 -------------------------------------------------------------------------------

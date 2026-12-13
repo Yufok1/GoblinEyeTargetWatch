@@ -1553,8 +1553,6 @@ function Themes.fx()
   fx.kickRamp = compileRamp({ "ffffff", "ffffff" })
   -- corners: top left, top right, bottom left, bottom right
   fx.bracketGlyph = { glyph("/"), glyph("\\"), glyph("\\"), glyph("/") }
-  fx.tetherRamp = compileRamp({ "ffffff", "ffb0a0", "ff3a2a", "8a0a0a" })
-  fx.looseRamp = compileRamp({ "fff0d0", "ffb04a", "c86a10", "4a2004" })
   fx.healRamp = compileRamp({ "ffffff", "c8ffc8", "4ae04a", "0a6a10" })
   fx.oomRamp = compileRamp({ "c8d0e0", "7a88a0", "2a3040" })
   fx.healSet = compileSet("+")

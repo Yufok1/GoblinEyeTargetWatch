@@ -1155,7 +1155,6 @@ function Sim:event(e, ev)
     end
     self:_releaseCharge(e, 1)
     if self.sOnYou[e] > 0.4 then
-      for _ = 1, 6 do if not self:_tether(e, L - 1, fx.tetherRamp, th.rainSet, 1, 0) then break end end
       -- the cast was at you: it flies out of the bar at you
       self:react(e, "castYou")
     end
@@ -1245,34 +1244,6 @@ function Sim:_releaseCharge(e, dir)
       end
     end
   end
-end
-
--- One rain stream fired from the bar at the player (side 0) or off to a side
--- (side -1/1: a loose mob looking at someone else).
-function Sim:_tether(e, layer, ramp, set, strength, side)
-  local w, h = self.eW[e], self.eH[e]
-  local dx, dy
-  if side ~= 0 then
-    dx, dy = side, -0.2
-  elseif self.eWorld[e] then
-    dx, dy = self.youX - self.eCX[e], self.youY - self.eCY[e]
-  else
-    dx, dy = 0, -1
-  end
-  local d = sqrt(dx * dx + dy * dy)
-  if d < 0.001 then dx, dy, d = 0, -1, 1 end
-  dx, dy = dx / d, dy / d
-  local j = (rnd(self) - 0.5) * 0.45
-  local cj, sj = cos(j), sin(j)
-  dx, dy = dx * cj - dy * sj, dx * sj + dy * cj
-  local x = dx * w + (rnd(self) - 0.5) * w * 0.6
-  if x > w then x = w elseif x < -w then x = -w end
-  local y = dy > 0 and h or -h
-  local r, g, b = rampColor(ramp, 0)
-  local i = rainFrom(self, e, layer, x, y, dx, dy, set, ramp, 13,
-    floor((9 + 7 * strength) * (0.7 + rnd(self) * 0.6)), 28 + 10 * strength, 0.8, 0.5, 0, 0, r, g, b)
-  if i then self.pTint[i] = 0 end
-  return i ~= nil
 end
 
 -- dramatic: true for a death, false for leaving range.
@@ -2430,8 +2401,9 @@ function Sim:_impact(e)
   self.eEnergy[e] = self.eEnergy[e] + 0.6
 end
 
-local SL_CHARGE, SL_RETICLE, SL_CRAWL, SL_HEAL, SL_TEAM, SL_GLINT, SL_ASIDE, SL_TETHER =
-  17, 18, 19, 20, 21, 22, 23, 24
+-- (23 and 24 were the rain streams at you and off to the side, gone in 0.70.1)
+local SL_CHARGE, SL_RETICLE, SL_CRAWL, SL_HEAL, SL_TEAM, SL_GLINT =
+  17, 18, 19, 20, 21, 22
 Core.SIGNAL_LAYER_FIRST = 17
 
 local function accrue(sim, slot, rate, dt)
@@ -2504,14 +2476,10 @@ function Sim:_signals(e, dt, base)
       self.pTint[i] = 0
     end
   end
-  -- Aimed at you: rain fires from the bar at you, faster while it casts.
+  -- (0.70.1: no more rain streams fired out of the bar at you, at your pet
+  -- or off to the side; asked in game: "those all need to go". The call-outs
+  -- say it: the maw, the claw at your pet, the comets of a loose mob.)
   local onYou = self.sOnYou[e]
-  if onYou > 0.05 then
-    local n = accrue(self, base + SL_TETHER, 7 * onYou * mult * (1 + self.sCast[e]), dt)
-    for _ = 1, n do
-      if not self:_tether(e, SL_TETHER, fx.tetherRamp, th.rainSet, onYou, 0) then break end
-    end
-  end
   -- Still on you: a snap at you every second or two, at an uneven beat.
   if onYou > 0.5 then
     local t = self.eSnap[e] - dt
@@ -2547,14 +2515,6 @@ function Sim:_signals(e, dt, base)
       t = 4 + rnd(self) * 2
     end
     self.eDread[e] = t
-  end
-  -- At your pet, or a loose mob on someone else: amber rain off to one side.
-  local aside = self.sOnPet[e] * 0.8 + self.sLoose[e]
-  if aside > 0.05 then
-    local n = accrue(self, base + SL_ASIDE, 4 * aside * mult, dt)
-    for _ = 1, n do
-      if not self:_tether(e, SL_ASIDE, fx.looseRamp, fx.castSet[1], 0.6, self.eLooseSide[e]) then break end
-    end
   end
   -- Enemy healer: green crosses rising in three columns off the top edge
   -- (grey and sputtering when it's out of mana).
