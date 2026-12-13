@@ -70,7 +70,7 @@ local TIER_EVERY = 0.25
 -- look hands off to it (0.72, picked in game: "Hand off"): its pieces fly into
 -- the call-out's shape, the call-out plays in the look's own colours, and the
 -- look comes back after.
-local REACT_FIRST, REACT_LAST = 25, 47
+local REACT_FIRST, REACT_LAST = 25, 48
 local HAND_LIFE = 0.32             -- seconds the pieces take to fly in
 Core.REACT_FIRST, Core.REACT_LAST = REACT_FIRST, REACT_LAST
 Core.FEW, Core.FULL_MAX, Core.QUIET_QUOTA = FEW, FULL_MAX, QUIET_QUOTA
@@ -180,7 +180,7 @@ local EMITTER_FIELDS = {
   "sTarget", "tTarget", "sOnYou", "tOnYou", "sOnPet", "tOnPet", "sHealer", "tHealer",
   "sOom", "tOom", "sNemesis", "tNemesis", "sTeam", "tTeam", "sLoose", "tLoose",
   "sQuest", "tQuest", "sTapped", "tTapped", "sKick", "tKick", "sCombat", "tCombat",
-  "sCast", "tCast", "sTrend", "tTrend", "sRare", "tRare", "tTotem",
+  "sCast", "tCast", "sTrend", "tTrend", "sRare", "tRare", "tTotem", "tOnHealer",
   "eCastKind", "eCastRamp", "eCastSet", "eLooseSide", "eBeat", "eSnap", "eDread", "eMend", "eMark", "eAcquire", "eRecoil",
   "eTintR", "eTintG", "eTintB", "eTintA", "eMobSpeed", "eRange", "eWait",
   "eFollow", "eEps", "eReact", "eHand",
@@ -1163,9 +1163,10 @@ function Sim:_handOff(e, n)
 end
 
 function Sim:setSignals(e, target, onYou, onPet, healer, oom, nemesis, team, loose, quest,
-                        tapped, kick, combat, rare, totem)
+                        tapped, kick, combat, rare, totem, onHealer)
   if self.eState[e] ~= E_LIVE then return end
   totem = totem or 0
+  onHealer = onHealer or 0
   if target > 0.5 and self.tTarget[e] < 0.5 then self:event(e, EV_ACQUIRED) end
   if combat > 0.5 and self.tCombat[e] < 0.5 then self:event(e, EV_COMBAT) end
   -- the calls that start now: it turns on you, it can be kicked, a nemesis
@@ -1194,6 +1195,8 @@ function Sim:setSignals(e, target, onYou, onPet, healer, oom, nemesis, team, loo
   end
   if loose > 0.5 and self.tLoose[e] < 0.5 then self:react(e, "loose") end
   if onPet > 0.5 and self.tOnPet[e] < 0.5 then self:react(e, "onPet") end
+  -- going for your healer: a rake off the bar, edged in caution yellow
+  if onHealer > 0.5 and self.tOnHealer[e] < 0.5 and onYou < 0.5 then self:react(e, "onHealer") end
   -- more of your side piling onto it: spears close in, once per newcomer
   if team > self.tTeam[e] + 0.5 then self:react(e, "team") end
   if combat > 0.5 and self.tCombat[e] < 0.5 then
@@ -1218,7 +1221,7 @@ function Sim:setSignals(e, target, onYou, onPet, healer, oom, nemesis, team, loo
   self.tHealer[e], self.tOom[e], self.tNemesis[e] = healer, oom, nemesis
   self.tTeam[e], self.tLoose[e], self.tQuest[e] = team, loose, quest
   self.tTapped[e], self.tKick[e], self.tCombat[e], self.tRare[e] = tapped, kick, combat, rare
-  self.tTotem[e] = totem
+  self.tTotem[e], self.tOnHealer[e] = totem, onHealer
 end
 
 -- -1 the gap is opening, 0, 1 the mob is closing on you.

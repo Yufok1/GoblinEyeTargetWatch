@@ -572,9 +572,10 @@ local function behindCamera(unit)
 end
 
 -- Who the enemy is on, in one color each. Only these use color in a row:
--- red you, green your healer, blue your tank, gray anyone else, purple your pet.
+-- red you, caution yellow your healer (the same as its call-out on the plate),
+-- blue your tank, gray anyone else, purple your pet.
 local onColors = {
-    healer = { 0.16, 0.74, 0.40, 0.30 },
+    healer = { 1.00, 0.94, 0.29, 0.30 },
     tank = { 0.22, 0.50, 0.97, 0.30 },
     pet = { 0.60, 0.42, 0.95, 0.30 },
     other = { 0.52, 0.56, 0.60, 0.20 },
@@ -1762,11 +1763,12 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     row.teamFocus = addon.IsTeamFocus(contact)
     -- Emanate (nameplate rain): pass this row's signals. Does nothing when it's off.
     if plateToken and addon.Emanate and addon.Emanate.NoteRow then
+        local onHealer = not row.targetingYou and targetOf(row, tracked[plateToken]) == "healer"
         addon.Emanate.NoteRow(plateToken, row.cast:IsShown(), row.castKind, row.castShielded, row.castYouOn,
             row.targetingYou, row.targetingPet, row.enemyHealer, row.healerOom, row.isNemesis,
             addon.TeamFocusCount and addon.TeamFocusCount(contact) or 0, row.looseMob, row.isQuest,
             row.kickReady, contact and contact.mobInCombat, contact and contact.isBoss, row.trendDirection,
-            contactInfo.lower, contactInfo.upper, row.priorityTotem)
+            contactInfo.lower, contactInfo.upper, row.priorityTotem, onHealer)
     end
     updateDirection(row)
     row:Show()
@@ -2939,7 +2941,7 @@ local function refreshBody()
     local wave = addon.CurrentWave()
     if wave then cues[#cues + 1] = ("|cffffa040+%d incoming|r"):format(wave.count) end
     local healer = addon.HealerPressure()
-    if healer then cues[#cues + 1] = ("|cff40ffa0%d on healer|r"):format(healer.count) end
+    if healer then cues[#cues + 1] = ("|cfffff04a%d on healer|r"):format(healer.count) end
     if looseCount > 0 then cues[#cues + 1] = ("|cffff7040%d loose|r"):format(looseCount) end
     if looseCount > prevLooseCount and looseCount > 0 then
         addon.VoiceEvent("Loose add", 3.4, nil)

@@ -1641,16 +1641,57 @@ test("hand off: a call-out takes the plate, the look's pieces fly into it, then 
   end
 end)
 
-test("call-outs are drawn in the look's own colours", function()
+test("call-outs keep the look's own colours for their shape", function()
   for _, name in ipairs(Themes.ORDER) do
     local own
     for _, L in ipairs(looks[name].layers) do if L.type == "figure" and L.pal and not Themes.LOOKS[name].layers[_].palette then own = L.pal end end
     if own then
       for key, r in pairs(looks[name].reactions) do
-        assert(r.L.pal == own, name .. ": " .. key .. " isn't in the look's colours")
+        for _, part in ipairs({ "a", "d", "f", "e", "m" }) do
+          assert(r.L.pal[part] == own[part], name .. ": " .. key .. "'s " .. part .. " isn't in the look's colours")
+        end
       end
     end
   end
+end)
+
+-- 0.72 (picked in game): every call-out still reads as a warning first. The
+-- shape is the look's, its edge (points, teeth, blade edges) is red when it's
+-- aimed at you or your pet, and caution yellow when it's on your healer.
+test("call-outs at you or your pet have a red edge, one on your healer a yellow edge", function()
+  local red = { aggro = true, onYou = true, castYou = true, rend = true, onPet = true }
+  local function hex(c) return tonumber(c:sub(1, 2), 16), tonumber(c:sub(3, 4), 16), tonumber(c:sub(5, 6), 16) end
+  local wr, wg, wb = hex(Themes.EDGES.warn.t.ramp[2])
+  assert(wr > 200 and wg < 90 and wb < 90, "the warning edge isn't red")
+  local cr, cg, cb = hex(Themes.EDGES.caution.t.ramp[2])
+  assert(cr > 220 and cg > 200 and cb < 110 and cg > cr * 0.85, "the caution edge isn't yellow")
+  assert(Themes.REACTIONS.onHealer, "no call-out for a mob on your healer")
+  for _, name in ipairs(Themes.ORDER) do
+    local own
+    for _, L in ipairs(looks[name].layers) do if L.type == "figure" and L.pal and not Themes.LOOKS[name].layers[_].palette then own = L.pal end end
+    for key, r in pairs(looks[name].reactions) do
+      local want = (red[key] and looks[name].edges.warn) or (key == "onHealer" and looks[name].edges.caution) or nil
+      if want then
+        assert(r.L.pal.t == want.t and r.L.pal.x == want.x, name .. ": " .. key .. " has the wrong edge")
+      elseif own then
+        assert(r.L.pal.t == own.t, name .. ": " .. key .. " shouldn't carry a warning edge")
+      end
+    end
+  end
+end)
+
+test("a mob going for your healer: its call-out plays", function()
+  local sim, es = newPull(1, function() return "hellfire" end)
+  local e = es[1]
+  local li = Themes.REACTIONS.onHealer.li
+  sim:setSignals(e, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0)
+  tickN(sim, 10)
+  sim:setSignals(e, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1)
+  tickN(sim, 3)
+  local n = 0
+  for i = 1, sim.maxInst do if sim.iAlive[i] and sim.iEm[i] == e and sim.iLayer[i] == li then n = n + 1 end end
+  assert(n > 0, "no call-out when a mob goes for your healer")
+  assert(sim.tOnHealer[e] == 1, "on your healer not kept")
 end)
 
 test("a busy pull allocates nothing once warm, with plates going full and quiet", function()

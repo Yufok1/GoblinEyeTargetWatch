@@ -241,7 +241,7 @@ for k = 1, 120 do
   ns.NoteRow("nameplate1", k % 40 < 20, "lethal", false, k > 60, true, false, false, false,
     false, 2, false, true, k > 90, true, false, k > 50 and "closing" or nil)
   ns.NoteRow("nameplate3", true, "heal", false, false, false, true, k > 30, k > 80,
-    false, 0, true, false, false, true, true, "opening")
+    false, 0, true, false, false, true, true, "opening", nil, nil, nil, k > 40)
   ns.NoteRow("nameplate5", k > 20, "cc", true, true, true, false, false, false,
     k > 50, 0, false, false, false, true, false, nil)
   ns.NoteRow("nameplate4", "SECRET", "SECRET", "SECRET", "SECRET", "SECRET", "SECRET", "SECRET",
@@ -251,6 +251,7 @@ end
 local e1, e3, e5 = unitEm.nameplate1, unitEm.nameplate3, unitEm.nameplate5
 assert(sim.tTeam[e1] == 2 and sim.tQuest[e1] == 1 and sim.tKick[e1] == 1 and sim.tTrend[e1] == 1, "GoblinEye row signals lost")
 assert(sim.tHealer[e3] == 1 and sim.tOom[e3] == 1 and sim.tOnPet[e3] == 1 and sim.tRare[e3] == 1, "healer row signals lost")
+assert(sim.tOnHealer[e3] == 1, "on your healer not passed")
 assert(sim.eCastKind[e3] == 3 and sim.eCastKind[e5] == 5, "cast kinds not passed (heal, can't be kicked)")
 assert(sim.tNemesis[e5] == 1, "nemesis not passed")
 assert(sim.tNemesis[unitEm.nameplate4] == 0 and sim.tTeam[unitEm.nameplate4] == 0, "secret values must count as off")

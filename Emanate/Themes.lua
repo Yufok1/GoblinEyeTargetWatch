@@ -1439,15 +1439,15 @@ end
 --   nemesis  it has killed you before: dark horns rise out of the bar
 local REACTIONS = {
   -- it turns on you: a maw gapes out of the plate and comes at you, slamming shut
-  aggro = { li = 25, count = 1, spec = { type = "figure", shapes = { "maw" }, palette = "rage",
+  aggro = { edge = "warn", li = 25, count = 1, spec = { type = "figure", shapes = { "maw" }, palette = "rage",
     motion = "lunge", size = 8, life = 0.9, toward = 2.2, reach = 4, spread = 0.2, z0 = 0.1, z1 = 0.4,
     dissolve = "embers" } },
   -- and while it stays on you, it keeps snapping and raking
-  onYou = { li = 26, count = 1, spec = { type = "figure", shapes = { "maw", "claw" }, palette = "rage",
+  onYou = { edge = "warn", li = 26, count = 1, spec = { type = "figure", shapes = { "maw", "claw" }, palette = "rage",
     motion = "lunge", size = 5.5, life = 0.7, toward = 1.6, reach = 3, spread = 0.6, z0 = 0, z1 = 0.4,
     dissolve = "embers" } },
   -- a cast lands on you: a spear or a bolt flies out at you
-  castYou = { li = 27, count = 1, spec = { type = "figure", shapes = { "spear", "bolt" }, palette = "rage",
+  castYou = { edge = "warn", li = 27, count = 1, spec = { type = "figure", shapes = { "spear", "bolt" }, palette = "rage",
     motion = "lunge", size = 6.5, life = 0.55, toward = 2.4, reach = 4, spread = 0.25, z0 = 0.2, z1 = 0.5,
     anim = 4, dissolve = "embers" } },
   -- it can be kicked now: a blade stands over the plate while the cast runs
@@ -1475,7 +1475,7 @@ local REACTIONS = {
     motion = "flash", endShare = 0, spread = 0.1, reach = 4, size = 7.5, life = 1.4, vy = 4, fling = 65,
     toLoose = true, mirror = false, z0 = 0, z1 = 0.4, dissolve = "embers" } },
   -- on your pet: a claw rakes off the end of the bar
-  onPet = { li = 34, count = 1, spec = { type = "figure", shapes = { "claw", "talon" }, palette = "hunt",
+  onPet = { li = 34, edge = "warn", count = 1, spec = { type = "figure", shapes = { "claw", "talon" }, palette = "hunt",
     motion = "flash", endShare = 1, reach = 3, size = 6, life = 0.8, vy = 0, z0 = 0, z1 = 0.4,
     dissolve = "embers" } },
   -- more of your side on it: spears drive in from all round and close on it
@@ -1523,15 +1523,34 @@ local REACTIONS = {
     motion = "claw", size = 8, life = 1.3, reach = 0, once = true, spread = 0, z0 = 0, z1 = 0.3,
     dissolve = "embers" } },
   -- heavy burst on you: the ones on you rake you, cut after cut
-  rend = { li = 46, count = 1, spec = { type = "figure", shapes = { "rend" }, palette = "rage",
+  rend = { edge = "warn", li = 46, count = 1, spec = { type = "figure", shapes = { "rend" }, palette = "rage",
     motion = "claw", size = 7, life = 0.9, reach = 1.5, once = true, spread = 0.3, z0 = 0.1, z1 = 0.5,
     dissolve = "embers" } },
   -- one of yours went down: a dark crown rises behind every one still fighting
   fallen = { li = 47, count = 1, spec = { type = "figure", shapes = { "crest" }, palette = "dread",
     motion = "claw", size = 7.5, life = 2.2, reach = 0.5, once = true, spread = 0, z0 = -0.4, z1 = 0,
     dissolve = "embers" } },
+  -- going for your healer: a talon rakes off the end of the bar
+  onHealer = { li = 48, edge = "caution", count = 1, spec = { type = "figure", shapes = { "talon", "claw" },
+    motion = "flash", endShare = 1, reach = 3, size = 6, life = 0.8, vy = 0, z0 = 0, z1 = 0.4,
+    dissolve = "embers" } },
 }
 Themes.REACTIONS = REACTIONS
+
+-- A call-out's warning edge (0.72, picked in game): the shape is the look's,
+-- its points, teeth and blade edges burn red when it's aimed at you or your
+-- pet, caution yellow when it's on your healer. Orange (KICK, loose) and gold
+-- (your target, the quest stone) mean other things, so neither is used here.
+Themes.EDGES = {
+  warn = {
+    t = { ramp = { "ff8a6a", "ff2a14", "c00a04", "4a0202" }, t = 0.15, shim = 0.15 },
+    x = { ramp = { "ff4a2a", "b00804" }, t = 0.1 },
+  },
+  caution = {
+    t = { ramp = { "fffac0", "fff04a", "d8c010", "4a3a02" }, t = 0.15, shim = 0.15 },
+    x = { ramp = { "fff04a", "a89000" }, t = 0.1 },
+  },
+}
 
 -- The quiet form (0.72: "have them all out and not lag me and not look so
 -- busy"). Every mob that isn't your target or on you wears a small version of
@@ -1546,6 +1565,22 @@ local function quietCopy(L, k)
   q.rate = (L.rate or 0) * k
   q.quiet = true
   return q
+end
+
+local edgesC
+local function edges()
+  if not edgesC then
+    edgesC = {}
+    for name, p in pairs(Themes.EDGES) do
+      local c = {}
+      for part, spec in pairs(p) do
+        c[part] = { ramp = compileRamp(spec.ramp), t = spec.t or 0.25, grad = spec.grad or 0,
+                    shim = spec.shim or 0, bright = spec.bright or 1 }
+      end
+      edgesC[name] = c
+    end
+  end
+  return edgesC
 end
 
 local function compileQuiet(t)
@@ -1625,6 +1660,7 @@ function Themes.compile(name)
   -- every layer by its slot: the look's own, then the call-outs past them
   t.byLayer = {}
   for i, L in ipairs(t.layers) do t.byLayer[i] = L end
+  t.edges = edges()
   t.reactions = {}
   for key, r in pairs(REACTIONS) do
     -- the call-out is drawn in the look's own colours: the look hands off to
@@ -1632,7 +1668,13 @@ function Themes.compile(name)
     local spec = {}
     for k, v in pairs(r.spec) do spec[k] = v end
     spec.palette = nil
-    local L = compileLayer(spec, look, palette)
+    local pal = palette
+    if r.edge then
+      pal = {}
+      for part, role in pairs(palette) do pal[part] = role end
+      for part, role in pairs(t.edges[r.edge]) do pal[part] = role end
+    end
+    local L = compileLayer(spec, look, pal)
     L.react = true
     t.reactions[key] = { L = L, li = r.li, count = r.count }
     t.byLayer[r.li] = L
