@@ -5,7 +5,8 @@ local _, addon = ...
 -- the team's target. Everything else stays on screen only. Calls speak only
 -- when things get worse; silence means nothing new. With speech off the same
 -- calls, under the same gaps and limits, show on the alert strip with a
--- short sound instead.
+-- short sound instead, and so do they when WoW will not speak them. Each
+-- call and how it went out is kept in the saved callLog.
 local previous, nextCall = {}, 0
 local onYouPrev, lastOnYou, rearmed = {}, {}, {}
 local level, clearSamples, nextWarning = 0, 0, 0
@@ -44,28 +45,137 @@ local function say(phrase)
     return ok and accepted ~= false
 end
 
--- The sound for a call when speech is off. One sound per moment: none within
+-- Every call that goes out and how it went: spoken, chimed, or shown on the
+-- alert strip only, and why. The saved callLog keeps the last 100, so a
+-- fight that seemed quiet can be read afterwards.
+local function where()
+    if addon.InPvpInstance and addon.InPvpInstance() then return "battleground" end
+    if addon.InPveInstance and addon.InPveInstance() then return "instance" end
+    return "world"
+end
+
+local function logCall(phrase, how)
+    local db = GoblinEyeTargetWatchDB
+    if type(db) ~= "table" then return end
+    if type(db.callLog) ~= "table" then db.callLog = {} end
+    local log = db.callLog
+    log[#log + 1] = ("%s%s · %s (%s)"):format(date("%m-%d %H:%M:%S "), phrase, how, where())
+    while #log > 100 do table.remove(log, 1) end
+end
+
+-- WoW's own report on a spoken line, added to that line in the log.
+local function noteSpoken(note)
+    local log = GoblinEyeTargetWatchDB and GoblinEyeTargetWatchDB.callLog
+    if type(log) ~= "table" then return end
+    for i = #log, math.max(1, #log - 5), -1 do
+        local line = log[i]
+        if type(line) == "string" and line:find(" · spoken (", 1, true) and not line:find(" → ", 1, true) then
+            log[i] = line .. " → " .. note
+            return
+        end
+    end
+end
+
+-- The sound for a call that is not spoken. One sound per moment: none within
 -- two seconds of the last one, or three of a banner's own sound. In
 -- battlegrounds and arenas only calls about you sound, unless player alerts
--- are turned on there.
+-- are turned on there. Returns how the call went out.
 local warningChime = SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959
 local cautionChime = SOUNDKIT and SOUNDKIT.MAP_PING or 3175
 local lastChime = -10
 
 local function chime(tier)
-    if not (PlaySound and addon.Get("alertSound")) then return end
+    if not PlaySound then return "shown only (WoW gave no sound call)" end
+    if not addon.Get("alertSound") then return "shown only (alert sounds off)" end
     local now = GetTime()
-    if now - lastChime < 2 or now - (addon.lastAlertSoundAt or -10) < 3 then return end
-    if tier ~= "warning" and addon.InPvpInstance() and not addon.Get("pvpAlerts") then return end
+    if now - lastChime < 2 or now - (addon.lastAlertSoundAt or -10) < 3 then return "shown only (a sound just played)" end
+    if tier ~= "warning" and addon.InPvpInstance() and not addon.Get("pvpAlerts") then
+        return "shown only (battleground player alerts off)"
+    end
     lastChime = now
     pcall(PlaySound, tier == "warning" and warningChime or cautionChime, "Master")
+    return "chimed"
 end
 
--- Says the call, or with speech off sounds it. True when the call went out.
+-- Says the call, or with speech off sounds it. When WoW will not speak it
+-- (no voice), it sounds instead of going missing. Returns whether the call
+-- went out, and whether it was spoken.
 local function deliver(phrase, tier)
-    if addon.Get("speech") then return say(phrase) end
-    chime(tier)
-    return true
+    if addon.Get("speech") then
+        if say(phrase) then
+            logCall(phrase, "spoken")
+            return true, true
+        end
+        logCall(phrase, "voice refused, " .. chime(tier))
+        return true, false
+    end
+    logCall(phrase, chime(tier))
+    return true, false
+end
+
+-- WoW reports each line it plays or fails to play; the report goes on the
+-- call's log line, in the gate log as a count, and in chat after a voice test.
+local tts, testAt = { started = 0, finished = 0, failed = 0 }, nil
+local function readable(...)
+    local parts = {}
+    for i = 1, select("#", ...) do
+        local v = select(i, ...)
+        parts[#parts + 1] = (v == nil and "nil") or (issecretvalue(v) and "secret") or tostring(v)
+    end
+    return table.concat(parts, ",")
+end
+local ttsEvents = {
+    VOICE_CHAT_TTS_PLAYBACK_STARTED = "started",
+    VOICE_CHAT_TTS_PLAYBACK_FINISHED = "finished",
+    VOICE_CHAT_TTS_PLAYBACK_FAILED = "failed",
+}
+local ttsFrame = CreateFrame("Frame")
+local registered = 0
+for event in pairs(ttsEvents) do
+    if pcall(ttsFrame.RegisterEvent, ttsFrame, event) then registered = registered + 1 end
+end
+ttsFrame:SetScript("OnEvent", function(_, event, ...)
+    local kind = ttsEvents[event]
+    if not kind then return end
+    tts[kind] = tts[kind] + 1
+    local args = readable(...)
+    if addon.GateProbe then
+        addon.GateProbe("tts_playback", ("started %d, finished %d, failed %d; last %s (%s)"):format(
+            tts.started, tts.finished, tts.failed, kind, args))
+    end
+    if kind == "finished" then return end
+    if testAt and GetTime() - testAt < 8 then
+        print(kind == "started" and "Goblin Eye: WoW says it is playing the voice check."
+            or ("Goblin Eye: WoW could not play the voice check (%s)."):format(args))
+        testAt = nil
+    elseif kind == "started" then
+        noteSpoken("WoW played it (" .. args .. ")")
+    else
+        noteSpoken("WoW failed to play it (" .. args .. ")")
+    end
+end)
+
+-- /gewatch voice: says a test line and prints what WoW reports.
+function addon.TestVoice()
+    local settings = C_TTSSettings
+    local id = voice()
+    local volume = settings and call(settings.GetSpeechVolume)
+    local rate = settings and call(settings.GetSpeechRate)
+    print(("Goblin Eye voice: speech %s, voice %s, WoW text-to-speech volume %s, rate %s, playback reports %s."):format(
+        addon.Get("speech") and "on" or "off", id and tostring(id) or "none found",
+        volume and tostring(volume) or "unknown", rate and tostring(rate) or "unknown",
+        registered > 0 and "on" or "unavailable"))
+    if not id then
+        print("Goblin Eye: WoW gives no text-to-speech voice, so callouts chime instead of speaking.")
+        return
+    end
+    testAt = GetTime()
+    if say("Goblin Eye voice check") then
+        print("Goblin Eye: WoW took the line. Heard nothing? Check WoW's Text to Speech volume and your sound output.")
+    else
+        testAt = nil
+        print("Goblin Eye: WoW refused the line, so callouts chime instead of speaking.")
+    end
 end
 
 function addon.ResetTargetVoice()
@@ -87,17 +197,16 @@ function addon.SpeakUrgent(phrase)
     if not addon.Get("alarm") then return end
     local now = GetTime()
     if now - lastUrgentAt < 8 then return end
-    local speech = addon.Get("speech")
-    if speech then
-        if not (C_VoiceChat and C_VoiceChat.SpeakText and voice()) then return end
-        if C_VoiceChat.StopSpeakingText then pcall(C_VoiceChat.StopSpeakingText) end
+    if addon.Get("speech") and C_VoiceChat and C_VoiceChat.StopSpeakingText then
+        pcall(C_VoiceChat.StopSpeakingText)
     end
-    if deliver(phrase, "warning") then
+    local sent, spoke = deliver(phrase, "warning")
+    if sent then
         lastUrgentAt = now
         lastSpoken = now
         nextWarning = math.max(nextWarning, now + 2)
         nextCall = math.max(nextCall, now + 5)
-        if addon.ShowCaption then addon.ShowCaption(phrase, "warning", nil, not speech) end
+        if addon.ShowCaption then addon.ShowCaption(phrase, "warning", nil, not spoke) end
     end
 end
 
@@ -186,17 +295,17 @@ function addon.UpdateTargetVoice(now, enemies, alliesByEnemy, focus, check, extr
         addon.ResetTargetVoice()
         return
     end
-    local keep = not addon.Get("speech")
     extra = extra or {}
     local warning, warned = warningCall(now, enemies, check, now >= nextWarning), nil
     if warning then
         stopSpeech()
-        if deliver(warning.phrase, "warning") then
+        local sent, spoke = deliver(warning.phrase, "warning")
+        if sent then
             lastSpoken = now
             nextWarning = now + 2
             nextCall = math.max(nextCall, now + math.max(5, 2 + #warning.phrase * 0.09))
             saidAt[warning.phrase] = now
-            if addon.ShowCaption then addon.ShowCaption(warning.phrase, "warning", warning.label, keep) end
+            if addon.ShowCaption then addon.ShowCaption(warning.phrase, "warning", warning.label, not spoke) end
             warned = warning.phrase
         end
     end
@@ -244,16 +353,17 @@ function addon.UpdateTargetVoice(now, enemies, alliesByEnemy, focus, check, extr
     local highUrgency = best and (best.weight or 0) >= 3.3 and (now - lastSpoken >= 2.5)
     if best and (highUrgency or cautionAllowed(now)) then
         if best.who == "healer" then stopSpeech() end
-        if deliver(best.phrase, "caution") then
-        lastSpoken = now
-        best.announced = best.level or true
-        for i = #events, 1, -1 do
-            if events[i] == best then table.remove(events, i) end
-        end
-        nextCall = now + math.max(highUrgency and 4 or 7, 2 + #best.phrase * 0.09)
-        if not highUrgency then recentCalls[#recentCalls + 1] = now end
-        saidAt[best.phrase] = now
-            if addon.ShowCaption then addon.ShowCaption(best.phrase, "caution", best.label, keep) end
+        local sent, spoke = deliver(best.phrase, "caution")
+        if sent then
+            lastSpoken = now
+            best.announced = best.level or true
+            for i = #events, 1, -1 do
+                if events[i] == best then table.remove(events, i) end
+            end
+            nextCall = now + math.max(highUrgency and 4 or 7, 2 + #best.phrase * 0.09)
+            if not highUrgency then recentCalls[#recentCalls + 1] = now end
+            saidAt[best.phrase] = now
+            if addon.ShowCaption then addon.ShowCaption(best.phrase, "caution", best.label, not spoke) end
             return best.phrase
         end
     end
@@ -279,7 +389,8 @@ function addon.DrainVoice()
     end
     local highUrgency = best and (best.weight or 0) >= 3.3 and (now - lastSpoken >= 2.5)
     if best and (highUrgency or cautionAllowed(now)) then
-        if deliver(best.phrase, "caution") then
+        local sent, spoke = deliver(best.phrase, "caution")
+        if sent then
             lastSpoken = now
             for i = #events, 1, -1 do
                 if events[i] == best then table.remove(events, i) end
@@ -287,7 +398,7 @@ function addon.DrainVoice()
             nextCall = now + math.max(highUrgency and 4 or 7, 2 + #best.phrase * 0.09)
             if not highUrgency then recentCalls[#recentCalls + 1] = now end
             saidAt[best.phrase] = now
-            if addon.ShowCaption then addon.ShowCaption(best.phrase, "caution", best.label, not addon.Get("speech")) end
+            if addon.ShowCaption then addon.ShowCaption(best.phrase, "caution", best.label, not spoke) end
             return best.phrase
         end
     end

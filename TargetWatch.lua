@@ -1,10 +1,11 @@
 local addonName, addon = ...
+-- The window's measurements. They start as the list layout and change with
+-- it (look.applyGeometry, outside combat): Targets.lua keeps them in addon.Geometry.
+local geo = addon.Geometry
 local maxRows, rowPitch, panelWidth = addon.MaxRows, addon.RowPitch, addon.PanelWidth
 local rowPoint = addon.RowPoint
-local rowHeight = rowPitch - 3
+local rowHeight = geo.cellHeight
 local headerHeight = addon.HeaderHeight
-local _, lastRowY = rowPoint(maxRows)
-local columnHeight = rowHeight - lastRowY
 local settings
 local nearby = {}
 local tracked = {}
@@ -56,24 +57,13 @@ panel:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
 })
-panel:SetBackdropColor(0.02, 0.03, 0.035, 0.94)
-panel:SetBackdropBorderColor(0.18, 0.55, 0.38, 0.9)
+-- The window itself is clear: Noir & Gold's backplate (Noir.lua) draws one
+-- gold-ruled panel behind the header and the rows in view.
+panel:SetBackdropColor(0, 0, 0, 0)
+panel:SetBackdropBorderColor(0, 0, 0, 0)
 panel:Hide()
-
--- Title strip: a steady "live" dot and a neon accent line along the bottom.
--- Nothing moves at rest; motion is kept for changes that matter.
-local goblinGreen = { 0.55, 1, 0.38 }
-local accent = panel:CreateTexture(nil, "ARTWORK")
-accent:SetPoint("BOTTOMLEFT", 1, 1)
-accent:SetPoint("BOTTOMRIGHT", -1, 1)
-accent:SetHeight(1)
-addon.Gradient(accent, "HORIZONTAL", goblinGreen[1], goblinGreen[2], goblinGreen[3], 0.9,
-    goblinGreen[1], goblinGreen[2], goblinGreen[3], 0)
-local liveDot = panel:CreateTexture(nil, "OVERLAY")
-liveDot:SetSize(6, 6)
-liveDot:SetPoint("LEFT", 10, 0)
-liveDot:SetColorTexture(goblinGreen[1], goblinGreen[2], goblinGreen[3], 1)
-liveDot:SetBlendMode("ADD")
+local noir = addon.Noir
+noir.Backplate(panel)
 
 local function textAt(parent, font, point, x, y, width, align)
     local label = parent:CreateFontString(nil, "OVERLAY", font)
@@ -86,12 +76,12 @@ local function textAt(parent, font, point, x, y, width, align)
     return label
 end
 
-local title = textAt(panel, "GameFontNormal", "TOPLEFT", 22, -9, 130, "LEFT")
+local title = textAt(panel, noir.font.title, "TOPLEFT", 12, -9, 100, "LEFT")
 title:SetText("GOBLIN EYE")
-title:SetTextColor(goblinGreen[1], goblinGreen[2], goblinGreen[3])
+noir.Paint(title, "SetTextColor", noir.color.goldBright)
 -- Enemy count, plus "1v3", "+3 incoming" and "2 on healer" while they stand.
-local status = textAt(panel, "GameFontHighlight", "TOPRIGHT", -8, -28, panelWidth - 16, "RIGHT")
-status:SetTextColor(0.78, 0.9, 0.82)
+local status = textAt(panel, noir.font.status, "TOPLEFT", 12, -28, panelWidth - 24, "LEFT")
+noir.Paint(status, "SetTextColor", noir.color.soft)
 
 local function addBar(parent, x, y, width, height)
     local bar = CreateFrame("StatusBar", nil, parent)
@@ -100,7 +90,8 @@ local function addBar(parent, x, y, width, height)
     bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
     local background = bar:CreateTexture(nil, "BACKGROUND")
     background:SetAllPoints()
-    background:SetColorTexture(0.16, 0.20, 0.21, 1)
+    noir.Paint(background, "SetColorTexture", noir.color.track, 1)
+    bar.bg = background
     return bar
 end
 
@@ -112,17 +103,17 @@ alertStrip:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", 0, 2)
 alertStrip:SetClampedToScreen(true)
 alertStrip:EnableMouse(false)
 alertStrip:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
-alertStrip:SetBackdropColor(0.02, 0.03, 0.035, 0.94)
-alertStrip:SetBackdropBorderColor(0.18, 0.55, 0.38, 0.9)
+noir.Paint(alertStrip, "SetBackdropColor", noir.color.ink, 0.95)
+noir.Paint(alertStrip, "SetBackdropBorderColor", noir.color.gold, 0.45, "line")
 alertStrip.block = alertStrip:CreateTexture(nil, "ARTWORK")
 alertStrip.block:SetPoint("TOPLEFT", 1, -1)
 alertStrip.block:SetPoint("BOTTOMLEFT", 1, 1)
 alertStrip.block:SetWidth(78)
-alertStrip.block:SetColorTexture(0.80, 0.08, 0.06, 1)
-alertStrip.count = alertStrip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+noir.Paint(alertStrip.block, "SetColorTexture", noir.color.bloodDeep, 1)
+alertStrip.count = alertStrip:CreateFontString(nil, "OVERLAY", noir.font.chipLarge)
 alertStrip.count:SetPoint("CENTER", alertStrip.block, "CENTER")
-alertStrip.count:SetTextColor(1, 1, 1)
-alertStrip.caption = textAt(alertStrip, "GameFontHighlightSmall", "LEFT", 88, 0, panelWidth - 98, "LEFT")
+noir.Paint(alertStrip.count, "SetTextColor", noir.color.chipText)
+alertStrip.caption = textAt(alertStrip, noir.font.italic, "LEFT", 88, 0, panelWidth - 98, "LEFT")
 alertStrip:Hide()
 local caption = {text = nil, plain = nil, untilTime = 0}
 local burstText, burstUntil = nil, 0
@@ -151,9 +142,9 @@ local function updateAlertStrip(onYou)
         return
     end
     if bursting then
-        alertStrip:SetBackdropBorderColor(1, 0.14, 0.12, 1)
+        noir.Paint(alertStrip, "SetBackdropBorderColor", noir.color.blood, 1)
     else
-        alertStrip:SetBackdropBorderColor(0.18, 0.55, 0.38, 0.9)
+        noir.Paint(alertStrip, "SetBackdropBorderColor", noir.color.gold, 0.45, "line")
     end
     alertStrip.block:SetShown(onYou > 0)
     alertStrip.count:SetShown(onYou > 0)
@@ -173,18 +164,18 @@ offList:SetClampedToScreen(true)
 offList:EnableMouse(false)
 offList:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2,
+    edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
 })
-offList:SetBackdropColor(0.10, 0.07, 0.01, 0.94)
-offList:SetBackdropBorderColor(1, 0.80, 0.16, 1)
-offList.name = textAt(offList, "GameFontNormal", "TOPLEFT", 10, -5, 230, "LEFT")
-offList.name:SetTextColor(1, 0.82, 0.22)
-offList.range = textAt(offList, "GameFontHighlightSmall", "TOPRIGHT", -10, -6, 110, "RIGHT")
+noir.Paint(offList, "SetBackdropColor", noir.color.surface, 0.95)
+noir.Paint(offList, "SetBackdropBorderColor", noir.color.current, 1)
+offList.name = textAt(offList, noir.font.name, "TOPLEFT", 10, -4, 230, "LEFT")
+noir.Paint(offList.name, "SetTextColor", noir.color.goldBright)
+offList.range = textAt(offList, noir.font.text, "TOPRIGHT", -10, -5, 110, "RIGHT")
 offList.health = addBar(offList, 10, -19, panelWidth - 20, 3)
 offList.health:SetStatusBarColor(0.30, 0.85, 0.35)
 offList.cast = addBar(offList, 10, -23, panelWidth - 20, 10)
 offList.cast:SetStatusBarColor(0.85, 0.45, 0.12)
-offList.castText = textAt(offList.cast, "GameFontHighlightSmall", "LEFT", 4, 0, 175, "LEFT")
+offList.castText = textAt(offList.cast, noir.font.italic, "LEFT", 4, 0, 175, "LEFT")
 offList.castYou = textAt(offList.cast, "GameFontHighlightSmall", "RIGHT", -4, 0, 48, "RIGHT")
 offList.castYou:SetText("→ YOU")
 offList.castYou:SetTextColor(1, 0.25, 0.2)
@@ -194,7 +185,7 @@ offList.kick:SetSize(34, 10)
 offList.kick:SetPoint("RIGHT", offList.cast, "RIGHT", -3, 0)
 offList.kick.bg = offList.kick:CreateTexture(nil, "BACKGROUND")
 offList.kick.bg:SetAllPoints()
-offList.kick.bg:SetColorTexture(0.92, 0.52, 0.06, 0.95)
+noir.Paint(offList.kick.bg, "SetColorTexture", noir.color.goldBright, 1)
 offList.kickBar = CreateFrame("StatusBar", nil, offList.kick)
 offList.kickBar:SetAllPoints()
 offList.kickBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
@@ -202,10 +193,10 @@ offList.kickBar:SetStatusBarColor(0.18, 0.18, 0.22, 0.88)
 offList.kickBar:SetMinMaxValues(0, 1)
 offList.kickBar:SetValue(0)
 offList.kickBar:Hide()
-offList.kick.label = offList.kick:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+offList.kick.label = offList.kick:CreateFontString(nil, "OVERLAY", noir.font.chip)
 offList.kick.label:SetPoint("CENTER", 0, 0)
 offList.kick.label:SetText("KICK")
-offList.kick.label:SetTextColor(0.05, 0.05, 0.05)
+noir.Paint(offList.kick.label, "SetTextColor", noir.color.chipInk)
 offList.kick:Hide()
 offList.cast:Hide()
 offList:Hide()
@@ -219,18 +210,18 @@ focusStrip:SetClampedToScreen(true)
 focusStrip:EnableMouse(false)
 focusStrip:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2,
+    edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
 })
-focusStrip:SetBackdropColor(0.02, 0.08, 0.11, 0.94)
-focusStrip:SetBackdropBorderColor(0.25, 0.78, 0.95, 1)
-focusStrip.name = textAt(focusStrip, "GameFontNormal", "TOPLEFT", 10, -5, 230, "LEFT")
-focusStrip.name:SetTextColor(0.55, 0.92, 1.0)
-focusStrip.range = textAt(focusStrip, "GameFontHighlightSmall", "TOPRIGHT", -10, -6, 110, "RIGHT")
+focusStrip:SetBackdropColor(0.045, 0.05, 0.06, 0.95)
+focusStrip:SetBackdropBorderColor(0.45, 0.66, 0.88, 1)
+focusStrip.name = textAt(focusStrip, noir.font.name, "TOPLEFT", 10, -4, 230, "LEFT")
+focusStrip.name:SetTextColor(0.62, 0.80, 0.97)
+focusStrip.range = textAt(focusStrip, noir.font.text, "TOPRIGHT", -10, -5, 110, "RIGHT")
 focusStrip.health = addBar(focusStrip, 10, -19, panelWidth - 20, 3)
 focusStrip.health:SetStatusBarColor(0.30, 0.85, 0.35)
 focusStrip.cast = addBar(focusStrip, 10, -23, panelWidth - 20, 10)
 focusStrip.cast:SetStatusBarColor(0.85, 0.45, 0.12)
-focusStrip.castText = textAt(focusStrip.cast, "GameFontHighlightSmall", "LEFT", 4, 0, 175, "LEFT")
+focusStrip.castText = textAt(focusStrip.cast, noir.font.italic, "LEFT", 4, 0, 175, "LEFT")
 focusStrip.castYou = textAt(focusStrip.cast, "GameFontHighlightSmall", "RIGHT", -4, 0, 48, "RIGHT")
 focusStrip.castYou:SetText("→ YOU")
 focusStrip.castYou:SetTextColor(1, 0.25, 0.2)
@@ -241,18 +232,19 @@ focusStrip.kick:SetPoint("RIGHT", focusStrip.cast, "RIGHT", -3, 0)
 focusStrip.kick:EnableMouse(false)
 local fKickFill = focusStrip.kick:CreateTexture(nil, "ARTWORK")
 fKickFill:SetAllPoints()
-fKickFill:SetColorTexture(0.86, 0.56, 0.08, 0.96)
-local fKickText = focusStrip.kick:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+noir.Paint(fKickFill, "SetColorTexture", noir.color.goldBright, 1)
+local fKickText = focusStrip.kick:CreateFontString(nil, "OVERLAY", noir.font.chip)
 fKickText:SetPoint("CENTER", 0, 0)
+focusStrip.kick.label = fKickText
 fKickText:SetText("KICK")
-fKickText:SetTextColor(0.08, 0.05, 0.01)
+noir.Paint(fKickText, "SetTextColor", noir.color.chipInk)
 fKickText:SetShadowOffset(0, 0)
 focusStrip.kickBar = CreateFrame("StatusBar", nil, focusStrip.kick)
 focusStrip.kickBar:SetPoint("BOTTOMLEFT", 0, 0)
 focusStrip.kickBar:SetPoint("BOTTOMRIGHT", 0, 0)
 focusStrip.kickBar:SetHeight(2)
 focusStrip.kickBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-focusStrip.kickBar:SetStatusBarColor(0.15, 0.09, 0.02, 0.95)
+noir.Paint(focusStrip.kickBar, "SetStatusBarColor", noir.color.chipInk, 0.95)
 focusStrip.kickBar:Hide()
 focusStrip.kick:Hide()
 focusStrip.cast:Hide()
@@ -272,27 +264,45 @@ local function stackStrips()
         focusStrip:ClearAllPoints()
         focusStrip:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 2)
     end
+    addon.AnchorWatch(focusStrip:IsShown() and focusStrip or top, panelWidth)
 end
 
--- Row text sizes. WoW's small font (10) was too small to read at a glance.
-local function rowFont(name, size)
-    local f = CreateFont(name)
-    f:SetFontObject(GameFontHighlight)
-    local file, _, flags = GameFontHighlight:GetFont()
-    if file then f:SetFont(file, size, flags or "") end
-    return name
+-- Row text, in the look's faces by role (Noir.lua): in Noir & Gold,
+-- Spectral for what is read and Cinzel for the tags. A size or two over
+-- WoW's own, whose letters stand taller.
+local function rowFont(name, size, role)
+    return noir.MakeFont(name, role or "text", size)
 end
-local nameFont = rowFont("GoblinEyeRowName", 15)
-local targetFont = rowFont("GoblinEyeRowTarget", 15)
-local infoFont = rowFont("GoblinEyeRowInfo", 12)
-local tagFont = rowFont("GoblinEyeRowTag", 10)
-local hpFont = rowFont("GoblinEyeRowHp", 11)
+local nameFont = rowFont("GoblinEyeRowName", 16, "strong")
+local targetFont = rowFont("GoblinEyeRowTarget", 15, "italic")
+local infoFont = rowFont("GoblinEyeRowInfo", 13)
+local tagFont = rowFont("GoblinEyeRowTag", 10, "display")
+local hpFont = rowFont("GoblinEyeRowHp", 12)
 
 -- A row has three bands: name and who it's on; health and range; the cast
 -- and a few gray tags. Color is kept for who the enemy is on.
-local rowWidth, rowLeft, rowRight = panelWidth - 16, 40, 10
+local rowWidth, rowLeft, rowRight = geo.cellWidth, 40, 10
 local healthWidth = 150
 local infoLeft = rowLeft + healthWidth + 8
+-- What the layouts need, in one table: this file is near Lua's limit of
+-- 200 locals. The grid's cells are small, and so is their text. A cell is
+-- filled with health in the enemy's color, like a raid frame; at fillAlpha
+-- white text stays readable on it. The cast bar and the tags sit in the
+-- bottom band, where look.applyGeometry puts them for the layout.
+local look = {
+    nameFont = noir.font.name,
+    smallFont = noir.font.text,
+    italicFont = noir.font.italic,
+    chipFont = noir.font.chip,
+    castFont = rowFont("GoblinEyeRowCast", 12, "italic"),
+    -- How solid the cells' ground is, and their health fill: set from the
+    -- background opacity option (addon.ApplyOpacity). The ground is
+    -- see-through by default; the fill stays over half solid.
+    bgAlpha = 0.19,
+    fillAlpha = 0.52,
+    ghostFill = 0.1,
+    castLeft = rowLeft, castRight = rowRight, tagTop = -39, tagRight = rowRight, tagHeight = 14,
+}
 local function stripe(row, layer, sub, x, width)
     local t = row:CreateTexture(nil, layer, nil, sub)
     t:SetPoint("TOPLEFT", row.surface, "TOPLEFT", x, 0)
@@ -308,12 +318,14 @@ local function wash(row, sub)
     return t
 end
 
+-- A tag: a gold-edged chip in Cinzel (setTags colors it).
 local function makeTag(row)
     local tag = CreateFrame("Frame", nil, row)
     tag:SetHeight(14)
     tag:EnableMouse(false)
     tag.fill = tag:CreateTexture(nil, "ARTWORK")
     tag.fill:SetAllPoints()
+    tag.edges = noir.Border(tag, 0, noir.color.goldBright, 0.7, "ARTWORK", 1)
     tag.text = tag:CreateFontString(nil, "OVERLAY", tagFont)
     tag.text:SetPoint("CENTER", 0, 0)
     tag.text:SetShadowOffset(0, 0)
@@ -326,13 +338,15 @@ local function makeRow()
     row:SetSize(rowWidth, rowHeight)
     row.surface = row:CreateTexture(nil, "BACKGROUND", nil, 0)
     row.surface:SetAllPoints()
+    -- A gold hairline round every row; in the grid it frames the cell.
+    row.hairline = noir.Border(row, 0, noir.color.gold, 0.4, "BORDER", 2)
     -- Who it's on: a wash across the row and a solid edge on the left.
     row.tint = wash(row, 1)
-    row.targetEdge = stripe(row, "ARTWORK", 1, 0, 6)
+    row.targetEdge = stripe(row, "ARTWORK", 1, 0, 4)
     row.onYouTint = wash(row, 2)
-    addon.Gradient(row.onYouTint, "HORIZONTAL", 0.88, 0.14, 0.11, 0.34, 0.88, 0.14, 0.11, 0.04)
-    row.onYouEdge = stripe(row, "ARTWORK", 2, 0, 6)
-    row.onYouEdge:SetColorTexture(0.88, 0.14, 0.11, 1)
+    addon.Gradient(row.onYouTint, "HORIZONTAL", 0.70, 0.16, 0.12, 0.58, 0.70, 0.16, 0.12, 0.14)
+    row.onYouEdge = stripe(row, "ARTWORK", 2, 0, 4)
+    row.onYouEdge:SetColorTexture(0.80, 0.22, 0.17, 1)
     row.name = textAt(row, nameFont, "TOPLEFT", rowLeft, -4, 186, "LEFT")
     row.targetWord = textAt(row, targetFont, "TOPRIGHT", -rowRight, -4, 124, "RIGHT")
     row.marker = row:CreateTexture(nil, "OVERLAY")
@@ -340,6 +354,11 @@ local function makeRow()
     row.marker:SetPoint("TOPRIGHT", -138, -4)
     row.marker:Hide()
     row.health = addBar(row, rowLeft, -25, healthWidth, 12)
+    -- Over the health fill: light at the top, shade at the bottom, so the
+    -- fill reads as lit glass whatever its color (a hidden one included).
+    row.shade = row.health:CreateTexture(nil, "ARTWORK", nil, 1)
+    row.shade:SetAllPoints()
+    noir.Gradient(row.shade, "VERTICAL", 0, 0, 0, 0.34, 0, 0, 0, 0)
     -- Health as a number, inside the bar; level and class right after it.
     row.hpText = textAt(row.health, hpFont, "RIGHT", -3, 0, 60, "RIGHT")
     row.info = textAt(row, infoFont, "TOPLEFT", infoLeft, -24, 110, "LEFT")
@@ -358,17 +377,23 @@ local function makeRow()
     row.identity = textAt(row, "GameFontHighlightSmall", "TOPLEFT", rowLeft, -40, 200, "LEFT")
     row.identity:Hide()
     row.cast = addBar(row, rowLeft, -39, rowWidth - rowLeft - rowRight, 14)
-    row.castText = textAt(row.cast, infoFont, "LEFT", 4, 0, 200, "LEFT")
+    noir.Paint(row.cast.bg, "SetColorTexture", noir.color.castGround, 1)
+    row.castEdges = noir.Border(row.cast, 0, noir.color.gold, 0.3, "OVERLAY", -2)
+    row.castShade = row.cast:CreateTexture(nil, "ARTWORK", nil, 1)
+    row.castShade:SetAllPoints()
+    noir.Gradient(row.castShade, "VERTICAL", 0, 0, 0, 0.32, 0, 0, 0, 0)
+    row.castText = textAt(row.cast, look.castFont, "LEFT", 4, 0, 200, "LEFT")
+    noir.Paint(row.castText, "SetTextColor", noir.color.castText)
     -- The cast's own target is you (not the enemy's selected target).
     row.castYouFill = row.cast:CreateTexture(nil, "OVERLAY", nil, -1)
     row.castYouFill:SetPoint("TOPRIGHT", 0, 0)
     row.castYouFill:SetPoint("BOTTOMRIGHT", 0, 0)
     row.castYouFill:SetWidth(36)
-    row.castYouFill:SetColorTexture(0.88, 0.14, 0.11, 1)
+    noir.Paint(row.castYouFill, "SetColorTexture", noir.color.bloodDeep, 1)
     row.castYouFill:Hide()
-    row.castYou = textAt(row.cast, "GameFontHighlightSmall", "RIGHT", 0, 0, 36, "CENTER")
+    row.castYou = textAt(row.cast, look.chipFont, "RIGHT", 0, 0, 36, "CENTER")
     row.castYou:SetText("YOU")
-    row.castYou:SetTextColor(1, 1, 1)
+    noir.Paint(row.castYou, "SetTextColor", noir.color.chipText)
     row.castYou:Hide()
     -- Interrupt ready + in range chip on the cast bar (with optional CD strip fallback).
     row.kick = CreateFrame("Frame", nil, row.cast)
@@ -377,18 +402,22 @@ local function makeRow()
     row.kick:EnableMouse(false)
     local kickFill = row.kick:CreateTexture(nil, "ARTWORK")
     kickFill:SetAllPoints()
-    kickFill:SetColorTexture(0.92, 0.60, 0.10, 0.96)
-    local kickText = row.kick:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    noir.Paint(kickFill, "SetColorTexture", noir.color.goldBright, 1)
+    -- The gold breathes while the kick is ready; the frame's own alpha is
+    -- left to what WoW's hidden values paint.
+    row.kick.pulse = noir.Pulse(kickFill, 0.6, 0.8)
+    local kickText = row.kick:CreateFontString(nil, "OVERLAY", look.chipFont)
     kickText:SetPoint("CENTER", 0, 0)
+    row.kick.label = kickText
     kickText:SetText("KICK")
-    kickText:SetTextColor(0.08, 0.05, 0.01)
+    noir.Paint(kickText, "SetTextColor", noir.color.chipInk)
     kickText:SetShadowOffset(0, 0)
     row.kickBar = CreateFrame("StatusBar", nil, row.kick)
     row.kickBar:SetPoint("BOTTOMLEFT", 0, 0)
     row.kickBar:SetPoint("BOTTOMRIGHT", 0, 0)
     row.kickBar:SetHeight(2)
     row.kickBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-    row.kickBar:SetStatusBarColor(0.15, 0.09, 0.02, 0.95)
+    noir.Paint(row.kickBar, "SetStatusBarColor", noir.color.chipInk, 0.95)
     row.kickBar:Hide()
     row.kick:Hide()
     row.tags = { makeTag(row), makeTag(row), makeTag(row) }
@@ -397,56 +426,105 @@ local function makeRow()
     row.onYou:SetSize(124, 18)
     row.onYou:SetPoint("TOPRIGHT", row, "TOPRIGHT", -rowRight, -3)
     row.onYou:EnableMouse(false)
-    row.onYouText = row.onYou:CreateFontString(nil, "OVERLAY", targetFont)
-    row.onYouText:SetPoint("RIGHT", 0, 0)
+    row.onYouText = row.onYou:CreateFontString(nil, "OVERLAY", noir.font.chipLarge)
+    row.onYouText:SetPoint("RIGHT", -5, 0)
     row.onYouText:SetText("YOU")
-    row.onYouText:SetTextColor(1, 1, 1)
-    row.onYouText:SetShadowColor(0, 0, 0, 1)
+    noir.Paint(row.onYouText, "SetTextColor", noir.color.chipText)
+    row.onYouText:SetShadowColor(0, 0, 0, 0.6)
     row.onYouText:SetShadowOffset(1, -1)
+    -- YOU on a deep red chip that follows the word.
+    row.onYouChip = row.onYou:CreateTexture(nil, "ARTWORK")
+    row.onYouChip:SetPoint("TOPLEFT", row.onYouText, "TOPLEFT", -5, 1)
+    row.onYouChip:SetPoint("BOTTOMRIGHT", row.onYouText, "BOTTOMRIGHT", 5, -1)
+    noir.Paint(row.onYouChip, "SetColorTexture", noir.color.bloodDeep, 1)
     row.onYou:Hide()
-    -- Your target: a gold frame, nothing else.
+    -- Targeting you, in the grid: a red rule inside the cell, like a raid
+    -- frame's aggro border, with a red glow inside it that breathes. The
+    -- glow is a child frame, so its pulse never touches the alpha WoW's
+    -- hidden values paint on the ring. The list keeps both clear (layoutRow).
+    row.onYouRing = CreateFrame("Frame", nil, row, "BackdropTemplate")
+    row.onYouRing:SetPoint("TOPLEFT", row.surface, "TOPLEFT", 2, -2)
+    row.onYouRing:SetPoint("BOTTOMRIGHT", row.surface, "BOTTOMRIGHT", -2, 2)
+    row.onYouRing:EnableMouse(false)
+    row.onYouRing:SetBackdrop({edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    noir.Set(row.onYouRing, "SetBackdropBorderColor", noir.color.blood, 0)
+    local glow = CreateFrame("Frame", nil, row.onYouRing)
+    glow:SetAllPoints()
+    glow:EnableMouse(false)
+    for _, side in ipairs({ { "TOP", "VERTICAL", 0, 1 }, { "BOTTOM", "VERTICAL", 1, 0 },
+        { "LEFT", "HORIZONTAL", 1, 0 }, { "RIGHT", "HORIZONTAL", 0, 1 } }) do
+        local t = glow:CreateTexture(nil, "ARTWORK")
+        if side[2] == "VERTICAL" then
+            t:SetPoint(side[1] .. "LEFT", 1, side[1] == "TOP" and -1 or 1)
+            t:SetPoint(side[1] .. "RIGHT", -1, side[1] == "TOP" and -1 or 1)
+            t:SetHeight(7)
+        else
+            t:SetPoint("TOP" .. side[1], side[1] == "LEFT" and 1 or -1, -1)
+            t:SetPoint("BOTTOM" .. side[1], side[1] == "LEFT" and 1 or -1, 1)
+            t:SetWidth(7)
+        end
+        noir.Gradient(t, side[2], 0.70, 0.16, 0.12, 0.5 * side[3], 0.70, 0.16, 0.12, 0.5 * side[4])
+    end
+    glow.pulse = noir.Pulse(glow, 0.35, 0.9)
+    row.onYouGlow = glow
+    row.onYouRing:Hide()
+    -- Your target: a pale gold rule with a fainter one just inside it.
     row.current = CreateFrame("Frame", nil, row, "BackdropTemplate")
     row.current:SetAllPoints(row.surface)
     row.current:EnableMouse(false)
-    row.current:SetBackdrop({edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2})
-    row.current:SetBackdropBorderColor(1, 0.80, 0.16, 1)
+    row.current:SetBackdrop({edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    noir.Paint(row.current, "SetBackdropBorderColor", noir.color.current, 1)
+    row.currentInner = noir.Border(row.current, 2, noir.color.current, 0.55, "OVERLAY")
     row.current:Hide()
     row:Hide()
     return row
 end
 
 -- Links.lua paints a row in its armor color (and your target in brown);
--- the radar keeps armor on the number and a thin edge, and names white.
+-- the radar keeps armor on the number and a thin edge, and names in ivory
+-- on the look's dark ground (its colors set by addon.ApplyLook).
 local restyleRow, showRowTip
-local surfaceBottom = CreateColor and CreateColor(0.045, 0.055, 0.06, 0.97)
-local surfaceTop = CreateColor and CreateColor(0.085, 0.10, 0.11, 0.97)
+local surfaceBottom = CreateColor and CreateColor(0.05, 0.04, 0.03, 0.97)
+local surfaceTop = CreateColor and CreateColor(0.09, 0.07, 0.052, 0.97)
 restyleRow = function(row)
     if not (row.shownUnit or row.isGhost) then return end
     if not (surfaceBottom and pcall(row.surface.SetGradient, row.surface, "VERTICAL", surfaceBottom, surfaceTop)) then
-        row.surface:SetColorTexture(0.065, 0.078, 0.085, 0.97)
+        noir.Set(row.surface, "SetColorTexture", noir.color.surface, look.bgAlpha)
     end
     if row.isGhost then return end
     if row.packCount == 0 then
-        row.name:SetTextColor(0.72, 0.76, 0.78)
+        noir.Set(row.name, "SetTextColor", noir.color.muted)
     else
-        row.name:SetTextColor(0.96, 0.97, 0.97)
+        noir.Set(row.name, "SetTextColor", noir.color.ivoryBright)
     end
-    row.health:SetStatusBarColor(0.30, 0.78, 0.38)
     local c = row.color
-    if not (c and pcall(row.key.SetTextColor, row.key, c.r, c.g, c.b)) then
-        row.key:SetTextColor(0.85, 0.85, 0.85)
+    if geo.grid then
+        -- A raid frame's look: the health fill in the contact's color (armor
+        -- for players, difficulty for NPCs); a hidden color goes in unread.
+        if not (c and pcall(row.health.SetStatusBarColor, row.health, c.r, c.g, c.b, look.fillAlpha)) then
+            row.health:SetStatusBarColor(0.30, 0.78, 0.38, look.fillAlpha)
+        end
+        -- On a fill of that color its own color would vanish: gold instead.
+        noir.Set(row.key, "SetTextColor", noir.color.goldBright)
+    else
+        row.health:SetStatusBarColor(0.40, 0.72, 0.38, 1)
+        if not (c and pcall(row.key.SetTextColor, row.key, c.r, c.g, c.b)) then
+            row.key:SetTextColor(0.85, 0.85, 0.85)
+        end
     end
     local cc = row.castColor
-    if cc then row.cast:SetStatusBarColor(cc[1], cc[2], cc[3]) end
+    if cc and look.paintCast then look.paintCast(row.cast, cc) end
 end
 
 local rows = {}
 local visibleRows = 0
-for index = 1, maxRows do
+for index = 1, addon.MaxSlots do
     rows[index] = makeRow()
     rows[index].position = index
     addon.CreateLink(rows[index])
     local row = rows[index]
+    -- The light along the top edge, in gold.
+    noir.Paint(row.sheen, "SetColorTexture", noir.color.current, 0.16)
     row.key:SetFontObject(infoFont)
     row.key:ClearAllPoints()
     row.key:SetPoint("TOPLEFT", 8, -6)
@@ -461,6 +539,7 @@ for index = 1, maxRows do
         showRowTip(self)
     end)
     row:HookScript("OnLeave", function(self)
+        addon.HideCombatTimerDetails(self)
         restyleRow(self)
         if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
@@ -510,6 +589,17 @@ local function rowAnchor(region, row, point, x, y)
     region:SetPoint(point, row, point, x, y)
 end
 
+-- Grid: the number and name start after the raid marker while it shows.
+function look.placeLead(row, marked)
+    if not geo.grid then return end
+    local shift = marked and 16 or 0
+    if row.leadShift == shift then return end
+    row.leadShift = shift
+    rowAnchor(row.key, row, "TOPLEFT", 4 + shift, -5)
+    rowAnchor(row.name, row, "TOPLEFT", 22 + shift, -4)
+    row.name:SetWidth(rowWidth - 58 - shift)
+end
+
 -- Pack members sit in a frame drawn around them; the rows keep their own
 -- places, so the click rectangles stay where they are.
 local function styleMember(row, card, packCount)
@@ -527,25 +617,32 @@ local function layoutGroups(displayed)
             local last = i
             while last < maxRows and displayed[last + 1]
                 and displayed[last + 1].mobName == first.mobName do last = last + 1 end
-            used = used + 1
-            local card = packCards[used]
-            if not card then
-                card = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-                card:EnableMouse(false)
-                card:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
-                card:SetBackdropColor(0.04, 0.14, 0.11, 0.98)
-                card:SetBackdropBorderColor(0.28, 0.63, 0.45, 1)
-                packCards[used] = card
+            if geo.grid then
+                -- Grid cells wrap from line to line, so no card fits round a
+                -- pack: its first cell carries the count, and the rest stay
+                -- beside it in order.
+                for j = i, last do styleMember(rows[j], nil, j == i and last - i + 1 or 0) end
+            else
+                used = used + 1
+                local card = packCards[used]
+                if not card then
+                    card = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+                    card:EnableMouse(false)
+                    card:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+                    noir.Set(card, "SetBackdropColor", noir.color.surface, look.bgAlpha)
+                    noir.Paint(card, "SetBackdropBorderColor", noir.color.gold, 0.5, "line")
+                    packCards[used] = card
+                end
+                local x, y = rowPoint(i)
+                if card.x ~= x or card.y ~= y then
+                    card:ClearAllPoints()
+                    card:SetPoint("TOPLEFT", anchor, "TOPLEFT", x - 3, y + 2)
+                    card.x, card.y = x, y
+                end
+                card:SetSize(panelWidth - 10, (last - i) * rowPitch + rowHeight + 4)
+                card:Show()
+                for j = i, last do styleMember(rows[j], card, j == i and last - i + 1 or 0) end
             end
-            local x, y = rowPoint(i)
-            if card.x ~= x or card.y ~= y then
-                card:ClearAllPoints()
-                card:SetPoint("TOPLEFT", anchor, "TOPLEFT", x - 3, y + 2)
-                card.x, card.y = x, y
-            end
-            card:SetSize(panelWidth - 10, (last - i) * rowPitch + rowHeight + 4)
-            card:Show()
-            for j = i, last do styleMember(rows[j], card, j == i and last - i + 1 or 0) end
             i = last + 1
         else
             if first or rows[i].card or rows[i].packCount then styleMember(rows[i], nil, nil) end
@@ -579,11 +676,13 @@ end
 -- Who the enemy is on, in one color each. Only these use color in a row:
 -- red you, caution yellow your healer (the same as its call-out on the plate),
 -- blue your tank, gray anyone else, purple your pet.
+-- The wash runs from the left edge's strength (4th value) to a fifth of it
+-- at the right, so the whole cell carries the color on a see-through ground.
 local onColors = {
-    healer = { 1.00, 0.94, 0.29, 0.30 },
-    tank = { 0.22, 0.50, 0.97, 0.30 },
-    pet = { 0.60, 0.42, 0.95, 0.30 },
-    other = { 0.52, 0.56, 0.60, 0.20 },
+    healer = { 0.91, 0.79, 0.29, 0.50 },
+    tank = { 0.35, 0.56, 0.88, 0.52 },
+    pet = { 0.60, 0.48, 0.85, 0.48 },
+    other = { 0.55, 0.51, 0.45, 0.30 },
 }
 -- ResolveEnemyTarget (PveEngine.lua) colors its "→ Name" line by the ally's
 -- role; the color tells the row which kind of teammate it is.
@@ -610,12 +709,12 @@ local function paintOn(row, kind, word)
     if row.onKind ~= kind then
         row.onKind = kind
         if c then
-            addon.Gradient(row.tint, "HORIZONTAL", c[1], c[2], c[3], c[4], c[1], c[2], c[3], 0.03)
+            addon.Gradient(row.tint, "HORIZONTAL", c[1], c[2], c[3], c[4], c[1], c[2], c[3], c[4] * 0.22)
             row.targetEdge:SetColorTexture(c[1], c[2], c[3], 1)
             if kind == "other" then
-                row.targetWord:SetTextColor(0.86, 0.88, 0.90)
+                noir.Set(row.targetWord, "SetTextColor", noir.color.ivoryDim)
             else
-                row.targetWord:SetTextColor(1, 1, 1)
+                noir.Set(row.targetWord, "SetTextColor", noir.color.ivoryBright)
             end
         end
         row.tint:SetShown(c ~= nil)
@@ -627,7 +726,7 @@ end
 -- Targeting you: the row goes red and YOU takes the target's place. When
 -- UnitIsUnit returns a secret boolean, secret-safe alpha painting still
 -- lights it, and dims whatever teammate the row would otherwise show.
-local youParts = { "onYouEdge", "onYouTint", "onYou" }
+local youParts = { "onYouEdge", "onYouTint", "onYou", "onYouRing" }
 local otherParts = { "tint", "targetEdge", "targetWord" }
 local function setOnYou(row, onYou, youRaw, youRawSet)
     local painted = false
@@ -649,9 +748,10 @@ local function setOnYou(row, onYou, youRaw, youRawSet)
     for _, k in ipairs(youParts) do row[k]:SetShown(show) end
 end
 
--- Gray tags on the bottom band, right to left. Returns the width they take.
+-- Tags on the bottom band, right to left: gold-edged chips, a strong one
+-- solid gold. Returns the width they take.
 local function setTags(row, list, limit)
-    local x, used = -rowRight, 0
+    local x, used = -look.tagRight, 0
     for i, tag in ipairs(row.tags) do
         local item = i <= limit and list[i]
         if item then
@@ -659,11 +759,11 @@ local function setTags(row, list, limit)
             local w = math.ceil(tag.text:GetStringWidth()) + 10
             tag:SetWidth(w)
             if item.strong then
-                tag.fill:SetColorTexture(0.88, 0.90, 0.92, 1)
-                tag.text:SetTextColor(0.06, 0.07, 0.08)
+                noir.Set(tag.fill, "SetColorTexture", noir.color.goldBright, 1)
+                noir.Set(tag.text, "SetTextColor", noir.color.chipInk)
             else
-                tag.fill:SetColorTexture(0.24, 0.27, 0.29, 1)
-                tag.text:SetTextColor(0.92, 0.94, 0.95)
+                noir.Set(tag.fill, "SetColorTexture", noir.color.ink, 0.82)
+                noir.Set(tag.text, "SetTextColor", noir.color.goldPale)
             end
             used = i
         end
@@ -673,7 +773,7 @@ local function setTags(row, list, limit)
     for i = 1, used do
         local tag = row.tags[i]
         tag:ClearAllPoints()
-        tag:SetPoint("TOPRIGHT", row, "TOPRIGHT", x, -39)
+        tag:SetPoint("TOPRIGHT", row, "TOPRIGHT", x, look.tagTop)
         x = x - tag:GetWidth() - 4
         width = width + tag:GetWidth() + 4
     end
@@ -682,7 +782,7 @@ end
 
 -- The cast bar takes the bottom band, short of the tags.
 local function fitCast(row, tagWidth)
-    local width = rowWidth - rowLeft - rowRight - (tagWidth > 0 and tagWidth + 2 or 0)
+    local width = rowWidth - look.castLeft - look.castRight - (tagWidth > 0 and tagWidth + 2 or 0)
     row.cast:SetWidth(width)
     row.castText:SetWidth(math.max(20, width - 8 - (row.castYouWidth or 0) - (row.kickWidth or 0)))
 end
@@ -716,8 +816,20 @@ local function updateDirection(row)
     end
     if row.pinned then addTag("PINNED") end
     local casting = row.cast:IsShown()
-    local tagWidth = setTags(row, tagList, casting and 2 or 3)
-    if casting then fitCast(row, tagWidth) end
+    -- A grid cell has room for one tag, at the end of its debuff line, cast
+    -- or not (the cast has a line of its own); its tooltip lists them all.
+    local limit
+    if geo.grid then
+        limit = 1
+        local words = {}
+        for i, item in ipairs(tagList) do words[i] = item.text end
+        row.tagSummary = #words > 0 and table.concat(words, " · ") or nil
+    else
+        limit = casting and 2 or 3
+        row.tagSummary = nil
+    end
+    local tagWidth = setTags(row, tagList, limit)
+    if casting then fitCast(row, geo.grid and 0 or tagWidth) end
     row.tagWidth = tagWidth
 end
 
@@ -727,19 +839,22 @@ showRowTip = function(row)
     if not (row.shownUnit or row.isGhost) or not row:IsVisible() then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     local okN, name = pcall(row.name.GetText, row.name)
-    if okN and name then pcall(GameTooltip.SetText, GameTooltip, name, 1, 1, 1) else GameTooltip:SetText("Enemy") end
+    if okN and exists(name) then pcall(GameTooltip.SetText, GameTooltip, name, 1, 1, 1) else GameTooltip:SetText("Enemy") end
     local okI, ident = pcall(row.identity.GetText, row.identity)
-    if okI and ident then pcall(GameTooltip.AddLine, GameTooltip, ident, 0.8, 0.84, 0.86) end
+    if okI and exists(ident) then pcall(GameTooltip.AddLine, GameTooltip, ident, 0.8, 0.84, 0.86) end
     if row.targetingYou then
         GameTooltip:AddLine("On you", 1, 0.35, 0.3)
     elseif row.onName then
         GameTooltip:AddLine("On " .. row.onName, 0.85, 0.9, 0.9)
     end
     if row.allyNames then GameTooltip:AddLine("Your team on it: " .. row.allyNames, 0.6, 1, 1) end
+    if row.tagSummary then GameTooltip:AddLine(row.tagSummary, 0.92, 0.94, 0.95) end
+    addon.AddSpellTimerDetails(row)
     if row.ghostNote then GameTooltip:AddLine(row.ghostNote, 1, 0.7, 0.3) end
     if row.behind then GameTooltip:AddLine("Behind the camera", 0.8, 0.84, 0.86) end
     if row.clickNote then GameTooltip:AddLine("Click: " .. row.clickNote, 0.6, 0.65, 0.67) end
     GameTooltip:Show()
+    addon.ShowCombatTimerDetails(row)
 end
 
 local ranks = {
@@ -863,6 +978,7 @@ local function updateIdentity(row, unit, player, className, rank, classFile)
     else
         row.marker:Hide()
     end
+    look.placeLead(row, row.marker:IsShown())
 end
 
 local function isEnemy(unit)
@@ -1100,7 +1216,7 @@ local function syncIndividualButtons(roster, counts)
     for i, row in ipairs(buttons) do
         local c = i <= maxRows and roster[i] or nil
         local spare
-        if not c and i > maxSlot and spares[nextSpare] then
+        if not c and i > maxSlot and i <= maxRows and spares[nextSpare] then
             spare = spares[nextSpare]
             nextSpare = nextSpare + 1
         end
@@ -1441,10 +1557,15 @@ local function setCastYou(row, mode, raw)
 end
 
 -- The cast bar's color by kind; kept so a repaint of the row restores it.
+-- A flat color a little see-through (the shade over it gives it depth):
+-- the bar's timer keeps its own hold on the fill's colors.
+function look.paintCast(bar, c)
+    bar:SetStatusBarColor(c[1], c[2], c[3], 0.72)
+end
 local function castColor(row, r, g, b)
     row.castColor = row.castColor or {}
     row.castColor[1], row.castColor[2], row.castColor[3] = r, g, b
-    row.cast:SetStatusBarColor(r, g, b)
+    look.paintCast(row.cast, row.castColor)
 end
 
 local function updateCast(row, unit, callKey, allowSpeech)
@@ -1503,15 +1624,15 @@ local function updateCast(row, unit, callKey, allowSpeech)
     local castKind = addon.ClassifyCast and addon.ClassifyCast(spellId, label, row.enemyHealer) or nil
     row.castKind, row.castShielded = castKind, notIntKnown == true
     if notIntKnown == true then
-        castColor(row, 0.45, 0.48, 0.52)
+        castColor(row, 0.50, 0.47, 0.43)
     elseif castKind == "cc" then
-        castColor(row, 0.95, 0.22, 0.18)
+        castColor(row, 0.88, 0.32, 0.25)
     elseif castKind == "heal" then
-        castColor(row, 0.18, 0.82, 0.42)
+        castColor(row, 0.42, 0.76, 0.46)
     elseif castKind == "lethal" then
-        castColor(row, 1.00, 0.42, 0.12)
+        castColor(row, 0.96, 0.54, 0.22)
     else
-        castColor(row, 0.92, 0.68, 0.18)
+        castColor(row, 0.91, 0.79, 0.48)
     end
 
     row.cast:SetTimerDuration(duration, Enum.StatusBarInterpolation.Immediate, direction)
@@ -1535,22 +1656,26 @@ local function updateCast(row, unit, callKey, allowSpeech)
     local kickChipShown = false
     if row.kick then
         row.kick:SetAlpha(1)
-        if notIntKnown ~= true and addon.Get("kickChip") and addon.InterruptInRange(unit) == true then
+        if (notIntKnown == false or notIntSecret) and addon.Get("kickChip") and addon.InterruptInRange(unit) == true then
             local state, cdDur = addon.InterruptReady()
-            if state == "ready" or state == "strip" then
-                kickChipShown = true
-                row.kickReady = (state == "ready")
-                row.kickNotIntSecret = notIntSecret
-                row.kickNotIntRaw = notIntSecret and notInt or nil
+            if state == "ready" or (state == "strip" and exists(cdDur)) then
+                -- Only public confirmation can drive speech or simulated effects.
+                -- A native conditional badge may still paint a protected boolean.
+                row.kickReady = state == "ready" and notIntKnown == false
+                row.kickNotIntSecret = notIntSecret and state == "ready"
+                row.kick.label:SetText(state == "ready" and "KICK" or "CD?")
+                kickChipShown = notIntKnown == false
                 row.kick:ClearAllPoints()
                 row.kick:SetPoint("RIGHT", row.cast, "RIGHT", castYouWidth > 0 and -(castYouWidth + 2) or -3, 0)
                 if notIntSecret then
-                    addon.PaintIf(row.kick, notInt, 0, 1)
+                    row.kickNotIntRaw = notInt
+                    kickChipShown = addon.PaintIf(row.kick, notInt, 0, 1) == true
                 end
                 if state == "strip" and exists(cdDur) then
-                    pcall(row.kickBar.SetTimerDuration, row.kickBar, cdDur,
+                    local ok = pcall(row.kickBar.SetTimerDuration, row.kickBar, cdDur,
                         Enum.StatusBarInterpolation.Immediate, Enum.StatusBarTimerDirection.RemainingTime)
-                    row.kickBar:Show()
+                    row.kickBar:SetShown(ok)
+                    if not ok then kickChipShown = false end
                 else
                     row.kickBar:Hide()
                 end
@@ -1561,9 +1686,7 @@ local function updateCast(row, unit, callKey, allowSpeech)
     -- Priority #1 speech callout for enemy player casts (stable contact key; skips duplicate offList/focusStrip calls).
     if allowSpeech ~= false and addon.IsKnownPlayer(unit) and notIntKnown ~= true then
         local targetOnYou = (onYou == true)
-        if not targetOnYou and not issecretvalue(unit) and type(unit) == "string" then
-            targetOnYou = publicTrue(UnitIsUnit(unit .. "target", "player"))
-        end
+        -- Selection and spell destination are independent.
         if castKind or targetOnYou then
             local uKey = callKey or (not issecretvalue(unit) and unit) or "cast"
             local now = GetTime()
@@ -1661,9 +1784,10 @@ local function noteRange(rec, lower, upper, now)
         rec.trend = t
     end
     if t.at and now - t.at < trendSpacing then return end
+    if t.at and now - t.at > 1 then t.stable, t.direction, t.candidate, t.count = nil, nil, nil, 0 end
     t.at = now
     if not lower and not upper then
-        t.candidate, t.count = nil, 0
+        t.candidate, t.count, t.stable, t.direction = nil, 0, nil, nil
         return
     end
     local band = { lower = lower, upper = upper }
@@ -1709,6 +1833,7 @@ local function updateTrend(row, rec, now)
 end
 
 local function updateGhostRow(row, ghost, now)
+    addon.ClearSpellTimers(row)
     addon.ClearLink(row)
     clearPower(row)
     updateTrend(row, nil)
@@ -1720,15 +1845,19 @@ local function updateGhostRow(row, ghost, now)
     setOnYou(row, false, nil, false)
     row.current:Hide()
     row.marker:Hide()
+    look.placeLead(row, false)
+    row.tagSummary = nil
     row.shownUnit = nil
     row.plateToken = nil
     row.isGhost = true
     row.contactKey = ghost.key
+    -- A held slot is faded and, in the grid, hollow (ghostFill below): a
+    -- live enemy's cell is filled, so the two never look alike.
     row:SetAlpha(0.46)
     row.name:SetText(ghost.name)
     local left = math.max(1, math.ceil(ghost.expiresAt - now))
     row.range:SetText(("%s · %ds"):format(ghost.vanished and "Vanished" or "Out of range", left))
-    row.range:SetTextColor(0.85, 0.72, 0.45)
+    noir.Set(row.range, "SetTextColor", noir.color.range)
     row.identity:SetText(ghost.identity or "Enemy player")
     row.info:SetText("")
     row.hpText:SetText("")
@@ -1749,13 +1878,12 @@ local function updateGhostRow(row, ghost, now)
         if not pcall(row.key.SetTextColor, row.key, c.r, c.g, c.b) then
             row.key:SetTextColor(0.85, 0.85, 0.85)
         end
-        row.health:SetStatusBarColor(0.55, 0.60, 0.62)
     else
         row.armorEdge:SetColorTexture(0.55, 0.60, 0.62, 0.85)
         row.name:SetTextColor(0.85, 0.85, 0.85)
         row.key:SetTextColor(0.85, 0.85, 0.85)
-        row.health:SetStatusBarColor(0.55, 0.60, 0.62)
     end
+    row.health:SetStatusBarColor(0.55, 0.60, 0.62, geo.grid and look.ghostFill or 0.7)
     row.health:SetMinMaxValues(0, 1)
     row.health:SetValue(ghost.healthFrac or 1)
     row:Show()
@@ -1767,16 +1895,28 @@ local function updateRow(row, unit, label, plateToken, range, contactInfo)
     row.shownUnit = unit
     local name = contactInfo.name or UnitName(unit)
     if row.packCount and row.packCount > 1 and type(name) == "string" and not issecretvalue(name) then
-        row.name:SetText(("%s  ×%d"):format(name, row.packCount))
+        -- A grid cell cuts long names short: the count goes first there.
+        if geo.grid then
+            row.name:SetText(("%d× %s"):format(row.packCount, name))
+        else
+            row.name:SetText(("%s  ×%d"):format(name, row.packCount))
+        end
     elseif exists(name) then
         row.name:SetText(name)
     else
         row.name:SetText("Enemy")
     end
-    row.range:SetText(range)
+    -- A grid cell has no room for "Range unknown".
+    row.range:SetText((geo.grid and range == "Range unknown") and "?? yd" or range)
     local current = publicTrue(UnitIsUnit(unit, "target"))
     local contrast = (current or range ~= "Range unknown") and 0.95 or 0.65
     row.range:SetTextColor(contrast, contrast, contrast)
+    -- Grid: like a raid frame, a cell fades while its enemy is past your
+    -- longest spell, unless it's your target or on you.
+    if geo.grid and not current and not contactInfo.targetingYou and contactInfo.upper == nil then
+        local longest = addon.LongestRange and addon.LongestRange()
+        if longest and (contactInfo.lower or 0) >= longest then row:SetAlpha(0.55) end
+    end
 
     local className, classFile
     local player = addon.IsKnownPlayer(unit)
@@ -1932,7 +2072,7 @@ local function addNameplate(unit)
     if issecretvalue(unit) or type(unit) ~= "string" or not unit:match("^nameplate%d+$") or tracked[unit] then
         return
     end
-    local contact = {token = unit, targetToken = unit .. "target", label = "+"}
+    local contact = {token = unit, targetToken = unit .. "target", label = "+", plateGuid = identity(unit)}
     assignTag(contact)
     tracked[unit] = contact
     nearby[#nearby + 1] = unit
@@ -2023,7 +2163,10 @@ local function removeNameplate(unit, silent)
     if rec.id and not heldTag then usedTags[rec.id] = nil end
     lastCastCallAt[rec] = nil
     tracked[unit] = nil
-    if lockedPlate == unit then lockedPlate, lockedPosition = nil, nil end
+    if lockedPlate == unit then
+        addon.LostPin()
+        lockedPlate, lockedPosition = nil, nil
+    end
     for index, token in ipairs(nearby) do
         if token == unit then
             table.remove(nearby, index)
@@ -2251,7 +2394,7 @@ local function combatRows(roster, prepared, clickableSlots)
     end
     -- Pass 2: keep already-displayed unbound rows in their existing positions.
     for position, row in ipairs(rows) do
-        if not displayed[position] then
+        if position <= maxRows and not displayed[position] then
             local contact = byKey[row.contactKey]
             if contact and not assigned[contact] then place(position, contact) end
         end
@@ -2307,6 +2450,7 @@ local function combatRows(roster, prepared, clickableSlots)
 end
 
 local function clearRow(row)
+    addon.ClearSpellTimers(row)
     addon.ClearLink(row)
     clearPower(row)
     updateTrend(row, nil)
@@ -2336,6 +2480,19 @@ end
 
 local function refreshBody()
     refreshPending = false
+    -- Do not transfer a pin or range history if the client recycles a token
+    -- without delivering a removal. Hidden identifiers stay unread.
+    if lockedPlate and tracked[lockedPlate] then
+        local token, key = lockedPlate, tracked[lockedPlate]
+        local guid = identity(token)
+        if guid and key.plateGuid and guid ~= key.plateGuid then
+            removeNameplate(token, true)
+            addNameplate(token)
+            if addon.Emanate then addon.Emanate.RebindPlate(token) end
+        elseif guid then
+            key.plateGuid = guid
+        end
+    end
     local roster = {}
     local inPvp = addon.InPvpInstance()
     local function listedUnit(unit)
@@ -2854,7 +3011,7 @@ local function refreshBody()
             if c.isPlayer and c.name and not byName[c.name] then byName[c.name] = c end
         end
         for pos, r in ipairs(rows) do
-            if not slotted[pos] then
+            if pos <= maxRows and not slotted[pos] then
                 local c = byKey[r.contactKey]
                 if not c and holdingLive and r.isGhost and r.name then
                     local okN, rn = pcall(r.name.GetText, r.name)
@@ -2946,6 +3103,8 @@ local function refreshBody()
     layoutGroups(displayed)
     local plateRow = {}
     visibleRows = 0
+    -- The last place in use: the backplate reaches down to its line.
+    look.lastRow = 0
     for position, row in ipairs(rows) do
         local c, button = displayed[position], bindings[position]
         row.emptyGuard:SetShown(c == nil and clickableSlots[position] == true)
@@ -2956,7 +3115,9 @@ local function refreshBody()
             end
             updateGhostRow(row, c, now)
             visibleRows = visibleRows + 1
+            look.lastRow = position
         elseif c then
+            if geo.grid then addon.UpdateSpellTimers(row, c.unit, c.key, now, c.plate) end
             if button then button.smartContact = c end
             local shared = button and button.combatName and c.duplicateName or false
             if row.actionButton ~= button then
@@ -2967,10 +3128,15 @@ local function refreshBody()
             row.contactKey = c.key
             if c.plate then plateRow[c.plate] = row end
             visibleRows = visibleRows + 1
+            look.lastRow = position
         elseif row:IsShown() then
             clearRow(row)
         end
+        if geo.grid and GameTooltip:IsOwned(row) then
+            if c then showRowTip(row) else GameTooltip:Hide() end
+        end
     end
+    noir.FitBackplate(look.lastRow)
     -- Each live plate shows its row's number and compact cues above it in the world.
     for plate, row in pairs(plateRow) do
         local contact = tracked[plate]
@@ -2994,7 +3160,7 @@ local function refreshBody()
         local badges = {
             youRawSet = row.youRawSet,
             youRaw = row.youRaw,
-            kickReady = row.kickReady,
+            kickReady = row.kickReady or row.kickNotIntSecret,
             kickNotIntSecret = row.kickNotIntSecret,
             kickNotIntRaw = row.kickNotIntRaw,
             castYouOn = row.castYouOn,
@@ -3014,6 +3180,7 @@ local function refreshBody()
     if not mine and target and not targetPlate and targetUnsure then
         mine = { unit = "target", name = plainName("target"), range = addon.UnitRangeLabel("target") }
     end
+    addon.UpdateWatch(panel, roster, displayed, maxRows, now, settings.playersOnly, behindCamera)
     updateOffList(mine)
     updateFocusStrip()
     updateAlertStrip(onYou)
@@ -3034,7 +3201,10 @@ local function refreshBody()
         addon.VoiceEvent("Loose add", 3.4, nil)
     end
     prevLooseCount = looseCount
-    cues[#cues + 1] = ("%d enemies"):format(#roster)
+    local snap = addon.Coverage
+    local count = ("%d %s"):format(snap.total, snap.filtered and "in filter" or "enemies")
+    if snap.missing > 0 then count = count .. (" |cffffc060(%d no row)|r"):format(snap.missing) end
+    table.insert(cues, 1, count)
     status:SetText(table.concat(cues, " · "))
 end
 
@@ -3170,13 +3340,209 @@ local function syncTargets()
     addon.ShowActions(not settings.hidden)
 end
 
+-- Switching layouts (look.applyGeometry, below). In a do block: this file
+-- is near Lua's limit of 200 locals.
+do
+    -- The grid draws over its health fill, so in the grid these parts move
+    -- into the health bar (a frame above the row's own textures) and the list
+    -- puts them back in the row. Textures: name, list layer and sublevel,
+    -- grid layer and sublevel; the grid's fill sits in BORDER under them.
+    local overTexts = { "name", "key", "targetWord", "range", "info", "identity" }
+    local overTextures = {
+        { "tint", "BACKGROUND", 1, "ARTWORK", 1 },
+        { "onYouTint", "BACKGROUND", 2, "ARTWORK", 2 },
+        { "armorEdge", "ARTWORK", 0, "ARTWORK", 3 },
+        { "targetEdge", "ARTWORK", 1, "ARTWORK", 4 },
+        { "onYouEdge", "ARTWORK", 2, "ARTWORK", 5 },
+        { "glow", "BORDER", 0, "ARTWORK", 6 },
+        { "sheen", "BORDER", 0, "ARTWORK", 7 },
+        { "marker", "OVERLAY", 0, "OVERLAY", 0 },
+        { "trend", "OVERLAY", 0, "OVERLAY", 0 },
+    }
+    local overFrames = { "power", "cast", "onYou", "onYouRing", "current" }
+    local pin = rowAnchor
+
+    -- A font change can reset a text's shadow and alignment.
+    local function setFont(text, font, justify)
+        text:SetFontObject(font)
+        text:SetShadowColor(0, 0, 0, 1)
+        text:SetShadowOffset(1, -1)
+        if justify then text:SetJustifyH(justify) end
+    end
+
+    -- Every place in a row for the current layout. The list's are the ones
+    -- makeRow and the row setup above first give. A grid cell is drawn like
+    -- a raid frame: health fills it in the enemy's color, with the number,
+    -- name and health percent on top, who it's on and the range under them
+    -- (the cast in their place while there is one), your debuffs and one
+    -- tag along the bottom and the power strip under everything.
+    local function layoutRow(row)
+        local grid = geo.grid
+        local host = grid and row.health or row
+        for _, key in ipairs(overTexts) do row[key]:SetParent(host) end
+        for _, t in ipairs(overTextures) do
+            local region = row[t[1]]
+            region:SetParent(host)
+            if grid then region:SetDrawLayer(t[4], t[5]) else region:SetDrawLayer(t[2], t[3]) end
+        end
+        for _, key in ipairs(overFrames) do row[key]:SetParent(host) end
+        for _, tag in ipairs(row.tags) do
+            tag:SetParent(host)
+            tag:SetHeight(look.tagHeight)
+        end
+        local fill = row.health:GetStatusBarTexture()
+        if fill then fill:SetDrawLayer(grid and "BORDER" or "ARTWORK", 0) end
+        -- The shade lies on the fill, under the washes and edges.
+        row.shade:SetDrawLayer(grid and "BORDER" or "ARTWORK", 1)
+        -- Who it's on: a solid edge on a cell, a little wider on a row.
+        row.targetEdge:SetWidth(grid and 4 or 5)
+        row.onYouEdge:SetWidth(grid and 4 or 5)
+        -- Colors set on a change of kind only: paint them again.
+        row.onKind = false
+        row.leadShift = nil
+        row:SetSize(rowWidth, rowHeight)
+        local w, h = rowWidth, rowHeight
+        local castLeft, castRight = look.castLeft, look.castRight
+        if grid then
+            pin(row.health, row, "TOPLEFT", 1, -1)
+            row.health:SetSize(w - 2, h - 4)
+            noir.Set(row.health.bg, "SetColorTexture", noir.color.trackGrid, look.bgAlpha * 0.6)
+            pin(row.power, row, "TOPLEFT", 1, -(h - 3))
+            row.power:SetSize(w - 2, 2)
+            setFont(row.key, look.smallFont, "CENTER")
+            row.key:SetWidth(18)
+            setFont(row.name, look.nameFont, "LEFT")
+            row.marker:SetSize(12, 12)
+            pin(row.marker, row, "TOPLEFT", 4, -4)
+            look.placeLead(row, row.marker:IsShown())
+            setFont(row.hpText, look.smallFont, "RIGHT")
+            pin(row.hpText, row, "TOPRIGHT", -5, -5)
+            row.hpText:SetWidth(30)
+            setFont(row.targetWord, look.italicFont, "LEFT")
+            pin(row.targetWord, row, "TOPLEFT", 8, -18)
+            row.targetWord:SetWidth(w - 78)
+            row.onYou:SetSize(50, 14)
+            pin(row.onYou, row, "TOPLEFT", 6, -16)
+            setFont(row.onYouText, look.chipFont)
+            pin(row.onYouText, row.onYou, "LEFT", 5, 0)
+            setFont(row.range, look.smallFont, "RIGHT")
+            pin(row.range, row, "TOPRIGHT", -16, -18)
+            row.range:SetWidth(66)
+            row.trend:SetSize(9, 9)
+            row.info:Hide()
+            -- The cast covers line 2 while it lasts. The wash and edge still
+            -- say who it's on, the KICK chip says in range, and a caster
+            -- stands still, so its range is the one shown a moment before.
+            pin(row.cast, row, "TOPLEFT", castLeft, -17)
+            row.cast:SetSize(w - castLeft - castRight, 12)
+            setFont(row.castText, look.italicFont, "LEFT")
+            noir.Set(row.onYouRing, "SetBackdropBorderColor", noir.color.blood, 1)
+            row.onYouGlow:Show()
+        else
+            pin(row.health, row, "TOPLEFT", rowLeft, -25)
+            row.health:SetSize(healthWidth, 12)
+            noir.Set(row.health.bg, "SetColorTexture", noir.color.track, 0.35 + 0.65 * look.bgAlpha)
+            pin(row.power, row, "TOPLEFT", rowLeft, -37)
+            row.power:SetSize(healthWidth, 2)
+            setFont(row.key, infoFont, "CENTER")
+            pin(row.key, row, "TOPLEFT", 8, -6)
+            row.key:SetWidth(28)
+            setFont(row.name, nameFont, "LEFT")
+            pin(row.name, row, "TOPLEFT", rowLeft, -4)
+            row.name:SetWidth(186)
+            row.marker:SetSize(15, 15)
+            pin(row.marker, row, "TOPRIGHT", -138, -4)
+            setFont(row.hpText, hpFont, "RIGHT")
+            pin(row.hpText, row.health, "RIGHT", -3, 0)
+            row.hpText:SetWidth(60)
+            setFont(row.targetWord, targetFont, "RIGHT")
+            pin(row.targetWord, row, "TOPRIGHT", -rowRight, -4)
+            row.targetWord:SetWidth(124)
+            row.onYou:SetSize(124, 18)
+            pin(row.onYou, row, "TOPRIGHT", -rowRight, -3)
+            setFont(row.onYouText, noir.font.chipLarge)
+            pin(row.onYouText, row.onYou, "RIGHT", -5, 0)
+            setFont(row.range, infoFont, "RIGHT")
+            pin(row.range, row, "TOPRIGHT", -22, -23)
+            row.range:SetWidth(100)
+            row.trend:SetSize(10, 10)
+            row.info:Show()
+            pin(row.cast, row, "TOPLEFT", castLeft, -39)
+            row.cast:SetSize(w - castLeft - castRight, 14)
+            setFont(row.castText, look.castFont, "LEFT")
+            noir.Set(row.onYouRing, "SetBackdropBorderColor", noir.color.blood, 0)
+            row.onYouGlow:Hide()
+        end
+        -- Stacking, set rather than left to chance between frames of one
+        -- level. Grid: the cast above YOU on line 2; a tag above the debuff
+        -- icons (WoW's display nests three deep), and the red ring and the
+        -- gold border over all. The list: one above the row, as made.
+        local base = host:GetFrameLevel()
+        local castAt = base + (grid and 2 or 1)
+        row.power:SetFrameLevel(base + 1)
+        row.onYou:SetFrameLevel(base + 1)
+        row.cast:SetFrameLevel(castAt)
+        row.kick:SetFrameLevel(castAt + 1)
+        row.kickBar:SetFrameLevel(castAt + 2)
+        for _, tag in ipairs(row.tags) do tag:SetFrameLevel(base + (grid and 8 or 1)) end
+        row.onYouRing:SetFrameLevel(base + (grid and 9 or 1))
+        row.current:SetFrameLevel(base + (grid and 9 or 1))
+    end
+
+    -- The saved layout's measurements, and everything sized or placed by
+    -- them. Outside combat only: the secure row buttons move with the rows.
+    function look.applyGeometry()
+        if InCombatLockdown() or not settings then return end
+        local grid = addon.Get("layout") == "grid"
+        if not addon.SetGeometry(grid, addon.Get("gridColumns")) then return end
+        panelWidth, rowPitch, maxRows = addon.PanelWidth, addon.RowPitch, addon.MaxRows
+        rowWidth, rowHeight = geo.cellWidth, geo.cellHeight
+        if grid then
+            -- The cast starts past the who-it's-on edge, which stays whole;
+            -- a tag is centered on the debuff line.
+            look.castLeft, look.castRight, look.tagTop, look.tagRight, look.tagHeight = 7, 4, -33, 4, 12
+        else
+            look.castLeft, look.castRight, look.tagTop, look.tagRight, look.tagHeight = rowLeft, rowRight, -39, rowRight, 14
+        end
+        anchor:SetSize(panelWidth, headerHeight)
+        panel:SetSize(panelWidth, headerHeight)
+        status:SetWidth(panelWidth - 24)
+        alertStrip:SetWidth(panelWidth)
+        alertStrip.caption:SetWidth(panelWidth - 98)
+        for _, strip in ipairs({ offList, focusStrip }) do
+            strip:SetWidth(panelWidth)
+            strip.name:SetWidth(math.max(110, panelWidth - 170))
+            strip.health:SetWidth(panelWidth - 20)
+            strip.cast:SetWidth(panelWidth - 20)
+        end
+        for _, card in ipairs(packCards) do card:Hide() end
+        for index, row in ipairs(rows) do
+            -- Out of any pack card, then to its new place.
+            styleMember(row, nil, nil)
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", anchor, "TOPLEFT", rowPoint(index))
+            layoutRow(row)
+            if not grid then addon.ClearSpellTimers(row) end
+            -- Past what this layout holds (the list's 14): empty.
+            if index > maxRows and (row:IsShown() or row.contactKey) then clearRow(row) end
+        end
+        addon.LayoutTargets()
+    end
+end
+
 -- Place before creating secure buttons or outside combat. Saved x and y are
 -- in UIParent units, while anchor offsets are in the window's scaled units.
 local function placePanel()
+    look.applyGeometry()
+    addon.ApplyLook()
     local screenWidth, screenHeight = UIParent:GetSize()
     local scale = math.max(50, math.min(150, tonumber(addon.Get("scale")) or 100)) / 100
     local margin = 8
     if screenWidth <= 2 * margin or screenHeight <= 2 * margin then return end
+    -- The window is kept small enough for its first 14 enemies to fit on
+    -- screen, as before the grid; the grid's other slots extend below them,
+    -- and more columns keep all 40 in view.
+    local columnHeight = rowHeight - select(2, rowPoint(math.min(maxRows, 14)))
     scale = math.min(scale, (screenWidth - 2 * margin) / panelWidth, (screenHeight - 2 * margin) / columnHeight)
     local x = math.max(margin - screenWidth / 2, math.min(settings.x or 205, screenWidth / 2 - margin - panelWidth * scale))
     local top = screenHeight / 2 - margin
@@ -3236,6 +3602,9 @@ function addon.UpdateBehindGlyph(inPvp, players)
 end
 
 panel:SetScript("OnHide", function()
+    addon.LastRoster = nil
+    addon.ResetWatch()
+    addon.ResetTeamFocus()
     lockedPlate, lockedPosition = nil, nil
     clearHeldPlayers()
     refreshPending = false
@@ -3360,8 +3729,9 @@ pcall(events.RegisterEvent, events, "PET_BAR_UPDATE")
 -- Track player/pet casts for the Kick Chip bounded GCD hold rule.
 local castWatcher = CreateFrame("Frame")
 pcall(castWatcher.RegisterUnitEvent, castWatcher, "UNIT_SPELLCAST_SUCCEEDED", "player", "pet")
-castWatcher:SetScript("OnEvent", function(_, _, _, _, spellID)
+castWatcher:SetScript("OnEvent", function(_, _, unit, _, spellID)
     addon.NoteOwnCast(spellID)
+    if not issecretvalue(unit) and unit == "player" then addon.NoteTimerCast(spellID) end
 end)
 
 -- Self-Burst Spike Alert (Priority #5): pure player-only HP-loss detector
@@ -3427,7 +3797,7 @@ burstWatcher:SetScript("OnEvent", function(_, event)
         burstUntil = now + 2.6
         if addon.ShowBurstBanner then addon.ShowBurstBanner(pct, ccd) end
         if addon.SpeakUrgent then addon.SpeakUrgent(ccd and "Burst in CC" or "Heavy burst") end
-        if addon.Emanate and addon.Emanate.Call then addon.Emanate.Call("rend") end
+        -- A health drop identifies no attacker. Keep the warning on the player.
         if settings and panel:IsShown() then refreshPending = true end
     end
 end)
@@ -3468,10 +3838,13 @@ events:SetScript("OnEvent", function(self, event, unit)
                 C_Timer.After(3, function() finish(tries + 1) end)
                 return
             end
-            local hitters, note, damage, mobs = addon.MeterKillers()
+            local hitters, note, damage, mobs, meterSpells, meterBlow = addon.MeterKillers()
             mobs = mobs or {}
             addon.Probe("death: " .. note)
             local kb, recapNote = addon.FetchRecapKiller()
+            -- WoW Forever's recap has had no events; the meter's overkill
+            -- names the killing blow instead.
+            if not kb and meterBlow then kb, recapNote = meterBlow, recapNote .. "; blow from the meter" end
             local listed, hit, targeting = {}, {}, {}
             for _, name in ipairs(killers) do listed[name], targeting[#targeting+1] = true, name end
             for _, name in ipairs(hitters) do
@@ -3501,11 +3874,11 @@ events:SetScript("OnEvent", function(self, event, unit)
                         addon.RecordMobGrudge(settings, name)
                     end
                 end
-                if kb and kb.name and not kbPlayer and not seen[kb.name] then
+                if kb and kb.name and not kbPlayer and not kb.pet and not seen[kb.name] then
                     addon.RecordMobGrudge(settings, kb.name)
                 end
             end
-            addon.ShowRecap(targeting, hitters, damage, kb, recapNote)
+            addon.ShowRecap(targeting, hitters, damage, kb, recapNote, meterSpells, mobs)
         end
         C_Timer.After(2, function() finish(0) end)
         return
@@ -3513,16 +3886,21 @@ events:SetScript("OnEvent", function(self, event, unit)
     if event == "PLAYER_ENTERING_WORLD" then
         addon.QuietAlarms()
     end
+    if event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_FOCUS_CHANGED" then
+        addon.SpellTimerSelectionChanged(rows, event)
+    end
     if event == "UNIT_TARGET" and (issecretvalue(unit) or type(unit) ~= "string" or
         (unit ~= "pet" and not unit:match("^party[1-4]$"))) then return end
     if event == "NAME_PLATE_UNIT_BEHIND_CAMERA_CHANGED" then
         if settings and panel:IsShown() and not issecretvalue(unit) and tracked[unit] then
+            refreshPending = true
             for _, row in ipairs(rows) do
                 if row.plateToken == unit then updateDirection(row) end
             end
         end
         return
     elseif event == "NAME_PLATE_UNIT_ADDED" then
+        if not issecretvalue(unit) and tracked[unit] then removeNameplate(unit, true) end
         addNameplate(unit)
     end
     if event == "PLAYER_TARGET_CHANGED" and pendingHealClick then
@@ -3537,6 +3915,8 @@ events:SetScript("OnEvent", function(self, event, unit)
         removeNameplate(unit)
     elseif event == "PLAYER_ENTERING_WORLD" then
         addon.ResetTeamFocus()
+        addon.ResetWatch()
+        addon.LastRoster = nil
         addon.ResetHealSlots()
         if addon.ResetBGHealers then addon.ResetBGHealers() end
         if addon.ResetAlertState then addon.ResetAlertState() end
@@ -3620,6 +4000,47 @@ function addon.SetSpares(count)
 end
 
 -- Apply scale and position outside combat.
+-- The look (Options: Look; Noir.lua) and the background opacity option
+-- (0-100, see-through by default). The look sets every color and font; the
+-- opacity sets the backplate's tint, the cells' ground and health fill, the
+-- bar tracks, the pack cards and the strips above the title. Only textures
+-- and font objects change, so both apply at once, in combat too. Text,
+-- rules and bars stay solid.
+function addon.ApplyLook()
+    if noir.SetLook(addon.Get("look")) and addon.GateProbe then
+        -- For the gate log: whether the look's fonts loaded (a new file
+        -- needs a restart).
+        addon.GateProbe("look_fonts", noir.lookKey .. (noir.fontsMissing and ": missing, WoW's own fonts in use" or ": loaded"))
+    end
+    local a = math.max(0, math.min(100, tonumber(addon.Get("bgOpacity")) or 20)) / 100
+    look.bgAlpha = 0.97 * a
+    -- The fill says the enemy is here and alive: it stays well over half
+    -- solid (a held slot is hollow, updateGhostRow), whatever the ground.
+    look.fillAlpha = 0.45 + 0.35 * a
+    noir.SetPlateOpacity(a)
+    -- A cell's ground, darker at the foot: from the look's ink.
+    local ink, top = noir.color.ink, noir.color.inkTop
+    for i, color in ipairs({ surfaceBottom, surfaceTop }) do
+        local c, k = i == 1 and ink or top, i == 1 and 0.92 or 0.88
+        if color.SetRGBA then
+            color:SetRGBA(c[1] * k, c[2] * k, c[3] * k, look.bgAlpha)
+        else
+            color.r, color.g, color.b, color.a = c[1] * k, c[2] * k, c[3] * k, look.bgAlpha
+        end
+    end
+    local track = geo.grid and look.bgAlpha * 0.6 or 0.35 + 0.65 * look.bgAlpha
+    for _, row in ipairs(rows) do
+        noir.Set(row.health.bg, "SetColorTexture", geo.grid and noir.color.trackGrid or noir.color.track, track)
+        noir.Paint(row.cast.bg, "SetColorTexture", noir.color.castGround, 0.45 + 0.55 * a)
+        restyleRow(row)
+    end
+    for _, card in ipairs(packCards) do noir.Set(card, "SetBackdropColor", noir.color.surface, look.bgAlpha) end
+    noir.Paint(alertStrip, "SetBackdropColor", noir.color.ink, 0.4 + 0.55 * a)
+    noir.Paint(offList, "SetBackdropColor", noir.color.surface, 0.4 + 0.55 * a)
+    focusStrip:SetBackdropColor(0.045, 0.05, 0.06, 0.4 + 0.55 * a)
+end
+addon.ApplyOpacity = addon.ApplyLook
+
 function addon.ApplyLayout()
     if not settings then return end
     if InCombatLockdown() then return "after combat" end
@@ -3647,6 +4068,11 @@ function addon.ClearGrudges()
     settings.grudges = {}
 end
 
+_G.BINDING_NAME_GOBLINEYE_PRACTICE = "Practice interrupt (dummy only)"
+function GoblinEyePractice()
+    if addon.Emanate then addon.Emanate.PracticeTap() end
+end
+
 SLASH_GOBLINEYETARGETWATCH1 = "/gewatch"
 SlashCmdList.GOBLINEYETARGETWATCH = function(message)
     local command = message:match("^%s*(.-)%s*$"):lower()
@@ -3660,8 +4086,17 @@ SlashCmdList.GOBLINEYETARGETWATCH = function(message)
         elseif settings.radarOnly then
             print("Goblin Eye: this view is display-only. Type /gewatch targets to click enemies into your target.")
         end
+    elseif command == "watch on" or command == "watch off" then
+        settings.watchStrip = command == "watch on"
+        addon.RefreshNow()
+        print("Goblin Eye watch strip " .. (settings.watchStrip and "on" or "off"))
+    elseif command == "coverage" then
+        addon.RefreshNow()
+        addon.PrintCoverage()
     elseif command == "team" then
         addon.PrintTeam()
+    elseif command == "timers" then
+        addon.PrintTimerStatus(rows, geo.grid)
     elseif command == "focuslog" then
         local log = settings.teamFocusLog or {}
         print("Goblin Eye focus log: " .. (log[#log] or "waiting for a battleground sample with the radar open"))
@@ -3729,6 +4164,12 @@ SlashCmdList.GOBLINEYETARGETWATCH = function(message)
     elseif command == "speech on" or command == "speech off" then
         settings.speech = command == "speech on"
         print(("Goblin Eye: spoken callouts %s."):format(settings.speech and "on" or "off"))
+    elseif command == "voice" then
+        addon.TestVoice()
+    elseif command == "calls" then
+        local log = type(settings.callLog) == "table" and settings.callLog or {}
+        if #log == 0 then print("Goblin Eye: no callouts yet.") end
+        for i = math.max(1, #log - 7), #log do print("Goblin Eye call: " .. log[i]) end
     elseif command == "grudges" then
         print(addon.GrudgeSummary())
     elseif command == "grudges clear" then
@@ -3755,20 +4196,57 @@ SlashCmdList.GOBLINEYETARGETWATCH = function(message)
         if secs == 0 then clearHeldPlayers() end
         print(("Goblin Eye: departed enemy player hold set to %s."):format(secs == 0 and "off" or (secs .. " s")))
         if panel:IsShown() then refresh() end
+    elseif command == "layout" or command == "layout grid" or command == "layout list"
+        or command == "grid" or command == "list" then
+        local layout = command:match("(%a+)$")
+        if layout == "layout" then
+            layout = addon.Get("layout") == "grid" and "list" or "grid"
+        end
+        settings.layout = layout
+        local later = addon.ApplyLayout()
+        print(("Goblin Eye: %s layout%s."):format(layout == "grid" and "raid frames" or "list",
+            later and ", after this fight" or ""))
+    elseif command:match("^look %a+$") then
+        local key = command:match("^look (%a+)$")
+        if not noir.looks[key] then
+            print("Goblin Eye: looks are noir, glass, tech and ghost.")
+        else
+            settings.look = key
+            addon.ApplyLook()
+            addon.RefreshNow()
+            print(("Goblin Eye: %s look."):format(noir.looks[key].label))
+        end
+    elseif command:match("^opacity %d+$") then
+        local opacity = math.max(0, math.min(100, tonumber(command:match("%d+"))))
+        settings.bgOpacity = opacity
+        addon.ApplyOpacity()
+        print(("Goblin Eye: background opacity %d%%."):format(opacity))
+    elseif command:match("^columns %d+$") then
+        local columns = math.max(2, math.min(5, tonumber(command:match("%d+"))))
+        settings.gridColumns = columns
+        local later = addon.ApplyLayout()
+        print(("Goblin Eye: %d raid frame columns%s."):format(columns, later and ", after this fight" or ""))
     elseif command == "reset" then
         if addon.ResetPosition() then print("Goblin Eye will move the window after combat.") end
     elseif command == "fx" or command:match("^fx%s") then
         if addon.Emanate and addon.Emanate.Command then addon.Emanate.Command((command:gsub("^fx%s*", ""))) end
     else
-        print("Goblin Eye Enemy Radar: /gewatch options opens the settings. Commands: /gewatch, /gewatch targets, /gewatch players, /gewatch all, /gewatch radar, /gewatch status, /gewatch distance [yards], /gewatch spares <0-12>, /gewatch kick <spell|auto>, /gewatch tank on|off|auto, /gewatch hold <0-10>, /gewatch alarm on|off, /gewatch speech on|off, /gewatch rares on|off, /gewatch grudges, /gewatch grudges clear, /gewatch reset, /gewatch fx (nameplate effects).")
+        print("Goblin Eye Enemy Radar: /gewatch options opens the settings. Commands: /gewatch, /gewatch targets, /gewatch players, /gewatch all, /gewatch radar, /gewatch status, /gewatch distance [yards], /gewatch spares <0-12>, /gewatch kick <spell|auto>, /gewatch tank on|off|auto, /gewatch hold <0-10>, /gewatch alarm on|off, /gewatch speech on|off, /gewatch voice (test the voice), /gewatch calls (the last callouts), /gewatch rares on|off, /gewatch grudges, /gewatch grudges clear, /gewatch layout grid|list, /gewatch columns <2-5>, /gewatch look noir|glass|tech|ghost, /gewatch opacity <0-100>, /gewatch reset, /gewatch fx (nameplate effects), /gewatch watch on|off, /gewatch coverage, /gewatch team, /gewatch timers, /gewatch focuslog.")
     end
 end
 
 -- G1/Q2: Danger-first spoken radar summary (no unit names, secret-safe, caption fallback).
 function GoblinEyeSayRadar()
-    local list = addon.LastRoster or {}
+    if not panel:IsShown() or not settings or settings.hidden then
+        print("Goblin Eye: open the radar for a current summary.")
+        return
+    end
+    addon.RefreshNow()
+    local snapshot = addon.Coverage
+    if not snapshot or not addon.LastRoster then return end
+    local list = addon.LastRoster
     local total, elites, casting, onYou, behind = 0, 0, 0, 0, 0
-    local closest
+    local closest, rearOnYou = nil, 0
     for _, c in ipairs(list) do
         if not c.expiresAt then
             total = total + 1
@@ -3783,20 +4261,26 @@ function GoblinEyeSayRadar()
                 end
             end
             if c.targetingYou then onYou = onYou + 1 end
-            if c.plate and behindCamera(c.plate) then behind = behind + 1 end
+            if c.plate and behindCamera(c.plate) then
+                behind = behind + 1
+                if c.targetingYou then rearOnYou = rearOnYou + 1 end
+            end
             if c.upper and (not closest or c.upper < closest) then closest = c.upper end
         end
     end
     local phrase
     if total == 0 then
-        phrase = "Clear."
+        phrase = snapshot.filtered and "No contacts in player filter." or "No radar contacts."
     else
         local parts = { total == 1 and "One enemy" or (total .. " enemies") }
+        if snapshot.filtered then parts[1] = "Player filter, " .. parts[1] end
+        if snapshot.missing > 0 then parts[#parts + 1] = snapshot.missing .. " without rows" end
         if elites > 0 then parts[#parts + 1] = elites == 1 and "one elite" or (elites .. " elites") end
         if onYou > 0 then parts[#parts + 1] = onYou .. " on you" end
         if casting > 0 then parts[#parts + 1] = casting .. " casting" end
         if behind > 0 then parts[#parts + 1] = behind .. " off-screen" end
-        if closest then parts[#parts + 1] = ("closest %d yards"):format(closest) end
+        if rearOnYou > 0 then parts[#parts + 1] = rearOnYou .. " off-screen on you" end
+        if closest then parts[#parts + 1] = ("at least one within %g yards"):format(closest) end
         phrase = table.concat(parts, ", ") .. "."
     end
     if addon.SpeakSummary then addon.SpeakSummary(phrase) end

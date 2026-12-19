@@ -89,6 +89,10 @@ function addon.RefreshRangeProbes()
                         and not issecretvalue(item.isPassive) and not item.isPassive
                         and not issecretvalue(item.isOffSpec) and not item.isOffSpec then
                         local okInfo, info = pcall(C_Spell.GetSpellInfo, item.spellID)
+                        if okInfo and not issecretvalue(info) and type(info) == "table"
+                            and not issecretvalue(info.name) and info.name then
+                            addon.NoteCombatTimerRank(item.spellID, info.name)
+                        end
                         local okLow, lowRank = pcall(C_SpellBook.IsSpellBookItemLowRank, slot, playerBook)
                         local isLow = okLow and not issecretvalue(lowRank) and lowRank == true
                         if not foundInterrupt and not isLow and okInfo and not issecretvalue(info)
@@ -227,6 +231,16 @@ function addon.InterruptStatus()
     local intr = addon.Interrupt
     if not intr then return "none" end
     return ("%s [%s, mode=%s]"):format(intr.name, intr.bankName, lastReadyMode)
+end
+
+-- Your longest range check in yards, or nil before the spells are read. An
+-- enemy whose lower bound reaches it is out of reach of every spell.
+function addon.LongestRange()
+    local longest
+    for _, probe in ipairs(probes) do
+        if not longest or probe.yards > longest then longest = probe.yards end
+    end
+    return longest
 end
 
 -- Returns label, lower, upper.

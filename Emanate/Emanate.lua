@@ -49,7 +49,9 @@ local HIT_GAP = 0.12                      -- at most one hit flinch this often p
 --   characters  every part drawn in glyphs
 --   mixed       shapes drawn in strokes of light, the rest in glyphs
 --   glow        shapes in strokes of light, the rest as sparks of light
-local DEFAULTS = { enabled = true, size = 1.0, brightness = 1.0, who = "enemies", style = "mixed" }
+-- Off until turned on (asked in game, 2026-12-15: "default the nameplate and
+-- target art to off").
+local DEFAULTS = { enabled = false, size = 1.0, brightness = 1.0, who = "enemies", style = "mixed", quiet = false }
 local STYLES = { characters = true, mixed = true, glow = true }
 ns.STYLES = { "characters", "mixed", "glow" }
 local INTENSITY = 3                       -- how much of each thing: elegant, not packed
@@ -114,6 +116,7 @@ local ready, built, startPending = false, false, false
 local testEmitter, testCycle, testCycleIndex, testCycleTime = nil, false, 0, 0
 local testStory, storyT, testX, testY = false, 0, 0, 0
 local testPlate
+ns.castAim = {}
 local stats = { avg = 0, peak = 0, peakTime = 0, frames = 0 }
 local eventOK = {}
 local worldScale = 1
@@ -236,6 +239,7 @@ local function createTestPlate()
   fill:SetColorTexture(0.75, 0.1, 0.1, 1)
   local name = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   name:SetPoint("BOTTOM", p, "TOP", 0, 2)
+  p.name = name
   name:SetText("Test dummy")
   local pct = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   pct:SetPoint("CENTER", p, "CENTER", 0, 0)
@@ -560,7 +564,8 @@ end
 ---------------------------------------------------------------------------
 -- Everything we know about one mob, merged and handed to the core.
 local function applySignals(e)
-  local ge = now() - geSeen[e] < 2
+  local age = now() - geSeen[e]
+  local ge = age < 2
   local onYou = sgOnYou[e]
   local combat = sgCombat[e]
   local rare = sgRare[e]
@@ -572,7 +577,7 @@ local function applySignals(e)
   sim:setSignals(e, sgTarget[e], onYou,
     ge and geOnPet[e] or 0, ge and geHealer[e] or 0, ge and geOom[e] or 0,
     ge and geNemesis[e] or 0, ge and geTeam[e] or 0, ge and geLoose[e] or 0,
-    ge and geQuest[e] or 0, sgTapped[e], ge and geKick[e] or 0, combat, rare, ge and geTotem[e] or 0,
+    ge and geQuest[e] or 0, sgTapped[e], age <= 0.5 and geKick[e] or 0, combat, rare, ge and geTotem[e] or 0,
     ge and geOnHealer[e] or 0)
   sim:setTrend(e, ge and geTrend[e] or 0)
 end
@@ -609,7 +614,7 @@ end
 local function resetSignals(e)
   sgTarget[e], sgCombat[e], sgTapped[e], sgRare[e], sgOnYou[e] = 0, 0, 0, 0, 0
   geSeen[e] = -99
-  emHitT[e], emCastKind[e] = 0, 0
+  emHitT[e], emCastKind[e], ns.castAim[e] = 0, 0, nil
   sim:setRange(e, 1)
   sim:setMobSpeed(e, -1)
 end
@@ -684,6 +689,18 @@ local function removePlate(unit)
   end
 end
 
+function ns.RebindPlate(unit)
+  if not ready or issecret(unit) or type(unit) ~= "string" then return end
+  -- Drop the old effects immediately, even when the same token returns.
+  local e = unitEm[unit]
+  if e then
+    unitEm[unit], emUnit[e], emBar[e], emPlate[e] = nil, false, false, false
+    emFrames[e]:Hide()
+    sim:removeNow(e)
+  end
+  addPlate(unit)
+end
+
 local function clearAll()
   for e = 1, MAX_EM do
     if sim:emitterAlive(e) then sim:removeNow(e) end
@@ -691,7 +708,7 @@ local function clearAll()
     emFrames[e]:Hide()
   end
   for u in pairs(unitEm) do unitEm[u] = nil end
-  testEmitter, testStory = nil, false
+  testEmitter, testStory, ns.drill, testCycle = nil, false, nil, false
   if testPlate then testPlate:Hide() end
   render()
 end
@@ -729,6 +746,8 @@ local function placeTest()
 end
 
 local function startTest(themeName, story)
+  ns.drill = nil
+  testPlate.name:SetText("Test dummy")
   if testEmitter and sim:emitterAlive(testEmitter) then sim:removeNow(testEmitter) end
   testEmitter = nil
   local theme = compiled[themeName] or lookFor("test")
@@ -751,7 +770,7 @@ local function startTest(themeName, story)
 end
 
 local function stopTest()
-  testCycle, testStory = false, false
+  testCycle, testStory, ns.drill = false, false, nil
   if testEmitter and sim:emitterAlive(testEmitter) then
     if pin(testEmitter) then sim:release(testEmitter, true) else sim:removeNow(testEmitter) end
   end
@@ -761,6 +780,72 @@ local function stopTest()
 end
 
 local function near(t, at) return t >= at and t < at + STEP * 1.5 end
+
+-- Six simulated casts with a dedicated key. No game actions or spell hooks.
+do
+local function drillResult(d, outcome, delay)
+  if outcome == "Hit" then
+    d.hits, d.total = d.hits + 1, d.total + delay
+    sim:event(testEmitter, Core.EV.CAST_BROKEN)
+  elseif outcome == "Held" then
+    d.held = d.held + 1
+  end
+  sim:setCast(testEmitter, 0)
+  sim:setSignals(testEmitter, 0,0,0,0,0,0,0,0,0,0,0,0,0)
+  local feedback = delay and ("Hit  %d ms"):format(delay) or outcome
+  testPlate.name:SetText(("%d/6   %s"):format(d.round, feedback))
+  d.phase, d.untilTime = "feedback", now() + 1.1
+end
+
+function ns.advanceDrill()
+  local d = ns.drill
+  if not d or now() < d.untilTime then return end
+  if d.phase == "waiting" then
+    d.phase, d.started, d.untilTime = "cast", now(), now() + 1.25
+    sim:setCast(testEmitter, d.blocked and Core.CAST.SHIELDED or Core.CAST.CC)
+    sim:setSignals(testEmitter, 0,0,0,0,0,0,0,0,0,0,d.blocked and 0 or 1,0,0)
+    testPlate.name:SetText(d.blocked and "|cffaaaaaaSHIELD  •  HOLD|r" or "|cffffc044KICK NOW|r")
+  elseif d.phase == "cast" then
+    drillResult(d, d.blocked and "Held" or "Miss")
+  elseif d.round == 6 then
+    local avg = d.hits > 0 and ("%d ms average"):format(floor(d.total / d.hits + 0.5)) or "no timed hits"
+    ns.lastDrill = ("%d/6 correct, %d/4 kicks, %d/2 shields held, %s"):format(
+      d.hits + d.held, d.hits, d.held, avg)
+    stopTest()
+    say(ns.lastDrill)
+  else
+    d.round = d.round + 1
+    d.blocked = d.round == d.first or d.round == d.second
+    d.phase, d.untilTime = "waiting", now() + random(8, 22) / 10
+    testPlate.name:SetText(("Practice  %d/6   Wait"):format(d.round))
+  end
+end
+
+function ns.PracticeTap()
+  if not ns.drill or (InCombatLockdown and InCombatLockdown()) then return end
+  local d = ns.drill
+  if d.phase == "waiting" then drillResult(d, "Early")
+  elseif d.phase == "cast" then
+    if now() >= d.untilTime then ns.advanceDrill()
+    elseif d.blocked then drillResult(d, "Shielded")
+    else drillResult(d, "Hit", floor((now() - d.started) * 1000 + 0.5)) end
+  end
+end
+
+function ns.startDrill(look)
+  if InCombatLockdown and InCombatLockdown() then say("practice after combat") return end
+  if look == "" then look = "rime" end
+  if not compiled[look] then say("unknown theme: " .. look) return end
+  testCycle = false
+  startTest(look, false)
+  if not testEmitter then return end
+  local a, b = random(6), random(5)
+  ns.drill = { round = 0, hits = 0, held = 0, total = 0, first = a, second = b >= a and b + 1 or b, untilTime = 0 }
+  say("Press the Practice interrupt key on KICK NOW only. Hold on shields.")
+  ns.advanceDrill()
+end
+
+end
 
 -- The story, 10 seconds long, on a loop.
 local function story(dt)
@@ -778,7 +863,7 @@ local function story(dt)
   sim:setSignals(e, t > 3.8 and 1 or 0, onYou, 0, 0, 0, (t > 0.5 and t < 3.5) and 1 or 0, 0, 0, 0, 0,
     (t > 7.8 and t < 8.4) and 1 or 0, t > 4.4 and 1 or 0, 0)
   if near(t, 4.6) then sim:setCast(e, Core.CAST.LETHAL) end
-  if near(t, 6.0) then sim:setCast(e, 0); sim:event(e, Core.EV.CAST_DONE) end
+  if near(t, 6.0) then sim:setCast(e, 0); sim:event(e, Core.EV.CAST_DONE, true) end
   if near(t, 6.4) or near(t, 6.9) or near(t, 7.3) then sim:event(e, Core.EV.HIT) end
   if near(t, 7.6) then sim:setCast(e, Core.CAST.CC) end
   if near(t, 8.4) then sim:setCast(e, 0); sim:event(e, Core.EV.CAST_BROKEN) end
@@ -806,6 +891,7 @@ local function onUpdate(_, elapsed)
   camK = readCamera()
   readYou()
   watchTick()
+  if ns.drill then ns.advanceDrill() end
   for e = 1, MAX_EM do
     if emBar[e] then track(e) end
   end
@@ -893,6 +979,7 @@ end
 -- rebuild redraws the ones on screen.
 local function applyStyle()
   if not built then return end
+  sim.signalsOnly = db.quiet == true
   local st = db.style
   sim:setStrokes(st ~= "characters")
   if st == "glow" and ns.Shapes and ns.Shapes.styleMaps then
@@ -959,14 +1046,17 @@ local function onCastStart(unit)
   local e = emitterFor(unit)
   if not e then return end
   -- GoblinEye refines the kind (cc, heal, lethal, can't be kicked) on its next row update
-  if emCastKind[e] == 0 then setCast(e, Core.CAST.PLAIN) end
+  ns.castAim[e], geKick[e], sim.tKick[e] = nil, 0, 0
+  setCast(e, Core.CAST.PLAIN)
 end
 
 local function onCastEnd(unit, how)
   local e = emitterFor(unit)
   if not e then return end
   -- an instant cast succeeds with no cast bar: only a cast that was gathering releases
-  if how and (emCastKind[e] ~= 0 or how == Core.EV.CAST_BROKEN) then sim:event(e, how) end
+  local aimed = ns.castAim[e] and now() - ns.castAim[e] <= 0.5
+  ns.castAim[e], geKick[e], sim.tKick[e] = nil, 0, 0
+  if how and (emCastKind[e] ~= 0 or how == Core.EV.CAST_BROKEN) then sim:event(e, how, aimed) end
   setCast(e, 0)
 end
 
@@ -982,6 +1072,13 @@ driver:SetScript("OnEvent", function(_, event, arg1)
       EmanateDB = EmanateDB or {}
       db = EmanateDB
     end
+    -- Earlier versions saved "on" as the default into every character's
+    -- settings, so once per character the effects go off with the new
+    -- default. Turning them back on afterwards is kept.
+    if not db.offByDefault then
+      db.offByDefault = true
+      db.enabled = DEFAULTS.enabled
+    end
     for k, v in pairs(DEFAULTS) do if db[k] == nil then db[k] = v end end
     if db.who ~= "enemies" and db.who ~= "target" then db.who = DEFAULTS.who end
     if not STYLES[db.style] then db.style = DEFAULTS.style end
@@ -993,7 +1090,7 @@ driver:SetScript("OnEvent", function(_, event, arg1)
   elseif not ready then
     return
   elseif event == "NAME_PLATE_UNIT_ADDED" then
-    if type(arg1) == "string" and not issecret(arg1) then addPlate(arg1) end
+    ns.RebindPlate(arg1)
   elseif event == "NAME_PLATE_UNIT_REMOVED" then
     removePlate(arg1)
   elseif event == "PLAYER_TARGET_CHANGED" then
@@ -1017,6 +1114,7 @@ driver:SetScript("OnEvent", function(_, event, arg1)
     or event == "UNIT_SPELLCAST_FAILED" then
     onCastEnd(arg1, nil)
   elseif event == "PLAYER_REGEN_DISABLED" then
+    if ns.drill then stopTest(); say("practice stopped for combat") end
     sim:setFighting(true)
     for e = 1, MAX_EM do if emBar[e] then sim:event(e, Core.EV.COMBAT) end end
   elseif event == "PLAYER_ENTERING_WORLD" then
@@ -1069,10 +1167,11 @@ function ns.NoteRow(unit, casting, castKind, shielded, castOnYou, onYou, onPet, 
   local hi = (type(rangeHigh) == "number" and not issecret(rangeHigh)) and rangeHigh or nil
   sim:setRange(e, Core.rangeFactor(lo, hi, sim:getParam("distance")))
   geSeen[e] = now()
-  geOnYou[e] = num(plain(onYou) or plain(castOnYou))
+  geOnYou[e] = num(plain(onYou))
+  ns.castAim[e] = plain(casting) and plain(castOnYou) and now() or nil
   geOnPet[e], geHealer[e], geOom[e] = num(plain(onPet)), num(plain(healer)), num(plain(oom))
   geNemesis[e], geLoose[e], geQuest[e] = num(plain(nemesis)), num(plain(loose)), num(plain(quest))
-  geKick[e], geCombat[e], geBoss[e] = num(plain(kick)), num(plain(combat)), num(plain(boss))
+  geKick[e], geCombat[e], geBoss[e] = num(plain(casting) and not plain(shielded) and plain(kick)), num(plain(combat)), num(plain(boss))
   geTotem[e] = num(plain(totem))
   geOnHealer[e] = num(plain(onHealer))
   local n = (not issecret(team) and type(team) == "number") and team or 0
@@ -1167,10 +1266,11 @@ local function has(path)
   return t ~= nil
 end
 
-local function targetPlate()
+local function targetPlate(strict)
   for u, e in pairs(unitEm) do
     if safe(UnitIsUnit, u, "target") == true then return u, e end
   end
+  if strict then return nil, nil end
   local u = next(unitEm)
   return u, u and unitEm[u]
 end
@@ -1300,7 +1400,7 @@ end
 local function probes(rest)
   if rest == "watch" then
     watchLog = { "watch, " .. date("%m-%d %H:%M:%S") .. ": time, you still, moving, turning, looking, facing, " ..
-      "camera plates, target mob speed (yd/s), its motion, lean, impact, camera yd, camera size, bar scale, view, size" }
+      "camera plates, target mob speed (yd/s), its motion, lean, impact, camera yd, camera size, bar scale, view, size, target plate" }
     watchUntil, watchNext = now() + 20, now()
     db.probes = db.probes or {}
     db.probes.watch = watchLog
@@ -1323,7 +1423,7 @@ function watchTick()
   -- on a fixed schedule, so frame timing doesn't drift it (four a second)
   watchNext = watchNext + 0.25
   if watchNext <= t then watchNext = t + 0.25 end
-  local _, e = targetPlate()
+  local token, e = targetPlate(true)
   local zoom = safe(GetCameraZoom)
   local es = e and emBar[e] and readScale(emBar[e])
   watchLog[#watchLog + 1] = string.format("%.2f, %s, %s, %s, %s, %s, %d, %s, %s, %s, %s, %s, %.2f, %s, %s, %s",
@@ -1332,7 +1432,7 @@ function watchTick()
     e and string.format("%.2f", sim.eMobSpeed[e]) or "-", e and string.format("%.0f", sim.eSpeed[e]) or "-",
     e and string.format("%.1f", sim.eLX[e]) or "-", e and (sim.eSquash[e] > 0.3 and "yes" or "no") or "-",
     type(zoom) == "number" and string.format("%.1f", zoom) or "-", camK, es and string.format("%.3f", es) or "-",
-    e and string.format("%.2f", sim.eView[e]) or "-", e and string.format("%.2f", sim.eG[e]) or "-")
+    e and string.format("%.2f", sim.eView[e]) or "-", e and string.format("%.2f", sim.eG[e]) or "-") .. ", " .. (token or "-")
   if t + 0.25 > watchUntil then say("watch done; " .. CMD .. " probes shows it with the rest") end
 end
 
@@ -1392,6 +1492,11 @@ function ns.Set(key, v)
       sim:setParam(key, v)
     end
     return v
+  elseif key == "quiet" then
+    db.quiet = v == true
+    if built then sim.signalsOnly = db.quiet end
+    if ready then rebuild() end
+    return db.quiet
   elseif key == "enabled" then
     setEnabled(v and true or false)
     return db.enabled
@@ -1413,7 +1518,11 @@ end
 -- Everything back to the look as designed.
 function ns.Reset()
   if not db then return end
+  -- On or off stays as it is: Reset puts back the look, it doesn't switch
+  -- the effects off.
+  local on = db.enabled
   for k, v in pairs(DEFAULTS) do db[k] = v end
+  db.enabled = on
   if built then
     for key in pairs(Core.PARAMS) do sim:setParam(key, param(key)) end
     applyStyle()
@@ -1431,7 +1540,8 @@ ns.SettingText = shown
 local function help()
   say("commands (" .. CMD .. " <command>):")
   say("  on | off   -   size 50%-200%   -   bright 50%-200%   -   who enemies|target")
-  say("  style characters|mixed|glow   -   reset")
+  say("  style characters|mixed|glow   -   quiet on|off   -   reset")
+  say("  test [story] [theme]   -   practice [theme]   -   tap   -   probes watch")
   if MODULE then say("  the same five are in Options, AddOns, Goblin Eye, under Nameplate effects") end
   say("  test  (cycle every look in the middle of the screen)  -  test off  -  stats  -  probes")
 end
@@ -1448,7 +1558,7 @@ end
 function ns.Command(msg)
   if not db then say("still loading") return end
   local cmd, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
-  local needsRun = cmd == "test" or cmd == "stats" or cmd == "probes"
+  local needsRun = cmd == "practice" or cmd == "tap" or cmd == "test" or cmd == "stats" or cmd == "probes"
   if needsRun and not ready then
     say(db.enabled and "starting after this fight" or ("off; type " .. CMD .. " on"))
     return
@@ -1470,6 +1580,15 @@ function ns.Command(msg)
   elseif cmd == "style" then
     if ns.Set("style", rest) then say("style: " .. rest)
     else say("style characters|mixed|glow (now " .. db.style .. ")") end
+  elseif cmd == "quiet" then
+    if rest == "on" or rest == "off" then ns.Set("quiet", rest == "on") end
+    say("quiet " .. (db.quiet and "on" or "off"))
+  elseif cmd == "practice" then
+    if rest == "off" then stopTest(); say("practice off")
+    elseif rest == "score" then say(ns.lastDrill or "no completed practice yet")
+    else ns.startDrill(rest) end
+  elseif cmd == "tap" then
+    ns.PracticeTap()
   elseif cmd == "test" then
     if rest == "off" then
       stopTest(); say("test off")
@@ -1478,7 +1597,9 @@ function ns.Command(msg)
       startTest(Themes.ORDER[1], false)
     else
       testCycle = false
-      local storyLook = rest:match("^story%s*(.*)$")
+      local storyLook = rest == "story" and "" or rest:match("^story%s+(.+)$")
+      local key = storyLook or rest
+      if key ~= "" and not compiled[key] then say("unknown theme: " .. key) return end
       if storyLook then startTest(storyLook ~= "" and storyLook or "hellfire", true)
       else startTest(rest, false) end
     end

@@ -5,9 +5,14 @@ local _, addon = ...
 addon.defaults = {
     spareSlots = 12, alarm = true, rares = true,
     alertSound = true, alarmGap = 120, vanish = true, vanishRange = 30, pvpAlerts = false, speech = false, recap = true,
-    scale = 100, locked = false, plateNumbers = true, hoverFx = "full", redPlateNames = true,
+    -- Goblin Tech by default (asked in game, 2026-12-18).
+    scale = 100, bgOpacity = 20, look = "tech", locked = false, plateNumbers = true, hoverFx = "full", redPlateNames = true,
+    -- "grid": compact cells like raid frames (asked in game, 2026-12-15);
+    -- "list": the full-width rows. Three columns: with the timer rows, two
+    -- ran too far down the screen and four was too wide (asked in game, 2026-12-16).
+    layout = "grid", gridColumns = 3,
     cyclePacks = true, kickChip = true, kickSpell = "", tankLoose = "auto",
-    focusStrip = true, threatSounds = true, playerHold = 5, burstAlert = true,
+    watchStrip = false, focusStrip = true, threatSounds = true, playerHold = 5, burstAlert = true,
     -- Options-page values kept elsewhere (settings.hidden, settings.playersOnly
     -- and settings.radarOnly); listed so the page's Defaults button restores them.
     shown = true, view = "targets",
@@ -150,10 +155,38 @@ local function build()
         { "players", "Enemy players only, click to target" },
         { "radar", "Display only, no click targeting" },
     }, function() return addon.CurrentView() end, function(value) addon.SetView(value) end)
+    dropdown("layout", VarType.String, "Layout",
+        "Raid frames: small cells in a grid, filled with health in the enemy's color. List: one wide row per enemy with every detail. Applied outside combat.", {
+        { "grid", "Raid frames (compact grid)" },
+        { "list", "List (full rows)" },
+    }, nil, function(value) store("layout", value); addon.ApplyLayout() end)
+    dropdown("look", VarType.String, "Look",
+        "How the radar, its banners and the death recap are drawn. Noir & Gold: warm black, gold rules, engraved capitals. Night Glass: cool smoked glass, steel hairlines, clean condensed letters. Goblin Tech: phosphor green on black, numbers like a terminal's. Ghost: little but light text over the world. Applies at once.", {
+        { "noir", "Noir & Gold" },
+        { "glass", "Night Glass" },
+        { "tech", "Goblin Tech" },
+        { "ghost", "Ghost" },
+    }, nil, function(value)
+        store("look", value)
+        if addon.ApplyLook then
+            addon.ApplyLook()
+            addon.RefreshNow()
+        end
+    end)
+    slider("gridColumns", "Raid frame columns", "How many cells side by side in the Raid frames layout, which holds up to 40 enemies: 4 or 5 columns keep all 40 on screen. Applied outside combat.", 2, 5, 1,
+        function(v) return tostring(v) end,
+        nil, function(value) store("gridColumns", value); addon.ApplyLayout() end)
     slider("scale", "Window scale", "Size of the enemy list, capped to fit the screen. Applied outside combat.", 50, 150, 5,
         function(v) return ("%d%%"):format(v) end,
         nil, function(value) store("scale", value); addon.ApplyLayout() end)
+    slider("bgOpacity", "Background opacity",
+        "How solid the window's background is. At 0% only the gold lines, the health fills and the text show over the world; at 100% it is solid. Applies at once.",
+        0, 100, 5, function(v) return ("%d%%"):format(v) end,
+        nil, function(value) store("bgOpacity", value); if addon.ApplyOpacity then addon.ApplyOpacity() end end)
     checkbox("locked", "Lock window position", "Stop the window from moving when dragged.")
+    checkbox("watchStrip", "Watch pin, focus and target",
+        "Show row coverage, observed allies, range changes and readable speed. A lost pin fades after four seconds.",
+        nil, function(value) store("watchStrip", value); addon.RefreshNow() end)
     checkbox("focusStrip", "Dedicated focus strip",
         "Show a compact strip above the radar for your enemy focus (health, range, cast bar, and KICK chip) whenever it isn't your current target.",
         nil, function(value) store("focusStrip", value); addon.RefreshNow() end)
@@ -215,7 +248,7 @@ local function build()
     if fx and fx.Set and fx.Get and fx.SETTINGS then
         header("Nameplate effects")
         -- the page's Defaults button sets each control to these
-        addon.defaults.fx_enabled, addon.defaults.fx_who, addon.defaults.fx_style = true, "enemies", "mixed"
+        addon.defaults.fx_enabled, addon.defaults.fx_who, addon.defaults.fx_style = false, "enemies", "mixed"
         local function fxGet(key)
             return function()
                 local v = fx.Get(key)
@@ -228,6 +261,9 @@ local function build()
         local function keep(setting, get) shownControls[#shownControls + 1] = { setting, get } end
         keep(checkbox("fx_enabled", "Nameplate effects", "Elemental fire, claws, teeth and blades coming out of enemy health bars. Off means nothing runs.",
             fxGet("enabled"), fxSet("enabled")), fxGet("enabled"))
+        addon.defaults.fx_quiet = false
+        keep(checkbox("fx_quiet", "Quiet effects", "Skip ambient decorations and keep combat signals and reactions.",
+            fxGet("quiet"), fxSet("quiet")), fxGet("quiet"))
         -- size and brightness, shown in percent (100% = as designed)
         for _, st in ipairs(fx.SETTINGS) do
             local key, k = "fx_" .. st.key, st.scale

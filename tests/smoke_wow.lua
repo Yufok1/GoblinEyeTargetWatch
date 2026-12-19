@@ -120,6 +120,13 @@ local function frame(dt) now = now + dt; if driver.OnUpdate then driver.OnUpdate
 
 fire("ADDON_LOADED", ADDON)
 fire("PLAYER_LOGIN")
+-- Off by default (asked in game, 2026-12-15): nothing runs until turned on.
+do
+  local first = (ADDON == "Emanate") and EmanateDB or GoblinEyeTargetWatchDB.nameplateFx
+  assert(first.enabled == false and first.offByDefault == true, "effects should start off")
+  assert(ns.State() == nil, "effects built while off")
+end
+ns.Command("on")
 local sim, unitEm, emFrames, field = ns.State()
 for i = 1, 10 do
   local u = "nameplate" .. i
@@ -429,8 +436,8 @@ local grew = collectgarbage("count") - before
 collectgarbage("restart")
 assert(grew < 2, string.format("per-frame path allocated %.2f KB over 600 frames", grew))
 
--- the settings: five of them (asked in game, 2026-12-12: the sixteen
--- sliders were "out of control"): on/off, size, brightness, who, and (asked
+-- the settings: six of them (asked in game, 2026-12-12: the sixteen
+-- sliders were "out of control"): quiet, on/off, size, brightness, who, and (asked
 -- later the same day: "every one with the settings to choose") the style.
 -- Saved under a fresh key; the old "emanate" key isn't brought back.
 local Core = ns.Core
@@ -441,7 +448,7 @@ assert(#ns.SETTINGS == 2, "two sliders: size and brightness")
 local keys = {}
 for k in pairs(saved) do if k ~= "probes" then keys[#keys + 1] = k end end
 table.sort(keys)
-assert(table.concat(keys, ",") == "brightness,enabled,size,style,who", "saved settings: " .. table.concat(keys, ","))
+assert(table.concat(keys, ",") == "brightness,enabled,offByDefault,quiet,size,style,who", "saved settings: " .. table.concat(keys, ","))
 for _, st in ipairs(ns.SETTINGS) do
   assert(st.low <= st.default and st.default <= st.high and st.label and st.tip, st.key .. " spec")
   assert(ns.Get(st.key) == st.default, st.key .. " doesn't start at its default")
@@ -538,6 +545,32 @@ local shown
 for _, f in ipairs(frames) do if f.text and f.text:find("Goblin Eye fx probes", 1, true) then shown = f.text end end
 assert(shown and shown:find("blend ALPHAKEY", 1, true) and shown:find("move events seen", 1, true), "copy box missing results")
 for line in shown:gmatch("[^\n]+") do assert(#line < 255, "a probe line is too long to paste: " .. line) end
+-- Practice has no connection to live spells. Use the simulated clock and
+-- deliberately respond correctly, then try an early tap and combat entry.
+do
+  ns.Command("quiet on")
+  assert(saved.quiet and sim.signalsOnly)
+  ns.Command("practice rime")
+  assert(ns.drill and ns.drill.phase == "waiting")
+  for i=1,2100 do
+    frame(1/60)
+    if not ns.drill then break end
+    if ns.drill.phase == "cast" and not ns.drill.blocked then
+      ns.PracticeTap()
+      ns.PracticeTap()
+    end
+  end
+  assert(not ns.drill and ns.lastDrill:find("6/6 correct",1,true), ns.lastDrill)
+  ns.Command("practice")
+  ns.PracticeTap()
+  assert(ns.drill.phase == "feedback" and ns.drill.hits == 0)
+  fire("PLAYER_REGEN_DISABLED")
+  assert(not ns.drill, "combat must stop practice")
+  fire("PLAYER_REGEN_ENABLED")
+  ns.Command("quiet off")
+  assert(not sim.signalsOnly)
+end
+
 -- GoblinEye's options page: the Nameplate effects section, against a fake
 -- Settings API that keeps what the page registers
 local pageNote = ""
@@ -590,7 +623,7 @@ if ADDON ~= "Emanate" then
   local fxControls = {}
   for var in pairs(reg) do if var:find("^GOBLIN_EYE_FX_") then fxControls[#fxControls + 1] = var end end
   table.sort(fxControls)
-  assert(table.concat(fxControls, ",") == "GOBLIN_EYE_FX_BRIGHTNESS,GOBLIN_EYE_FX_ENABLED,GOBLIN_EYE_FX_SIZE,GOBLIN_EYE_FX_STYLE,GOBLIN_EYE_FX_WHO",
+  assert(table.concat(fxControls, ",") == "GOBLIN_EYE_FX_BRIGHTNESS,GOBLIN_EYE_FX_ENABLED,GOBLIN_EYE_FX_QUIET,GOBLIN_EYE_FX_SIZE,GOBLIN_EYE_FX_STYLE,GOBLIN_EYE_FX_WHO",
     "options: " .. table.concat(fxControls, ","))
   local sliders = 0
   for _, st in ipairs(ns.SETTINGS) do
@@ -608,6 +641,8 @@ if ADDON ~= "Emanate" then
   ns.Command("size 80%"); assert(S("size"):GetValue() == 80, "slash and page disagree")
   assert(S("enabled").kind == "checkbox" and S("who").kind == "dropdown" and #S("who").choices == 2)
   S("who"):SetValue("target"); assert(saved.who == "target")
+  S("quiet"):SetValue(true); assert(sim.signalsOnly and saved.quiet)
+  S("quiet"):SetValue(false); assert(not sim.signalsOnly and not saved.quiet)
   assert(S("style").kind == "dropdown" and #S("style").choices == 3 and S("style"):GetValue() == "mixed")
   S("style"):SetValue("glow"); assert(saved.style == "glow" and sim.strokes, "style dropdown not live and saved")
   S("enabled"):SetValue(false); assert(saved.enabled == false)

@@ -1334,20 +1334,15 @@ function Sim:setFighting(on)
   end
 end
 
--- A call for every plate at once: the ones on you ("onYou", or the ones
--- fighting if none is on you), or every one fighting ("combat").
+-- An empty selection is never evidence against the whole pack.
 function Sim:shout(name, who)
   local n = 0
-  for pass = 1, 2 do
-    for e = 1, self.maxEm do
-      if self.eState[e] == E_LIVE then
-        local hit
-        if who == "onYou" and pass == 1 then hit = self.tOnYou[e] > 0.5
-        else hit = self.tCombat[e] > 0.5 end
-        if hit and self:react(e, name) then n = n + 1 end
-      end
+  for e = 1, self.maxEm do
+    if self.eState[e] == E_LIVE then
+      local hit = (who == "onYou" and self.tOnYou[e] > 0.5)
+        or (who == "combat" and self.tCombat[e] > 0.5)
+      if hit and self:react(e, name) then n = n + 1 end
     end
-    if n > 0 or who ~= "onYou" then break end
   end
   return n
 end
@@ -1416,7 +1411,7 @@ end
 ---------------------------------------------------------------------------
 -- Events.
 ---------------------------------------------------------------------------
-function Sim:event(e, ev)
+function Sim:event(e, ev, castAtPlayer)
   if self.eState[e] ~= E_LIVE then return end
   local fx = self.fx
   if not fx then return end
@@ -1450,8 +1445,7 @@ function Sim:event(e, ev)
       toWorld(self, i, e)
     end
     self:_releaseCharge(e, 1)
-    if self.sOnYou[e] > 0.4 then
-      -- the cast was at you: it flies out of the bar at you
+    if castAtPlayer == true then
       self:react(e, "castYou")
     end
     self.eEnergy[e] = 2
@@ -3008,6 +3002,8 @@ function Sim:tick(rdt)
           for li = 1, Core.MAX_LAYERS do
             if lookLayer(li) and self.eAcc[base + li] < 1 then self.eAcc[base + li] = 1 end
           end
+        elseif self.signalsOnly then
+          -- Keep queued reactions and _signals below, skip both ambient paths.
         elseif q then
           -- the quiet form: one glint of the element and one small signature
           -- piece, or, for the rest of a pack, a faint mark of it

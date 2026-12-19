@@ -16,8 +16,9 @@ local function readable(value, kind)
     return not issecretvalue(value) and value ~= nil and (not kind or type(value) == kind)
 end
 
--- The banner: a dark band fading out at both ends, accent lines in the
--- enemy's armor color, a zoom-in when it appears and a fade when it goes.
+-- The banner: a warm black band fading out at both ends, accent lines in
+-- the enemy's armor color, the name in Noir & Gold's Cinzel and the detail
+-- in Spectral italic, a zoom-in when it appears and a fade when it goes.
 local banner = CreateFrame("Frame", nil, UIParent)
 banner:SetSize(760, 66)
 banner:SetPoint("TOP", UIParent, "TOP", 0, -130)
@@ -38,8 +39,8 @@ local function halves(layer, height, anchor)
     return left, right
 end
 local bandLeft, bandRight = halves("BACKGROUND")
-addon.Gradient(bandLeft, "HORIZONTAL", 0.01, 0.02, 0.02, 0, 0.01, 0.02, 0.02, 0.88)
-addon.Gradient(bandRight, "HORIZONTAL", 0.01, 0.02, 0.02, 0.88, 0.01, 0.02, 0.02, 0)
+addon.Noir.PaintGradient(bandLeft, "HORIZONTAL", addon.Noir.color.ink, 0, addon.Noir.color.ink, 0.9)
+addon.Noir.PaintGradient(bandRight, "HORIZONTAL", addon.Noir.color.ink, 0.9, addon.Noir.color.ink, 0)
 local accents = { halves("ARTWORK", 2, "TOP") }
 accents[3], accents[4] = halves("ARTWORK", 2, "BOTTOM")
 for _, t in ipairs(accents) do t:SetTexture("Interface\\Buttons\\WHITE8X8") end
@@ -63,15 +64,16 @@ outFade:SetToAlpha(0)
 outFade:SetDuration(0.5)
 fadeOut:SetScript("OnFinished", function() banner:Hide() end)
 
-local nameText = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-nameText:SetPoint("TOP", banner, "TOP", 0, -9)
+local noir = addon.Noir
+local nameText = banner:CreateFontString(nil, "OVERLAY", noir.font.banner)
+nameText:SetPoint("TOP", banner, "TOP", 0, -8)
 nameText:SetShadowOffset(2, -2)
-local classText = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+local classText = banner:CreateFontString(nil, "OVERLAY", noir.font.banner)
 classText:SetPoint("LEFT", nameText, "RIGHT", 10, 0)
 classText:SetShadowOffset(2, -2)
-local detailText = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-detailText:SetPoint("TOP", nameText, "BOTTOM", 0, -4)
-detailText:SetTextColor(1, 0.82, 0.22)
+local detailText = banner:CreateFontString(nil, "OVERLAY", noir.font.bannerDetail)
+detailText:SetPoint("TOP", nameText, "BOTTOM", 0, -3)
+noir.Paint(detailText, "SetTextColor", noir.color.goldBright)
 detailText:SetShadowOffset(1, -1)
 
 -- A hidden color or class name goes straight to the text, unread.
@@ -84,17 +86,23 @@ local function show(unit, name, detail, sound)
     run = run + 1
     local mine = run
     local color = unit and addon.PlayerColor(unit) or white
+    -- Cinzel for Latin-1 names, Spectral for any other (and hidden ones).
+    nameText:SetFontObject(noir.NameFont(name, "banner"))
+    nameText:SetShadowOffset(2, -2)
     nameText:SetText(name)
     paint(nameText, color)
     classText:SetText("")
     if unit then
         local className = (addon.ClassLabel and addon.ClassLabel(unit)) or UnitClass(unit)
+        classText:SetFontObject(noir.NameFont(className, "banner"))
+        classText:SetShadowOffset(2, -2)
         pcall(classText.SetText, classText, className)
         paint(classText, color)
     end
     detailText:SetText(detail or "")
-    -- Accent lines in the enemy's armor color; gold for markers.
-    local accentColor = unit and color or { r = 1, g = 0.82, b = 0.22 }
+    -- Accent lines in the enemy's armor color; the look's accent for markers.
+    local accent = noir.color.goldBright
+    local accentColor = unit and color or { r = accent[1], g = accent[2], b = accent[3] }
     for _, t in ipairs(accents) do
         if not pcall(t.SetVertexColor, t, accentColor.r, accentColor.g, accentColor.b, 0.95) then
             t:SetVertexColor(1, 0.82, 0.22, 0.95)
@@ -349,7 +357,11 @@ end
 
 -- After a death: the players whose damage you took in that fight, most
 -- damage first, from WoW's own damage meter. Returns names, a note on what
--- the meter gave (for the probe log), and each name's damage.
+-- the meter gave (for the probe log), each name's damage, which names are
+-- creatures, each name's spells ({name, amount}) where the meter names them,
+-- and the killing blow ({name, spell, overkill, pet}) when the meter shows
+-- it. WoW Forever's own death recap has no events, but the meter gives
+-- each spell's overkill, and only the hit that kills you has any.
 function addon.MeterKillers()
     if not (C_DamageMeter and C_DamageMeter.GetCombatSessionSourceFromType and Enum.DamageMeterType) then
         return {}, "no damage meter"
@@ -361,10 +373,42 @@ function addon.MeterKillers()
     if not readable(source, "table") then return {}, "meter session hidden or empty" end
     local spells = source.combatSpells
     if not readable(spells, "table") then return {}, "meter spells hidden" end
+    -- The fields of a meter spell entry, for the log: the recap's hover
+    -- names each source's spells only if one of them is a readable spellID.
+    pcall(function()
+        local first = spells[1]
+        if not readable(first, "table") then return end
+        local fields = {}
+        for key, value in pairs(first) do
+            fields[#fields + 1] = tostring(key) .. ":" .. (issecretvalue(value) and "secret" or type(value))
+        end
+        table.sort(fields)
+        addon.Probe("meter spell fields: " .. table.concat(fields, " "))
+    end)
     local myName, myFullName = UnitName("player"), addon.FullPlayerName("player")
-    local damage, order, hidden, mobs = {}, {}, 0, {}
+    local damage, order, hidden, mobs, spellsBy, named = {}, {}, 0, {}, {}, 0
+    local blows, deadly = {}, 0
+    local function spellName(id)
+        if not (readable(id, "number") and C_Spell and C_Spell.GetSpellName) then return nil end
+        local okName, name = pcall(C_Spell.GetSpellName, id)
+        return okName and readable(name, "string") and name ~= "" and name or nil
+    end
     for _, spell in ipairs(spells) do
         local details = readable(spell, "table") and spell.combatSpellDetails
+        -- The killing blow: any spell with overkill, whoever cast it.
+        if readable(spell, "table") then
+            if readable(spell.isDeadly, "boolean") and spell.isDeadly then deadly = deadly + 1 end
+            local over = spell.overkillAmount
+            if readable(over, "number") and over > 0 then
+                local who = readable(details, "table") and readable(details.unitName, "string") and details.unitName ~= ""
+                    and details.unitName or (readable(spell.creatureName, "string") and spell.creatureName ~= "" and spell.creatureName)
+                blows[#blows + 1] = {
+                    name = who and (who:match("^[^-]+") or who) or nil, spellID = spell.spellID, overkill = over,
+                    deadly = readable(spell.isDeadly, "boolean") and spell.isDeadly or false,
+                    pet = readable(details, "table") and readable(details.isPet, "boolean") and details.isPet or false,
+                }
+            end
+        end
         if not readable(details, "table") or not readable(details.isMob, "boolean")
             or not readable(details.isPet, "boolean") or not readable(details.unitName, "string")
             or not readable(spell.totalAmount, "number") then
@@ -376,14 +420,39 @@ function addon.MeterKillers()
                 damage[name] = (damage[name] or 0) + spell.totalAmount
                 -- Creatures show in the recap but never on the player grudge list.
                 if details.isMob then mobs[name] = true end
+                -- For the recap's hover: which of their spells hit you, and how hard.
+                local known = spellName(spell.spellID)
+                if known then
+                    local list = spellsBy[name] or {}
+                    spellsBy[name] = list
+                    list[#list + 1] = { name = known, amount = spell.totalAmount }
+                    named = named + 1
+                end
             end
         end
     end
     table.sort(order, function(a, b) return damage[a] > damage[b] end)
     local names = {}
     for i = 1, math.min(3, #order) do names[i] = order[i] end
-    return names, ("meter: %d spells, %d hidden, sources %s"):format(#spells, hidden,
-        #names > 0 and table.concat(names, ", ") or "none"), damage, mobs
+    -- One spell with overkill is the blow; with more (two deaths in one
+    -- session), only a single one marked deadly settles it.
+    local blow = #blows == 1 and blows[1] or nil
+    if #blows > 1 then
+        for _, b in ipairs(blows) do
+            if b.deadly then
+                if blow then blow = nil break end
+                blow = b
+            end
+        end
+    end
+    local killer = blow and blow.name and {
+        name = blow.name, spell = spellName(blow.spellID), overkill = blow.overkill, pet = blow.pet, fromMeter = true,
+    } or nil
+    local said = killer and (killer.name .. (killer.spell and (" · " .. killer.spell) or "") .. (" (overkill %d%s)")
+        :format(killer.overkill, killer.pet and ", pet" or "")) or "none"
+    return names, ("meter: %d spells, %d hidden, %d named, sources %s; %d with overkill, %d deadly, blow %s"):format(
+        #spells, hidden, named, #names > 0 and table.concat(names, ", ") or "none", #blows, deadly, said),
+        damage, mobs, spellsBy, killer
 end
 
 

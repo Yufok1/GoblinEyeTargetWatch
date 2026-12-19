@@ -408,7 +408,7 @@ function addon.SampleTeamFocus(displayed, nameOf)
     local byName, guidOf = {}, {}
     for i = 1, math.min(#displayed, 60) do
         local c = displayed[i]
-        local player = c.plate and probeBool(UnitIsPlayer, c.plate)
+        local player = c.plate and (c.isPlayer or probeBool(UnitIsPlayer, c.plate))
         if c.plate and not c.targetToken then c.targetToken = c.plate .. "target" end
         if player == false and #mobs < 20 then mobs[#mobs + 1] = c end
         if player then

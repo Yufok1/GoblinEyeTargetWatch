@@ -5,4 +5,7 @@
     <Binding name="GOBLINEYE_SAY_RADAR" category="ADDONS">
         if GoblinEyeSayRadar then GoblinEyeSayRadar() end
     </Binding>
+    <Binding name="GOBLINEYE_PRACTICE" category="ADDONS">
+        if GoblinEyePractice then GoblinEyePractice() end
+    </Binding>
 </Bindings>
